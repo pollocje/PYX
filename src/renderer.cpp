@@ -3,6 +3,7 @@
 #include "rlgl.h"
 #include "ui.h"
 #include <algorithm>
+#include <cmath>
 
 static const char* VS = R"(#version 330
 in vec3 vertexPosition;
@@ -55,6 +56,7 @@ in float fogAmt;
 
 uniform sampler2D texture0;
 uniform vec3 fogColor;
+uniform float glow;  // 1 = additive: fade to black instead of to the fog color
 
 out vec4 finalColor;
 
@@ -64,15 +66,20 @@ void main() {
     vec4 tex = texture(texture0, fragTexCoord);
     if (tex.a < 0.5) discard;
     vec3 c = tex.rgb * fragColor.rgb;
-    c = mix(c, fogColor, fogAmt);
+    ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+    // see-through pixels are dithered away (glow dims instead)
+    if (glow > 0.5) c *= fragColor.a;
+    else if (fragColor.a < (bayer[p.y * 4 + p.x] + 0.5) / 16.0) discard;
+    c = mix(c, fogColor * (1.0 - glow), fogAmt);
 
     // Ordered dither, then quantize to 5 bits per channel (15-bit color).
-    ivec2 p = ivec2(gl_FragCoord.xy) & 3;
     c += (bayer[p.y * 4 + p.x] / 16.0 - 0.5) / 31.0;
     c = floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0;
     finalColor = vec4(c, 1.0);
 }
 )";
+
+static constexpr int FX_VERTS = 36 * 512;  // one batch; bigger batches are split
 
 void Renderer::init() {
     target = LoadRenderTexture(SCREEN_W, SCREEN_H);
@@ -88,6 +95,7 @@ void Renderer::init() {
     locFogColor = GetShaderLocation(shader, "fogColor");
     locFogNear = GetShaderLocation(shader, "fogNear");
     locFogFar = GetShaderLocation(shader, "fogFar");
+    locGlow = GetShaderLocation(shader, "glow");
     locUvScale = GetShaderLocation(shader, "uvScale");
     Vector2 res{(float)SCREEN_W, (float)SCREEN_H};
     SetShaderValue(shader, locResolution, &res, SHADER_UNIFORM_VEC2);
@@ -109,10 +117,19 @@ void Renderer::init() {
     meshes[(int)Prim::Cylinder] = GenMeshCylinder(0.5f, 1, 8);
     for (int i = 0; i < SH_COUNT; i++) shapeMeshes[i] = buildShape((Shape)i);
 
+    fxMesh.vertexCount = FX_VERTS;
+    fxMesh.triangleCount = FX_VERTS / 3;
+    fxMesh.vertices = (float*)MemAlloc(FX_VERTS * 3 * sizeof(float));
+    fxMesh.texcoords = (float*)MemAlloc(FX_VERTS * 2 * sizeof(float));
+    fxMesh.normals = (float*)MemAlloc(FX_VERTS * 3 * sizeof(float));
+    fxMesh.colors = (unsigned char*)MemAlloc(FX_VERTS * 4);
+    UploadMesh(&fxMesh, true);
+
     resetFrameState();
 }
 
 void Renderer::shutdown() {
+    UnloadMesh(fxMesh);
     for (auto& [_, m] : models) UnloadModel(m);
     for (auto& m : meshes) UnloadMesh(m);
     for (auto& m : shapeMeshes) UnloadMesh(m);
@@ -181,6 +198,18 @@ void Renderer::mesh(Mesh* m, Color c, int tex) {
     q3d.push_back(d);
 }
 
+void Renderer::mesh(Mesh* m, Matrix transform, Color c, int tex) {
+    mesh(m, c, tex);
+    q3d.back().transform = transform;
+}
+
+void Renderer::meshTex(Mesh* m, Matrix transform, Color c, Texture2D t, bool glow) {
+    mesh(m, transform, c, 0);
+    q3d.back().hasCustom = true;
+    q3d.back().custom = t;
+    q3d.back().glow = glow;
+}
+
 void Renderer::primCustom(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, Texture2D t) {
     prim(p, pos, size, rotDeg, c, 0);
     q3d.back().hasCustom = true;
@@ -228,6 +257,108 @@ void Renderer::model(const std::string& path, Vector3 pos, float scale, float ro
 void Renderer::rect(int x, int y, int w, int h, Color c) { q2d.push_back({Draw2D::Rect, x, y, w, h, c, {}}); }
 void Renderer::text(const std::string& s, int x, int y, Color c) { q2d.push_back({Draw2D::Text, x, y, 0, 0, c, s}); }
 
+// Particles are batched by texture and glow. Solid ones first; glowing ones add light on top.
+void Renderer::drawParticles() {
+    if (qfx.empty()) return;
+    std::stable_sort(qfx.begin(), qfx.end(), [](const Particle3D& a, const Particle3D& b) {
+        return a.glow != b.glow ? b.glow : a.tex < b.tex;
+    });
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+    Vector3 right = Vector3CrossProduct(fwd, camera.up);
+    right = Vector3Length(right) < 1e-4f ? Vector3{1, 0, 0} : Vector3Normalize(right);
+    Vector3 up = Vector3CrossProduct(right, fwd);
+    Vector2 uv{1, 1};
+    SetShaderValue(shader, locUvScale, &uv, SHADER_UNIFORM_VEC2);
+    material.maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+    rlDisableBackfaceCulling();
+
+    int n = 0;
+    auto vert = [&](Vector3 p, float u, float v, Vector3 nrm, Color c) {
+        float* P = fxMesh.vertices + n * 3;
+        float* N = fxMesh.normals + n * 3;
+        P[0] = p.x; P[1] = p.y; P[2] = p.z;
+        N[0] = nrm.x; N[1] = nrm.y; N[2] = nrm.z;
+        fxMesh.texcoords[n * 2] = u;
+        fxMesh.texcoords[n * 2 + 1] = v;
+        unsigned char* C = fxMesh.colors + n * 4;
+        C[0] = c.r; C[1] = c.g; C[2] = c.b; C[3] = c.a;
+        n++;
+    };
+    auto drawBatch = [&](bool glow, int tex) {
+        if (n == 0) return;
+        UpdateMeshBuffer(fxMesh, 0, fxMesh.vertices, n * 3 * (int)sizeof(float), 0);
+        UpdateMeshBuffer(fxMesh, 1, fxMesh.texcoords, n * 2 * (int)sizeof(float), 0);
+        UpdateMeshBuffer(fxMesh, 2, fxMesh.normals, n * 3 * (int)sizeof(float), 0);
+        UpdateMeshBuffer(fxMesh, 3, fxMesh.colors, n * 4, 0);
+        float g = glow ? 1.0f : 0.0f;
+        SetShaderValue(shader, locGlow, &g, SHADER_UNIFORM_FLOAT);
+        if (glow) { BeginBlendMode(BLEND_ADDITIVE); rlDisableDepthMask(); }
+        material.maps[MATERIAL_MAP_DIFFUSE].texture = textureFor(tex);
+        Mesh part = fxMesh;
+        part.vertexCount = n;
+        part.triangleCount = n / 3;
+        DrawMesh(part, material, MatrixIdentity());
+        if (glow) { rlEnableDepthMask(); EndBlendMode(); }
+        n = 0;
+    };
+
+    const Vector3 flat{0, 0, 0};  // no normal = not shaded
+    for (size_t i = 0; i < qfx.size(); i++) {
+        const Particle3D& p = qfx[i];
+        if (i > 0 && (p.glow != qfx[i - 1].glow || p.tex != qfx[i - 1].tex)) drawBatch(qfx[i - 1].glow, qfx[i - 1].tex);
+        if (n + 36 > FX_VERTS) drawBatch(p.glow, p.tex);
+        float h = p.size * 0.5f, a = p.rot * DEG2RAD;
+        if (p.shape == 3) {  // cube
+            Vector3 X = Vector3RotateByAxisAngle({h, 0, 0}, {0.6f, 0.8f, 0}, a);
+            Vector3 Y = Vector3RotateByAxisAngle({0, h, 0}, {0.6f, 0.8f, 0}, a);
+            Vector3 Z = Vector3RotateByAxisAngle({0, 0, h}, {0.6f, 0.8f, 0}, a);
+            Vector3 ax[3] = {X, Y, Z};
+            for (int k = 0; k < 3; k++)
+                for (float s : {-1.0f, 1.0f}) {
+                    Vector3 c = Vector3Add(p.pos, Vector3Scale(ax[k], s)), U = ax[(k + 1) % 3], V = ax[(k + 2) % 3];
+                    Vector3 nrm = p.glow ? flat : Vector3Scale(ax[k], s / h);
+                    Vector3 q[4] = {Vector3Subtract(Vector3Subtract(c, U), V), Vector3Subtract(Vector3Add(c, U), V),
+                                    Vector3Add(Vector3Add(c, U), V), Vector3Add(Vector3Subtract(c, U), V)};
+                    const float uu[4] = {0, 1, 1, 0}, vv[4] = {1, 1, 0, 0};
+                    for (int t : {0, 1, 2, 0, 2, 3}) vert(q[t], uu[t], vv[t], nrm, p.color);
+                }
+            continue;
+        }
+        Vector3 rx = Vector3Scale(Vector3Add(Vector3Scale(right, std::cos(a)), Vector3Scale(up, std::sin(a))), h);
+        Vector3 ry = Vector3Scale(Vector3Subtract(Vector3Scale(up, std::cos(a)), Vector3Scale(right, std::sin(a))), h);
+        if (p.shape == 2) {  // spark: a streak along the way it's moving
+            float sx = Vector3DotProduct(p.vel, right), sy = Vector3DotProduct(p.vel, up), len = std::sqrt(sx * sx + sy * sy);
+            if (len > 0.01f) {
+                Vector3 along = Vector3Scale(Vector3Add(Vector3Scale(right, sx / len), Vector3Scale(up, sy / len)), 1);
+                Vector3 side = Vector3Scale(Vector3CrossProduct(along, fwd), 1);
+                ry = Vector3Scale(along, h * (1 + std::min(len * 0.5f, 4.0f)));
+                rx = Vector3Scale(side, h * 0.5f);
+            }
+        }
+        if (p.shape == 1) {  // round: an octagon
+            for (int k = 0; k < 8; k++) {
+                float a0 = k * PI / 4, a1 = (k + 1) * PI / 4;
+                auto rim = [&](float t) {
+                    vert(Vector3Add(p.pos, Vector3Add(Vector3Scale(rx, std::cos(t)), Vector3Scale(ry, std::sin(t)))),
+                         0.5f + std::cos(t) * 0.5f, 0.5f - std::sin(t) * 0.5f, flat, p.color);
+                };
+                vert(p.pos, 0.5f, 0.5f, flat, p.color);
+                rim(a0);
+                rim(a1);
+            }
+            continue;
+        }
+        Vector3 q[4] = {Vector3Subtract(Vector3Subtract(p.pos, rx), ry), Vector3Subtract(Vector3Add(p.pos, rx), ry),
+                        Vector3Add(Vector3Add(p.pos, rx), ry), Vector3Add(Vector3Subtract(p.pos, rx), ry)};
+        const float uu[4] = {0, 1, 1, 0}, vv[4] = {1, 1, 0, 0};
+        for (int t : {0, 1, 2, 0, 2, 3}) vert(q[t], uu[t], vv[t], flat, p.color);
+    }
+    drawBatch(qfx.back().glow, qfx.back().tex);
+    float g = 0;
+    SetShaderValue(shader, locGlow, &g, SHADER_UNIFORM_FLOAT);
+    rlEnableBackfaceCulling();
+}
+
 void Renderer::flush() {
     Vector3 fc{fogColor.r / 255.0f, fogColor.g / 255.0f, fogColor.b / 255.0f};
     SetShaderValue(shader, locFogColor, &fc, SHADER_UNIFORM_VEC3);
@@ -245,7 +376,19 @@ void Renderer::flush() {
         if (d.mesh) {
             material.maps[MATERIAL_MAP_DIFFUSE].color = d.color;
             material.maps[MATERIAL_MAP_DIFFUSE].texture = d.hasCustom ? d.custom : textureFor(d.tex);
+            if (d.glow) {
+                float g = 1;
+                SetShaderValue(shader, locGlow, &g, SHADER_UNIFORM_FLOAT);
+                BeginBlendMode(BLEND_ADDITIVE);
+                rlDisableDepthMask();
+            }
             DrawMesh(*d.mesh, material, d.transform);
+            if (d.glow) {
+                float g = 0;
+                SetShaderValue(shader, locGlow, &g, SHADER_UNIFORM_FLOAT);
+                rlEnableDepthMask();
+                EndBlendMode();
+            }
         } else {
             Model& m = *d.model;
             for (int i = 0; i < m.meshCount; i++) {
@@ -257,6 +400,7 @@ void Renderer::flush() {
             }
         }
     }
+    drawParticles();
     EndMode3D();
     for (auto& d : q2d) {
         if (d.kind == Draw2D::Rect) DrawRectangle(d.x, d.y, d.w, d.h, d.color);
@@ -265,4 +409,5 @@ void Renderer::flush() {
     EndTextureMode();
     q3d.clear();
     q2d.clear();
+    qfx.clear();
 }

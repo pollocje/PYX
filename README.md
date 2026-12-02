@@ -39,11 +39,11 @@ Both are unsigned, so the first launch needs one extra click:
 
 PYX opens in the editor. `--run` starts the game directly.
 
-**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-5` switch tab (Code / Map / Model / Sound / Paint) · `O` open another cart
+**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another cart
 **Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
 `Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
 **Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
-`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). Editing `main.py` in an external editor also works (hot reload).
+`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a cart by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
 
 ## Carts
 
@@ -63,6 +63,8 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `model(name, x,y,z, s=1, ry=0, color, anim=None, t=0)` | a model from the MODEL tab (`models/<name>.txt`), posed at time `t` of animation `anim`; or an .obj/.gltf file path |
 | `anim_length(model, anim)` | length in seconds (for one-shot animations) |
 | `sfx(name, vol=1)` / `music(name=None, vol=0.6)` / `stop_sounds()` | play a sound from the SOUND tab once / loop it as music / stop everything |
+| `burst(name, x,y,z, s=1, yaw=0)` / `emit(...)` / `clear_fx()` | particle effect from the FX tab once / continuously (call every frame) / remove all |
+| `box_body(...)` / `ball_body(...)` / `char_body(...)` / `draw_bodies()` | physics bodies (also `joint`, `explode`, `raycast`, `gravity`) |
 | `rect(x,y,w,h, color)` / `text(s, x,y, color)` | 2D overlay (320x240) |
 | `btn(i)` / `btnp(i)` | held / just pressed: 0← 1→ 2↑ 3↓ 4=Z 5=X (also WASD/JK, gamepad) |
 | `t()` / `dt()` / `rnd(n)` | time, frame delta, random float |
@@ -136,6 +138,16 @@ Pixel editor for `textures/*.png`: pen/erase(transparent)/fill/line/rect/pick, m
 palette + RGB, live PSX preview. Saving reloads textures everywhere. Details in the
 [User Guide](docs/GUIDE.md#9-texture-painter).
 
+## Particle editor (FX tab)
+
+Adjustable effects with presets and a live preview, saved as `particles/<name>.txt`. Details in the
+[User Guide](docs/GUIDE.md#15-particle-effects).
+
+## Physics
+
+Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MAP tab. See `carts/physics`
+and the [User Guide](docs/GUIDE.md#16-physics).
+
 ## Layout
 
     src/main.cpp        app shell: sidebar, run/stop, error jump, hot reload
@@ -150,6 +162,9 @@ palette + RGB, live PSX preview. Saving reloads textures everywhere. Details in 
     src/sound.*         sound format + synth (renders note patterns to samples)
     src/sound_editor.*  sound editor (piano roll + synth controls)
     src/paint_editor.*  texture painter
+    src/particles.*     particle effect format + simulation
+    src/fx_editor.*     particle editor
+    src/physics.*       rigid-body physics
     src/cartfile.*      .pyxcart export/import
     src/ui.*            palette, monospace text, pixel scaling
     src/renderer.*      PSX renderer (320x240, vertex snap, affine UVs, dither, fog)

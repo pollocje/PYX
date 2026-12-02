@@ -24,7 +24,7 @@ void Map::reset() {
 // ---------- file format (plain text, one object per line) ----------
 //   pyxmap 1
 //   world <sky hex> <fogNear> <fogFar> <ambient> <lightYaw> <lightPitch>
-//   brush <minx> <miny> <minz> <w> <h> <d> <color hex> <tex|-> <solid 0/1>
+//   brush <minx> <miny> <minz> <w> <h> <d> <color hex> <tex|-> <solid 0/1> [mass, physics brushes only]
 //   thing <type> <name|-> <x> <y> <z> <yaw> <pitch>
 bool Map::load(const std::string& path) {
     reset();
@@ -44,6 +44,7 @@ bool Map::load(const std::string& path) {
             int solid = 1;
             ss >> b.min.x >> b.min.y >> b.min.z >> b.size.x >> b.size.y >> b.size.z >> std::hex >> b.color >>
                 std::dec >> b.tex >> solid;
+            if (!(ss >> b.mass) || !(b.mass > 0)) b.mass = 0;
             if (b.tex == "-") b.tex.clear();
             b.solid = solid != 0;
             brushes.push_back(b);
@@ -73,9 +74,11 @@ bool Map::save(const std::string& path) const {
                   world.ambient, world.lightYaw, world.lightPitch);
     f << buf;
     for (const Brush& b : brushes) {
-        std::snprintf(buf, sizeof buf, "brush %g %g %g %g %g %g %06x %s %d\n", b.min.x, b.min.y, b.min.z,
+        std::snprintf(buf, sizeof buf, "brush %g %g %g %g %g %g %06x %s %d", b.min.x, b.min.y, b.min.z,
                       b.size.x, b.size.y, b.size.z, b.color, word(b.tex, "-").c_str(), b.solid ? 1 : 0);
         f << buf;
+        if (b.mass > 0) f << " " << b.mass;
+        f << "\n";
     }
     for (const Thing& t : things) {
         std::snprintf(buf, sizeof buf, "thing %s %s %g %g %g %g %g\n", word(t.type, "thing").c_str(),
@@ -166,7 +169,9 @@ void Map::draw(Renderer& r) {
     for (size_t i = 0; i < brushes.size(); i++) {
         const Brush& b = brushes[i];
         Color c{(unsigned char)(b.color >> 16), (unsigned char)(b.color >> 8), (unsigned char)b.color, 255};
-        r.mesh(&meshes[i], c, r.texId(b.tex));
+        if (b.hidden) continue;
+        if (b.live) r.mesh(&meshes[i], b.xf, c, r.texId(b.tex));
+        else r.mesh(&meshes[i], c, r.texId(b.tex));
     }
 }
 
@@ -175,7 +180,7 @@ bool Map::floorAt(float x, float z, float y, float* out) const {
     bool found = false;
     float best = -1e30f;
     for (const Brush& b : brushes) {
-        if (!b.solid) continue;
+        if (!b.solid || b.live || b.hidden) continue;
         Vector3 mx = b.max();
         if (x < b.min.x || x > mx.x || z < b.min.z || z > mx.z) continue;
         if (mx.y <= y + STEP_HEIGHT && mx.y > best) { best = mx.y; found = true; }
@@ -186,7 +191,7 @@ bool Map::floorAt(float x, float z, float y, float* out) const {
 
 bool Map::blocked(float x, float y, float z, float radius, float height) const {
     for (const Brush& b : brushes) {
-        if (!b.solid) continue;
+        if (!b.solid || b.live || b.hidden) continue;
         Vector3 mx = b.max();
         if (mx.y <= y + STEP_HEIGHT || b.min.y >= y + height) continue;  // steppable or overhead
         float cx = std::clamp(x, b.min.x, mx.x), cz = std::clamp(z, b.min.z, mx.z);

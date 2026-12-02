@@ -1,13 +1,15 @@
 # Generates the PYX app icon (pixel art on a 64x64 grid, scaled to 1024x1024).
-# Original design: a three-colour isometric cube over chunky "PYX" letters.
+# The PYX emblem (same as the boot screen): a faceted disc with a slit pupil for a hole.
 # usage: python3 tools/make_icon.py out.png
 import struct, sys, zlib
 
 G = 64            # design grid
 SCALE = 16        # 64 * 16 = 1024
-RED, YELLOW, BLUE = (200, 74, 58), (255, 208, 64), (64, 160, 255)
+RED, YELLOW, BLUE = (226, 70, 58), (255, 200, 48), (60, 140, 255)
 NAVY_A, NAVY_B = (28, 34, 56), (42, 45, 58)
 OUTLINE = (12, 14, 22)
+GLOW = (44, 58, 120)
+CORE = (154, 108, 255)  # the Y
 
 px = [[None] * G for _ in range(G)]  # None = transparent
 
@@ -33,43 +35,41 @@ for y in range(G):
             f = (y - 6) / 52
             px[y][x] = NAVY_B if f * 16 > BAYER[(y % 4) * 4 + x % 4] else NAVY_A
 
-# isometric cube: yellow top, red left, blue right
-cx, cy, s = 32, 21, 12.5
-hw, hh = s * 0.866, s * 0.5
-top = [(cx, cy - s), (cx + hw, cy - s + hh), (cx, cy), (cx - hw, cy - s + hh)]
-left = [(cx - hw, cy - s + hh), (cx, cy), (cx, cy + s), (cx - hw, cy + hh)]
-right = [(cx, cy), (cx + hw, cy - s + hh), (cx + hw, cy + hh), (cx, cy + s)]
+import math
+CX, CY, R = 32, 32, 22
+
+def polar(deg, r):
+    return (math.cos(math.radians(deg)) * r, math.sin(math.radians(deg)) * r)
+
+# soft blue glow behind the emblem
 for y in range(G):
     for x in range(G):
-        p = (x + 0.5, y + 0.5)
-        for face, col in ((top, YELLOW), (left, RED), (right, BLUE)):
-            if in_poly(*p, face):
-                px[y][x] = col
-# dark outline around the cube
-cube = [[px[y][x] in (RED, YELLOW, BLUE) for x in range(G)] for y in range(G)]
-for y in range(1, G - 1):
-    for x in range(1, G - 1):
-        if not cube[y][x] and any(cube[y + dy][x + dx] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-            px[y][x] = OUTLINE
+        d = math.hypot(x + 0.5 - CX, y + 0.5 - CY) / 27
+        if px[y][x] and (1 - d) * 16 > BAYER[(y % 4) * 4 + x % 4]:
+            px[y][x] = GLOW
 
-# chunky 5x7 letters, drawn at 2x, each in one of the three colours
-FONT = {
-    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
-    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
-    "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
-}
-x0, y0, k = 13, 40, 2
-for i, (ch, col) in enumerate(zip("PYX", (RED, YELLOW, BLUE))):
-    lx = x0 + i * (5 * k + 4)
-    for shadow in (True, False):
-        for r, row in enumerate(FONT[ch]):
-            for c, bit in enumerate(row):
-                if bit == "1":
-                    for dy in range(k):
-                        for dx in range(k):
-                            X = lx + c * k + dx + (1 if shadow else 0)
-                            Y = y0 + r * k + dy + (1 if shadow else 0)
-                            px[Y][X] = OUTLINE if shadow else col
+def mix(a, b, k):
+    return tuple(int(x + (y - x) * k) for x, y in zip(a, b))
+
+STOPS = [(255, 90, 74), (255, 200, 48), (79, 214, 138), (60, 140, 255), (154, 108, 255)]
+SLIT = [(0.17, -0.24), (0.17, 0.24), (0, 0.68), (-0.17, 0.24), (-0.17, -0.24), (0, -0.68)]
+
+def facet(deg):  # keep in step with facetColor() in src/boot.cpp
+    c = mix((164, 176, 204), (242, 245, 255), 0.5 + 0.5 * math.cos(math.radians(2 * (deg - 65))))
+    t = ((deg - 15) % 180) / 75
+    return mix(c, STOPS[int(t * 5)], 0.82) if t < 1 else c
+
+for y in range(G):
+    for x in range(G):
+        p = (x + 0.5 - CX, CY - y - 0.5)
+        r = math.hypot(*p) / R
+        pupil = in_poly(*p, [(a * R, b * R) for a, b in SLIT])
+        if r < 1.08:
+            px[y][x] = OUTLINE
+        if r < 1 and not pupil:
+            deg = math.degrees(math.atan2(p[1], p[0])) % 360
+            c = facet((deg // 15 + 0.5) * 15)
+            px[y][x] = mix(c, (42, 48, 80), 0.45) if r > 0.92 else c
 
 # write RGBA PNG, nearest-neighbour scaled
 W = G * SCALE

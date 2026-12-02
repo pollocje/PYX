@@ -9,6 +9,9 @@
 #include "model_editor.h"
 #include "sound_editor.h"
 #include "paint_editor.h"
+#include "fx_editor.h"
+#include "disc_case.h"
+#include "boot.h"
 #include "sound.h"
 #include <algorithm>
 #include "audio.h"
@@ -27,10 +30,10 @@ using namespace ui;
 
 namespace {
 
-enum class Mode { Editor, Game };
-enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_COUNT };
-const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT"};
-const char* TAB_BLURB[TAB_COUNT] = {"", "", "", "", ""};
+enum class Mode { Editor, Game, Discs, Boot };
+enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_FX, TAB_COUNT };
+const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT", "FX"};
+const char* TAB_BLURB[TAB_COUNT] = {"", "", "", "", "", ""};
 
 constexpr int SIDEBAR_W = 64;
 const char* MAIN_PY = "main.py";
@@ -66,6 +69,10 @@ struct App {
     ModelEditor modelEd;
     SoundEditor soundEd;
     PaintEditor paintEd;
+    FxEditor fxEd;
+    DiscCase discCase;
+    BootScreen boot;
+    bool fromDiscs = false;  // Esc in the game goes back to the disc case
     RenderTexture2D canvas{};
     Mode mode = Mode::Editor;
     int tab = TAB_CODE;
@@ -74,6 +81,7 @@ struct App {
     float pollTimer = 0;
     bool quitArmed = false;
     bool cartMenu = false;
+    bool wantDiscs = false;  // applied between frames
     bool wantResToggle = false;  // applied between frames
     std::vector<std::string> carts;
     std::string toastMsg;
@@ -182,12 +190,14 @@ struct App {
         paintEd.unload();
         paintEd = PaintEditor{};
         paintEd.init(&renderer);
+        fxEd = FxEditor{};
+        fxEd.init(&renderer);
         tab = TAB_CODE;
         quitArmed = false;
     }
 
     // Carts are the folders next to this one that contain a main.py.
-    void openCartMenu() {
+    void findCarts() {
         carts.clear();
         FilePathList list = LoadDirectoryFiles("..");
         for (unsigned i = 0; i < list.count; i++) {
@@ -196,7 +206,47 @@ struct App {
         }
         UnloadDirectoryFiles(list);
         std::sort(carts.begin(), carts.end());
+    }
+
+    void openCartMenu() {
+        findCarts();
         cartMenu = true;
+    }
+
+    // ---- disc case ----
+    void openDiscs() {
+        findCarts();
+        cartMenu = false;
+        soundEd.stopPlayback();
+        audio::stopAll();
+        mode = Mode::Discs;
+        discCase.open(&renderer, carts, cartName);
+    }
+
+    void discFrame() {
+        DiscCase::Result r = discCase.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (r == DiscCase::NONE) return;
+        mode = Mode::Editor;
+        if (r == DiscCase::CLOSE) return;
+        switchCart(discCase.chosen());
+        if (r == DiscCase::PLAY) startBoot();
+    }
+
+    // The logo plays, then the game starts.
+    void startBoot() {
+        audio::stopAll();
+        mode = Mode::Boot;
+        boot.start(&renderer);
+    }
+
+    void bootFrame() {
+        BootScreen::Result r = boot.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (r == BootScreen::CANCEL) openDiscs();
+        if (r != BootScreen::DONE) return;
+        runGame();
+        fromDiscs = mode == Mode::Game;
     }
 
     void switchCart(const std::string& name) {
@@ -237,7 +287,7 @@ struct App {
     }
 
     // ---- run / stop ----
-    bool dirty() const { return code.dirty() || mapEd.dirty() || modelEd.dirty() || soundEd.dirty() || paintEd.dirty(); }
+    bool dirty() const { return code.dirty() || mapEd.dirty() || modelEd.dirty() || soundEd.dirty() || paintEd.dirty() || fxEd.dirty(); }
 
     void saveAll() {
         if (code.dirty() || tab == TAB_CODE) {
@@ -248,6 +298,7 @@ struct App {
         if (modelEd.dirty()) modelEd.save();
         if (soundEd.dirty()) soundEd.save();
         if (paintEd.dirty()) paintEd.save();
+        if (fxEd.dirty()) fxEd.save();
     }
 
     void runGame() {
@@ -259,8 +310,10 @@ struct App {
         if (modelEd.dirty()) modelEd.save();
         if (soundEd.dirty()) soundEd.save();
         if (paintEd.dirty()) paintEd.save();
+        if (fxEd.dirty()) fxEd.save();
         soundEd.stopPlayback();
         audio::stopAll();
+        fromDiscs = false;
         mode = Mode::Game;
         if (!script::load(MAIN_PY)) showError();
     }
@@ -268,6 +321,8 @@ struct App {
     void stopGame() {
         audio::stopAll();
         mode = Mode::Editor;
+        if (fromDiscs) openDiscs();
+        fromDiscs = false;
     }
 
     // Jump back to the code with the failing line highlighted.
@@ -331,6 +386,12 @@ struct App {
             mono(std::to_string(i + 1), SIDEBAR_W - 13, (int)r.y + 6, col::faint);
         }
 
+        Rectangle discR{0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18};
+        if (CheckCollisionPointRec(m, discR)) DrawRectangleRec(discR, hex(0x1d1f27));
+        DrawCircle(14, EDIT_H - 67, 6, hex(0x8b9bb4));
+        DrawCircle(14, EDIT_H - 67, 2, col::panel);
+        mono("DISCS", 24, EDIT_H - 72, col::dim);
+
         Rectangle resR{0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18};
         if (CheckCollisionPointRec(m, resR)) DrawRectangleRec(resR, hex(0x1d1f27));
         mono("RES", 8, EDIT_H - 53, col::faint);
@@ -367,6 +428,7 @@ struct App {
         for (int i = 0; i < TAB_COUNT; i++)
             if (mod && IsKeyPressed(KEY_ONE + i)) tab = i;
         if (mod && IsKeyPressed(KEY_O)) openCartMenu();
+        if (IsKeyPressed(KEY_F9)) wantDiscs = true;
 
         // the cart menu sits on top of everything and takes the mouse while it's open
         if (cartMenu) {
@@ -387,6 +449,7 @@ struct App {
         // (don't return early here: skipping the frame would leave this click "pressed" next frame,
         // and the menu would read it as a click outside itself and close immediately)
         if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openCartMenu();
+        if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) wantDiscs = true;
         if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
         for (int i = 0; i < TAB_COUNT; i++)
             if (button({0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20}, m)) tab = i;
@@ -397,6 +460,7 @@ struct App {
         if (tab == TAB_MAP) mapEd.prerender();
         if (tab == TAB_MODEL) modelEd.prerender();
         if (tab == TAB_PAINT) paintEd.prerender();
+        if (tab == TAB_FX) fxEd.prerender();
 
         BeginTextureMode(canvas);
         ClearBackground(col::bg);
@@ -404,7 +468,8 @@ struct App {
         else if (tab == TAB_MAP) mapEd.frame(content);
         else if (tab == TAB_MODEL) modelEd.frame(content);
         else if (tab == TAB_SOUND) soundEd.frame(content);
-        else paintEd.frame(content);
+        else if (tab == TAB_PAINT) paintEd.frame(content);
+        else fxEd.frame(content);
         drawSidebar(m);
         drawToast();
         EndTextureMode();
@@ -413,7 +478,12 @@ struct App {
 
     void gameFrame() {
         if (IsKeyPressed(KEY_ESCAPE)) { stopGame(); return; }
-        if (modDown() && IsKeyPressed(KEY_R)) { runGame(); return; }  // restart
+        if (modDown() && IsKeyPressed(KEY_R)) {  // restart
+            bool keep = fromDiscs;
+            runGame();
+            fromDiscs = keep && mode == Mode::Game;
+            return;
+        }
         GetCharPressed();  // keep the text queue from filling up
         bool ok = script::update() && script::draw();
         renderer.flush();
@@ -465,7 +535,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--export-cart" || a == "--import-cart") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--export-cart" || a == "--import-cart") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
@@ -505,6 +575,9 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--model" && i + 1 < argc) { app.tab = TAB_MODEL; app.modelEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--sound" && i + 1 < argc) { app.tab = TAB_SOUND; app.soundEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
+        else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
+        else if (std::string(argv[i]) == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--export-cart" && i + 1 < argc) {  // --export-cart out.pyxcart (testing)
             std::string err;
             if (!cartfile::exportCart(GetWorkingDirectory(), argv[++i], err)) TraceLog(LOG_ERROR, "export: %s", err.c_str());
@@ -542,8 +615,11 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
         if (app.mode == Mode::Editor) app.handleDroppedFiles();
         app.applyResToggle();
+        if (app.wantDiscs) { app.wantDiscs = false; app.openDiscs(); }
         app.pollDisk();
         if (app.mode == Mode::Game) app.gameFrame();
+        else if (app.mode == Mode::Discs) app.discFrame();
+        else if (app.mode == Mode::Boot) app.bootFrame();
         else app.editorFrame();
 
         if (!shotPath.empty() && ++frame == shotFrames) {
@@ -558,6 +634,8 @@ int main(int argc, char** argv) {
     ui::unloadFont();
     script::shutdown();
     UnloadRenderTexture(app.canvas);
+    app.discCase.unload();
+    app.boot.unload();
     app.renderer.shutdown();
     CloseWindow();
     return 0;

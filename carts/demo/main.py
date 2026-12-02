@@ -38,9 +38,12 @@ def _update():
     if btnp(4) and on_ground:
         vy = 7
         sfx("jump")
+        burst("dust", px, py + 0.1, pz)  # particles are made in the FX tab
     vy -= 20 * dt()
     py += vy * dt()
     if py <= ground:
+        if vy < -4:  # landed hard
+            burst("dust", px, ground + 0.1, pz)
         py = ground
         vy = 0
     if py < -20:  # fell off the world
@@ -54,6 +57,7 @@ def _update():
             c[3] = False
             got += 1
             sfx("coin")
+            burst("coin", c[0], c[1] + 0.6, c[2])
 
 def _draw():
     map_draw()  # sky, fog, sun and all brushes from map.txt

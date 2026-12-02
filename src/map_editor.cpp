@@ -468,6 +468,10 @@ void MapEditor::topView() {
         // shade by height so stacked boxes read clearly
         float shade = std::clamp(0.55f + b.max().y * 0.06f, 0.35f, 1.0f);
         DrawRectangleRec(r, Color{(unsigned char)(c.r * shade), (unsigned char)(c.g * shade), (unsigned char)(c.b * shade), 255});
+        if (b.mass > 0) {  // physics objects get a cross
+            DrawLineV({r.x, r.y}, {r.x + r.width, r.y + r.height}, Color{0, 0, 0, 120});
+            DrawLineV({r.x + r.width, r.y}, {r.x, r.y + r.height}, Color{0, 0, 0, 120});
+        }
         DrawRectangleLinesEx(r, 1, b.solid ? Color{0, 0, 0, 140} : Color{255, 255, 255, 90});
     }
     if (Brush* b = selBrush()) {
@@ -673,6 +677,9 @@ void MapEditor::properties() {
         texPicker(b->tex, x + 44, y);
         toggle("SOLID", b->solid, x + 250, y);
         y += RH;
+        bool physics = b->mass > 0;
+        if (toggle("PHYSICS", physics, x + 190, y))  // a crate-sized box weighs 1
+            b->mass = physics ? std::clamp(std::round(b->size.x * b->size.y * b->size.z * 10) / 10, 0.1f, 50.0f) : 0;
         numField("X", b->min.x, g, x, y);
         numField("Y", b->min.y, g, x + 60, y);
         numField("Z", b->min.z, g, x + 120, y);
@@ -680,6 +687,10 @@ void MapEditor::properties() {
         numField("W", b->size.x, g, x, y);
         numField("H", b->size.y, g, x + 60, y);
         numField("D", b->size.z, g, x + 120, y);
+        if (b->mass > 0) {
+            numField("MASS", b->mass, 0.1f, x + 190, y);
+            b->mass = std::max(b->mass, 0.1f);
+        }
         b->size.x = std::max(b->size.x, 0.25f);
         b->size.y = std::max(b->size.y, 0.25f);
         b->size.z = std::max(b->size.z, 0.25f);

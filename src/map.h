@@ -14,6 +14,10 @@ struct Brush {
     unsigned color = 0xffffff;
     std::string tex = "checker";  // texture name, "" = none
     bool solid = true;
+    float mass = 0;  // > 0 = a physics object in the game
+    // Game only: a physics brush that's now a moving body (or gone).
+    bool live = false, hidden = false;
+    Matrix xf{};  // moves the mesh from where it was built to where the body is
     Vector3 max() const { return {min.x + size.x, min.y + size.y, min.z + size.z}; }
 };
 

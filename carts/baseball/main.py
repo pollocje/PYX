@@ -6,11 +6,17 @@
 # Everything here comes from the cart:
 #   map.txt   the ballpark (MAP tab)        models/  batter + pitcher (MODEL tab)
 #   sounds/   crack, cheer, crowd... (SOUND tab)
+#
+# The pitch follows a scripted path (so timing your swing is fair). Once it's hit,
+# the ball is a real physics body: it bounces, spins, rolls and hits the walls.
 import math
 
 FENCE = 75.0         # distance from home plate to the outfield wall
 FENCE_H = 4.0        # wall height
 GRAVITY = 20.0
+BALL_BOUNCE = 0.45   # how lively the ball is (0 to 1)
+AIR = 1.07           # extra speed off the bat, to make up for air drag
+BALL_GRIP = 0.5      # friction with the grass and walls
 CONTACT = 0.12       # seconds from pressing swing until the bat is over the plate
                      # (that's where the "swing" animation reaches the ball)
 WINDOW = 0.14        # how early/late you can be and still hit it
@@ -37,13 +43,18 @@ def _init():
     g.sub = ""
     g.msg_col = 0xffffff
     g.ball = None
-    g.vel = None
+    g.body = None        # the physics ball, after a hit
     g.homer = False
     g.swing_t = -10.0
     g.swung = False
     g.cam_pos = [0.0, 9.0, 16.0]
     g.batter = map_thing("batter")
     g.pitcher = map_thing("pitcher")
+    clear_bodies()
+    gravity(GRAVITY)
+    # a solid pitcher (mass 0 = never moves), so line drives can come back at them
+    p = g.pitcher
+    g.wall_p = box_body(p.x, p.y + 0.9, p.z, 0.7, 1.8, 0.5, mass=0)
     music("crowd", 0.35)
     if AUTO_SWING:
         start_pitch()
@@ -64,7 +75,9 @@ def start_pitch():
     g.swing_t = -10.0
     g.hit_ok = False
     g.ball = None
-    g.vel = None
+    if g.body is not None:
+        g.body.remove()
+        g.body = None
     g.homer = False
     say("")
 
@@ -124,64 +137,89 @@ def hit(err):
     a = math.radians(spray)
     la = math.radians(launch)
     flat = speed * math.cos(la)
-    g.vel = [math.sin(a) * flat, speed * math.sin(la), -math.cos(a) * flat]
+    # how far it would carry with no stands in the way (home runs are measured by this)
+    vy = speed * math.sin(la)
+    g.carry = flat * (vy + math.sqrt(vy * vy + 2 * GRAVITY * g.ball[1])) / GRAVITY
+    flat *= AIR
+    vy *= AIR ** 0.5
+    b = ball_body(g.ball[0], g.ball[1], g.ball[2], 0.2, mass=0.3, model="ball",
+                  bounce=BALL_BOUNCE, friction=BALL_GRIP)
+    b.vx = math.sin(a) * flat
+    b.vy = vy
+    b.vz = -math.cos(a) * flat
+    # backspin, around the axis across the ball's path
+    b.wx = math.cos(a) * 1200
+    b.wz = math.sin(a) * 1200
+    g.body = b
     g.launch = launch
     g.state = "flight"
     g.fly_t = 0.0
-    g.bounces = 0
     g.homer = False
     g.wall = False
+    g.comeback = False
+    g.ground_rule = False
+    g.past = False                                  # already beyond the fence
+    g.land_t = None
     g.land_d = None
     g.land_fair = True
     say(label, "", 0xffd040 if q > 0.75 else 0xc0cbdc)
     sfx("crack", 0.5 + 0.5 * q)
 
 
+def track_ball():
+    b = g.body
+    g.ball = [b.x, b.y, b.z]
+
+
 def update_flight():
-    d_t = dt()
+    track_ball()
+    g.fly_t += dt()
     b = g.ball
-    v = g.vel
-    b[0] += v[0] * d_t
-    b[1] += v[1] * d_t
-    b[2] += v[2] * d_t
-    v[1] -= GRAVITY * d_t
     dist = math.sqrt(b[0] * b[0] + b[2] * b[2])
     fair = abs(math.degrees(math.atan2(b[0], -b[2]))) <= 45
 
-    # reaching the outfield wall
-    if not g.homer and not g.wall and fair and dist >= FENCE:
-        if b[1] > FENCE_H:
+    # over the outfield wall?
+    if not g.past and fair and dist >= FENCE + 2 and b[1] > FENCE_H:
+        g.past = True
+        if g.land_d is None:
             g.homer = True
             say("HOME RUN!", "", 0xffd040)
             sfx("homer")
             sfx("cheer")
-        else:
-            g.wall = True                          # bounces off the wall
-            scale = (FENCE - 0.2) / dist
-            b[0] *= scale
-            b[2] *= scale
-            v[0] *= -0.35
-            v[2] *= -0.35
-            sfx("mitt")
+        elif g.land_fair:
+            g.ground_rule = True                   # bounced over
 
-    # bouncing on the ground
-    if b[1] <= 0.12 and v[1] < 0:
-        if g.land_d is None:
+    # what did it bounce off?
+    for other, speed in g.body.hits:
+        if other is g.wall_p:
+            g.comeback = True
+            sfx("mitt")
+            continue
+        at_wall = not g.past and fair and dist > FENCE - 5 and b[1] > 0.6
+        if at_wall:
+            if not g.wall:
+                sfx("mitt")
+            g.wall = True
+        elif g.land_d is None:                     # first touch of the ground (or the seats)
             g.land_d = dist
             g.land_fair = fair
-        b[1] = 0.12
-        v[1] = -v[1] * 0.35
-        v[0] *= 0.6
-        v[2] *= 0.6
-        g.bounces += 1
+            g.land_t = g.fly_t
+        if speed > 5 and not at_wall:
+            sfx("mitt", min(0.5, speed / 60))
+    if g.land_d is None and b[1] < -1:             # left the ballpark entirely
+        g.land_d = dist
+        g.land_fair = fair
+        g.land_t = g.fly_t
 
-    g.fly_t += d_t
-    if g.bounces >= 3 or g.fly_t > 6:
+    # let it bounce and roll for a moment, then make the call
+    if g.fly_t > 8 or (g.land_t is not None and g.fly_t - g.land_t > 1.6):
         finish()
 
 
 def finish():
-    feet = int((g.land_d or 0) * FEET)
+    if g.land_d is None:                           # still in the air somehow
+        g.land_d = math.sqrt(g.ball[0] * g.ball[0] + g.ball[2] * g.ball[2])
+    feet = int((g.carry if g.homer else g.land_d) * FEET)
     if g.homer:
         g.homers += 1
         g.best = max(g.best, feet)
@@ -190,6 +228,10 @@ def finish():
         g.outs += 1
         if not g.land_fair:
             say("FOUL BALL", "out " + str(g.outs), 0xc0cbdc)
+        elif g.ground_rule:
+            say("BOUNCED OVER", "doesn't count - out " + str(g.outs), 0xe8a040)
+        elif g.comeback:
+            say("OFF THE PITCHER!", "out " + str(g.outs), 0xe8a040)
         elif g.wall:
             say("OFF THE WALL!", "so close - out " + str(g.outs), 0xe8a040)
         elif g.launch > 50:
@@ -251,6 +293,8 @@ def _update():
         update_flight()
 
     elif g.state == "result":
+        if g.body is not None:
+            track_ball()                           # it keeps rolling
         wait = 3.0 if g.homer and g.msg == "HOME RUN!" else 2.2
         if g.timer > wait or (g.timer > 0.6 and btnp(4)):
             if g.outs >= OUTS:
@@ -280,12 +324,14 @@ def _draw():
     map_draw()
 
     # camera: behind the plate for the pitch, then follow the ball
-    if g.state in ("flight", "result") and g.ball is not None and not (g.state == "result" and g.vel is None):
+    if g.state in ("flight", "result") and g.ball is not None and not (g.state == "result" and g.body is None):
         # chase the ball from behind and above, but stay inside the park
         b = g.ball
         d = math.sqrt(b[0] * b[0] + b[2] * b[2]) + 0.001
         back = 9.0
         want = [b[0] - b[0] / d * back, max(2.5, b[1] * 0.6 + 4), b[2] - b[2] / d * back]
+        if b[2] > -10:                         # near home (a ricochet): watch from behind the plate
+            want = [b[0] * 0.7, 4.0, min(b[2] + back, 8.0)]
         wd = math.sqrt(want[0] * want[0] + want[2] * want[2])
         if wd > FENCE - 14:                    # don't follow it into the wall...
             want[0] *= (FENCE - 14) / wd
@@ -322,9 +368,13 @@ def _draw():
     # the ball + its shadow
     if g.ball is not None:
         b = g.ball
-        r = 0.11 if g.state == "pitch" else 0.2   # a bit bigger in the air so you can track it
-        sphere(b[0], b[1], b[2], r, 0xffffff)
-        plane(b[0], 0.06, b[2], 0.3, 0.3, 0x2a3a2a, tex=False)
+        if g.body is not None:
+            g.body.draw()                         # a bit bigger than the pitch so you can track it
+        else:
+            sphere(b[0], b[1], b[2], 0.11, 0xffffff)
+        floor = map_floor(b[0], b[2], b[1])
+        if floor is not None:
+            plane(b[0], floor + 0.06, b[2], 0.3, 0.3, 0x2a3a2a, tex=False)
 
     # HUD
     rect(4, 4, 140, 16, 0x1c2238)

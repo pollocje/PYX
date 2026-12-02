@@ -55,6 +55,11 @@ set(PYX_SOURCES
   src/sound_editor.cpp
   src/cartfile.cpp
   src/paint_editor.cpp
+  src/particles.cpp
+  src/fx_editor.cpp
+  src/physics.cpp
+  src/disc_case.cpp
+  src/boot.cpp
 )
 
 if(APPLE AND PYX_BUNDLE)

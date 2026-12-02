@@ -18,9 +18,19 @@ struct Draw3D {
     Matrix transform;
     Color color;
     int tex = 0;               // 0 = none, 1 = checker, 2+ = cart textures
+    bool glow = false;         // additive; queue these after the solid things behind them
     bool hasCustom = false;    // use `custom` instead of `tex` (texture painter preview)
     Texture2D custom{};
     Vector2 uvScale{1, 1};
+};
+
+// One particle for this frame (see particles.h for shapes).
+struct Particle3D {
+    Vector3 pos{}, vel{};
+    float size = 0.1f, rot = 0;  // rot in degrees
+    Color color = WHITE;         // alpha = dithered see-through
+    int shape = 0, tex = 0;
+    bool glow = false;
 };
 
 struct Draw2D {
@@ -46,10 +56,13 @@ public:
     // Command submission (called from script bindings)
     void prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex);
     void mesh(Mesh* m, Color c, int tex);  // world-space mesh (e.g. map brushes)
+    void mesh(Mesh* m, Matrix transform, Color c, int tex);
+    void meshTex(Mesh* m, Matrix transform, Color c, Texture2D t, bool glow = false);  // any texture
     void shape(int s, Matrix transform, Color c, int tex);  // model part
     // primitive drawn with a texture that isn't in the cart yet (painter preview)
     void primCustom(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, Texture2D t);
     void model(const std::string& path, Vector3 pos, float scale, float rotY, Color c);
+    void particle(const Particle3D& p) { qfx.push_back(p); }
     void rect(int x, int y, int w, int h, Color c);
     void text(const std::string& s, int x, int y, Color c);
 
@@ -77,5 +90,8 @@ private:
     std::unordered_map<std::string, Model> models;
     std::vector<Draw3D> q3d;
     std::vector<Draw2D> q2d;
-    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale;
+    std::vector<Particle3D> qfx;
+    Mesh fxMesh{};  // refilled for every batch of particles
+    void drawParticles();
+    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale, locGlow;
 };

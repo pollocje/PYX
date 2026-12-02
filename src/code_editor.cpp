@@ -27,7 +27,8 @@ const std::unordered_set<std::string> API = {
     "cls", "cam", "fog", "light", "cube", "sphere", "plane", "cyl", "model", "rect", "text",
     "btn", "btnp", "t", "dt", "rnd", "_init", "_update", "_draw", "print", "range", "len",
     "str", "int", "float", "abs", "min", "max", "math", "list", "dict", "self", "map_draw",
-    "map_things", "map_thing", "map_floor", "map_blocked", "cam_thing", "Thing", "anim_length", "sfx", "music", "stop_sounds"};
+    "map_things", "map_thing", "map_floor", "map_blocked", "cam_thing", "Thing", "anim_length", "sfx", "music", "stop_sounds", "burst", "emit", "clear_fx",
+    "box_body", "ball_body", "char_body", "map_bodies", "bodies", "draw_bodies", "clear_bodies", "gravity", "joint", "unjoint", "raycast", "explode"};
 
 // state: 0 = normal, 1 = inside """, 2 = inside '''. Returns the state at end of line.
 int highlight(const std::string& s, int state, std::vector<unsigned char>& out) {

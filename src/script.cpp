@@ -2,12 +2,16 @@
 #include "map.h"
 #include "model.h"
 #include "audio.h"
+#include "particles.h"
+#include "physics.h"
 #include "sound.h"
 #include "raymath.h"
 #include <unordered_map>
 #include "renderer.h"
 #include "pocketpy.h"
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <cstdlib>
 
 namespace {
@@ -15,6 +19,9 @@ Renderer* R = nullptr;
 Map gameMap;
 std::unordered_map<std::string, PyxModel> pyxModels;
 std::unordered_map<std::string, audio::Buffer> soundCache;  // "name" (one-shot) / "name@loop"  // models/<name>.txt, loaded on first use
+ParticleSystem particles;
+phys::World world;
+std::unordered_map<std::string, std::shared_ptr<const EffectDef>> fxCache;  // particles/<name>.txt
 std::string lastError;
 
 // ---------- argument helpers ----------
@@ -165,6 +172,26 @@ bool f_music(int argc, py_StackRef argv) {
 
 bool f_stop_sounds(int, py_StackRef) { audio::stopAll(); RET_NONE(); }
 
+// ---------- particles ----------
+// burst = a puff of COUNT particles; emit = RATE per second, called every frame
+bool spawnFx(py_StackRef argv, bool stream) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    GETF(1, x); GETF(2, y); GETF(3, z); GETF(4, s); GETF(5, yaw);
+    std::string name = py_tostr(py_arg(0));
+    auto it = fxCache.find(name);
+    if (it == fxCache.end()) {
+        auto d = std::make_shared<EffectDef>();
+        if (!d->load(fxPath(name))) return ValueError("no effect named '%s' (particles/%s.txt)", name.c_str(), name.c_str());
+        it = fxCache.emplace(name, d).first;
+    }
+    if (stream) particles.stream(it->second, std::min(GetFrameTime(), 0.1f), {x, y, z}, s, yaw);
+    else particles.spawn(it->second, (int)it->second->count, {x, y, z}, s, yaw);
+    RET_NONE();
+}
+bool f_burst(int, py_StackRef argv) { return spawnFx(argv, false); }
+bool f_emit(int, py_StackRef argv) { return spawnFx(argv, true); }
+bool f_clear_fx(int, py_StackRef) { particles.clear(); RET_NONE(); }
+
 const PyxModel* getModel(const std::string& name) {
     auto it = pyxModels.find(name);
     if (it == pyxModels.end()) {
@@ -173,6 +200,278 @@ const PyxModel* getModel(const std::string& name) {
         it = pyxModels.emplace(name, std::move(pm)).first;
     }
     return &it->second;
+}
+
+// ---------- physics ----------
+// The map's solid brushes become walls, and its PHYSICS brushes become bodies.
+void loadPhysics() {
+    world.clear();
+    for (size_t i = 0; i < gameMap.brushes.size(); i++) {
+        Brush& b = gameMap.brushes[i];
+        b.live = b.hidden = false;
+        if (b.mass <= 0) {
+            if (b.solid) world.addStatic(b.min, b.max());
+            continue;
+        }
+        Vector3 half = Vector3Scale(b.size, 0.5f);
+        int id = world.spawn(phys::BOX, Vector3Add(b.min, half), half, b.mass);
+        if (!id) continue;
+        phys::Body* p = world.get(id);
+        p->brush = (int)i;
+        b.live = true;
+        b.xf = MatrixIdentity();
+    }
+}
+
+void syncBrushes() {
+    for (Brush& b : gameMap.brushes)
+        if (b.live) b.hidden = true;  // unless a body still owns it
+    for (const phys::Body& p : world.bodies()) {
+        if (!p.used || p.brush < 0) continue;
+        Brush& b = gameMap.brushes[p.brush];
+        Vector3 c = Vector3Add(b.min, Vector3Scale(b.size, 0.5f));
+        b.xf = MatrixMultiply(MatrixTranslate(-c.x, -c.y, -c.z), p.transform());
+        b.hidden = false;
+    }
+}
+
+phys::Body* bodyArg(py_StackRef argv, int i) {
+    if (!py_checktype(py_arg(i), tp_int)) return nullptr;
+    phys::Body* b = world.get((int)py_toint(py_arg(i)));
+    if (!b) ValueError("that body was removed");
+    return b;
+}
+#define GETB(i, name) phys::Body* name = bodyArg(argv, i); if (!name) return false
+
+bool finite(std::initializer_list<float> v) {
+    for (float f : v)
+        if (!std::isfinite(f) || std::fabs(f) > 1e6f) return false;
+    return true;
+}
+#define CHECK_FINITE(...) if (!finite({__VA_ARGS__})) return ValueError("physics numbers must be finite and reasonable")
+
+// _body_new(kind, x, y, z, hx, hy, hz, mass, color, tex, model, bounce, friction)
+bool f_body_new(int, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    int kind = (int)py_toint(py_arg(0));
+    GETF(1, x); GETF(2, y); GETF(3, z); GETF(4, hx); GETF(5, hy); GETF(6, hz); GETF(7, mass); GETC(8, c);
+    GETF(11, bounce); GETF(12, friction);
+    CHECK_FINITE(x, y, z, hx, hy, hz, mass, bounce, friction);
+    if (hx <= 0 || hy <= 0 || hz <= 0) return ValueError("a body's size must be more than 0");
+    if (mass < 0) return ValueError("mass can't be negative (0 = doesn't move)");
+    std::string tex, model;
+    if (py_isstr(py_arg(9))) tex = py_tostr(py_arg(9));
+    if (py_isstr(py_arg(10))) {
+        model = py_tostr(py_arg(10));
+        if (!getModel(model)) return ValueError("no model named '%s' (models/%s.txt)", model.c_str(), model.c_str());
+    }
+    int id = world.spawn((phys::Kind)kind, {x, y, z}, {hx, hy, hz}, mass);
+    if (!id) return ValueError("too many bodies (the most is %d)", phys::World::MAX);
+    phys::Body* b = world.get(id);
+    b->color = c;
+    b->tex = tex;
+    b->model = model;
+    b->bounce = std::clamp(bounce, 0.0f, 1.0f);
+    b->friction = std::max(friction, 0.0f);
+    py_newint(py_retval(), id);
+    return true;
+}
+
+// a character's position is its feet; everything else is the center
+float footOffset(const phys::Body& b) { return b.kind == phys::CHAR ? b.half.y : 0; }
+
+// 0-2 position, 3-5 velocity, 6-8 spin (degrees/s), 9 yaw, 10 mass, 11 bounce, 12 friction, 13-15 up direction
+bool f_body_get(int, py_StackRef argv) {
+    GETB(0, b);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    float v = 0;
+    Vector3 fwd = Vector3RotateByQuaternion({0, 0, -1}, b->q), up = Vector3RotateByQuaternion({0, 1, 0}, b->q);
+    switch ((int)py_toint(py_arg(1))) {
+        case 0: v = b->pos.x; break;
+        case 1: v = b->pos.y - footOffset(*b); break;
+        case 2: v = b->pos.z; break;
+        case 3: v = b->vel.x; break;
+        case 4: v = b->vel.y; break;
+        case 5: v = b->vel.z; break;
+        case 6: v = b->w.x * RAD2DEG; break;
+        case 7: v = b->w.y * RAD2DEG; break;
+        case 8: v = b->w.z * RAD2DEG; break;
+        case 9: v = std::atan2(fwd.x, -fwd.z) * RAD2DEG; break;
+        case 10: v = b->mass; break;
+        case 11: v = b->bounce; break;
+        case 12: v = b->friction; break;
+        case 13: v = up.x; break;
+        case 14: v = up.y; break;
+        case 15: v = up.z; break;
+    }
+    py_newfloat(py_retval(), v);
+    return true;
+}
+
+bool f_body_set(int, py_StackRef argv) {
+    GETB(0, b);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    GETF(2, v);
+    CHECK_FINITE(v);
+    Vector3 p = b->pos;
+    switch ((int)py_toint(py_arg(1))) {
+        case 0: world.teleport(*b, {v, p.y, p.z}); break;
+        case 1: world.teleport(*b, {p.x, v + footOffset(*b), p.z}); break;
+        case 2: world.teleport(*b, {p.x, p.y, v}); break;
+        case 3: b->vel.x = v; world.wake(*b); break;
+        case 4: b->vel.y = v; world.wake(*b); break;
+        case 5: b->vel.z = v; world.wake(*b); break;
+        case 6: if (b->kind != phys::CHAR) { b->w.x = v * DEG2RAD; world.wake(*b); } break;
+        case 7: if (b->kind != phys::CHAR) { b->w.y = v * DEG2RAD; world.wake(*b); } break;
+        case 8: if (b->kind != phys::CHAR) { b->w.z = v * DEG2RAD; world.wake(*b); } break;
+        case 9:
+            if (b->kind != phys::CHAR) { b->q = QuaternionFromAxisAngle({0, 1, 0}, -v * DEG2RAD); world.wake(*b); }
+            break;
+        case 11: b->bounce = std::clamp(v, 0.0f, 1.0f); break;
+        case 12: b->friction = std::max(v, 0.0f); break;
+    }
+    RET_NONE();
+}
+
+bool f_body_flag(int, py_StackRef argv) {  // 0 exists, 1 on ground, 2 asleep
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    phys::Body* b = world.get((int)py_toint(py_arg(0)));
+    int k = (int)py_toint(py_arg(1));
+    py_newbool(py_retval(), b && (k == 0 || (k == 1 ? b->ground : b->asleep)));
+    return true;
+}
+
+bool f_body_push(int, py_StackRef argv) {
+    GETB(0, b);
+    GETF(1, x); GETF(2, y); GETF(3, z);
+    CHECK_FINITE(x, y, z);
+    Vector3 at = b->pos;
+    if (!py_isnone(py_arg(4))) {
+        GETF(4, ax); GETF(5, ay); GETF(6, az);
+        CHECK_FINITE(ax, ay, az);
+        at = {ax, ay, az};
+    }
+    world.impulse(*b, {x, y, z}, at);
+    RET_NONE();
+}
+
+bool f_body_move(int, py_StackRef argv) {  // follow = glide there this frame, pushing things
+    GETB(0, b);
+    GETF(1, x); GETF(2, y); GETF(3, z);
+    CHECK_FINITE(x, y, z);
+    Vector3 p{x, y + footOffset(*b), z};
+    if (py_tobool(py_arg(4))) world.follow(*b, p);
+    else world.teleport(*b, p);
+    RET_NONE();
+}
+
+bool f_body_color(int, py_StackRef argv) { GETB(0, b); GETC(1, c); b->color = c; RET_NONE(); }
+
+bool f_body_remove(int, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    world.remove((int)py_toint(py_arg(0)));
+    RET_NONE();
+}
+
+bool f_body_hits(int, py_StackRef argv) {  // [(other id or 0, speed), ...]
+    GETB(0, b);
+    py_newlist(py_retval());
+    for (const phys::Hit& h : b->hits) {
+        py_newtuple(py_r0(), 2);
+        py_newint(py_r1(), h.other); py_tuple_setitem(py_r0(), 0, py_r1());
+        py_newfloat(py_r1(), h.speed); py_tuple_setitem(py_r0(), 1, py_r1());
+        py_list_append(py_retval(), py_r0());
+    }
+    return true;
+}
+
+bool f_body_ids(int, py_StackRef argv) {  // True = only the map's PHYSICS brushes
+    bool mapOnly = py_tobool(py_arg(0));
+    py_newlist(py_retval());
+    for (const phys::Body& b : world.bodies()) {
+        if (!b.used || (mapOnly && b.brush < 0)) continue;
+        py_newint(py_r0(), b.id);
+        py_list_append(py_retval(), py_r0());
+    }
+    return true;
+}
+
+void drawBody(const phys::Body& b) {
+    if (b.brush >= 0) return;  // map_draw() draws these
+    Matrix mt = b.transform();
+    if (!b.model.empty()) {  // models stand on their origin
+        if (const PyxModel* pm = getModel(b.model))
+            pm->draw(*R, MatrixMultiply(MatrixTranslate(0, -(b.kind == phys::BALL ? b.half.x : b.half.y), 0), mt), b.color);
+        return;
+    }
+    Vector3 s = Vector3Scale(b.half, 2);
+    if (b.kind != phys::BOX) s = {b.half.x * 2, (b.kind == phys::CHAR ? b.half.y : b.half.x) * 2, b.half.x * 2};
+    int shape = b.kind == phys::BOX ? SH_BOX : b.kind == phys::BALL ? SH_BALL : SH_CYL;
+    R->shape(shape, MatrixMultiply(MatrixScale(s.x, s.y, s.z), mt), b.color, R->texId(b.tex));
+}
+
+bool f_body_draw(int, py_StackRef argv) { GETB(0, b); drawBody(*b); RET_NONE(); }
+bool f_draw_bodies(int, py_StackRef) {
+    for (const phys::Body& b : world.bodies())
+        if (b.used && (b.kind != phys::CHAR || !b.model.empty())) drawBody(b);  // you draw your own characters
+    RET_NONE();
+}
+
+bool f_clear_bodies(int, py_StackRef) {
+    float g = world.gravity;
+    loadPhysics();
+    world.gravity = g;
+    RET_NONE();
+}
+bool f_gravity(int, py_StackRef argv) {
+    GETF(0, g);
+    CHECK_FINITE(g);
+    world.gravity = g;
+    for (phys::Body& b : const_cast<std::vector<phys::Body>&>(world.bodies()))
+        if (b.used) world.wake(b);
+    RET_NONE();
+}
+
+bool f_joint(int, py_StackRef argv) {
+    GETB(0, a);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    int other = (int)py_toint(py_arg(1));
+    if (other && !bodyArg(argv, 1)) return false;
+    GETF(2, x); GETF(3, y); GETF(4, z);
+    CHECK_FINITE(x, y, z);
+    int id = world.joint(a->id, other, {x, y, z});
+    if (!id) return ValueError("can't join a body to itself");
+    py_newint(py_retval(), id);
+    return true;
+}
+bool f_unjoint(int, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    world.unjoint((int)py_toint(py_arg(0)));
+    RET_NONE();
+}
+
+bool f_explode(int, py_StackRef argv) {
+    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, r); GETF(4, p);
+    CHECK_FINITE(x, y, z, r, p);
+    world.explode({x, y, z}, r, p);
+    RET_NONE();
+}
+
+bool f_raycast(int, py_StackRef argv) {  // None or (id, dist, x, y, z, nx, ny, nz)
+    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, dx); GETF(4, dy); GETF(5, dz); GETF(6, dist);
+    PY_CHECK_ARG_TYPE(7, tp_int);
+    phys::RayHit h;
+    if (!world.raycast({x, y, z}, {dx, dy, dz}, dist, (int)py_toint(py_arg(7)), h)) RET_NONE();
+    const float v[7] = {h.dist, h.point.x, h.point.y, h.point.z, h.normal.x, h.normal.y, h.normal.z};
+    py_newtuple(py_retval(), 8);
+    py_newint(py_r0(), h.id);
+    py_tuple_setitem(py_retval(), 0, py_r0());
+    for (int i = 0; i < 7; i++) {
+        py_newfloat(py_r0(), v[i]);
+        py_tuple_setitem(py_retval(), i + 1, py_r0());
+    }
+    return true;
 }
 
 bool f_anim_length(int argc, py_StackRef argv) {
@@ -226,7 +525,7 @@ bool f_text(int argc, py_StackRef argv) {
 }
 
 // ---------- map ----------
-bool f_map_draw(int, py_StackRef) { gameMap.draw(*R); RET_NONE(); }
+bool f_map_draw(int, py_StackRef) { syncBrushes(); gameMap.draw(*R); RET_NONE(); }
 
 bool f_map_things_raw(int, py_StackRef) {
     py_newlist(py_retval());
@@ -286,6 +585,104 @@ def map_thing(key):
             return th
     return None
 
+_bodies = {}
+
+def _wrap(id):
+    if id == 0:
+        return None
+    b = _bodies.get(id)
+    if b is None:
+        b = Body(id)
+        _bodies[id] = b
+    return b
+
+def _prop(k):
+    return property(lambda self: _body_get(self._id, k), lambda self, v: _body_set(self._id, k, v))
+
+class Body:
+    def __init__(self, id):
+        self._id = id
+    x = _prop(0)
+    y = _prop(1)
+    z = _prop(2)
+    vx = _prop(3)
+    vy = _prop(4)
+    vz = _prop(5)
+    wx = _prop(6)
+    wy = _prop(7)
+    wz = _prop(8)
+    yaw = _prop(9)
+    mass = property(lambda self: _body_get(self._id, 10))
+    bounce = _prop(11)
+    friction = _prop(12)
+    up = property(lambda self: (_body_get(self._id, 13), _body_get(self._id, 14), _body_get(self._id, 15)))
+    alive = property(lambda self: _body_flag(self._id, 0))
+    on_ground = property(lambda self: _body_flag(self._id, 1))
+    asleep = property(lambda self: _body_flag(self._id, 2))
+    hits = property(lambda self: [(_wrap(h[0]), h[1]) for h in _body_hits(self._id)])
+    def push(self, x, y, z, at=None):
+        if at is None:
+            _body_push(self._id, x, y, z, None, 0, 0)
+        else:
+            _body_push(self._id, x, y, z, at[0], at[1], at[2])
+    def move(self, x, y, z):
+        _body_move(self._id, x, y, z, False)
+    def follow(self, x, y, z):
+        _body_move(self._id, x, y, z, True)
+    def stop(self):
+        self.vx = 0
+        self.vy = 0
+        self.vz = 0
+        self.wx = 0
+        self.wy = 0
+        self.wz = 0
+    def color(self, c):
+        _body_color(self._id, c)
+    def draw(self):
+        _body_draw(self._id)
+    def remove(self):
+        _body_remove(self._id)
+        if self._id in _bodies:
+            del _bodies[self._id]
+
+class RayHit:
+    def __init__(self, r):
+        self.body = _wrap(r[0])
+        self.dist = r[1]
+        self.x = r[2]
+        self.y = r[3]
+        self.z = r[4]
+        self.nx = r[5]
+        self.ny = r[6]
+        self.nz = r[7]
+
+def box_body(x, y, z, sx=1, sy=1, sz=1, mass=1, color=0xffffff, tex=None, model=None, bounce=0.2, friction=0.6):
+    return _wrap(_body_new(0, x, y, z, sx / 2, sy / 2, sz / 2, mass, color, tex, model, bounce, friction))
+
+def ball_body(x, y, z, r=0.5, mass=1, color=0xffffff, tex=None, model=None, bounce=0.5, friction=0.6):
+    return _wrap(_body_new(1, x, y, z, r, r, r, mass, color, tex, model, bounce, friction))
+
+def char_body(x, y, z, r=0.4, h=1.6, mass=1, color=0xffffff, model=None):
+    h = max(h, r * 2)
+    return _wrap(_body_new(2, x, y + h / 2, z, r, h / 2, r, mass, color, None, model, 0, 0))
+
+def map_bodies():
+    return [_wrap(i) for i in _body_ids(True)]
+
+def bodies():
+    return [_wrap(i) for i in _body_ids(False)]
+
+def clear_bodies():
+    _bodies.clear()
+    _clear_bodies()
+
+def joint(a, b, x, y, z):
+    return _joint(a._id, 0 if b is None else b._id, x, y, z)
+
+def raycast(x, y, z, dx, dy, dz, dist=100, skip=None):
+    r = _raycast(x, y, z, dx, dy, dz, dist, 0 if skip is None else skip._id)
+    return None if r is None else RayHit(r)
+
 def cam_thing(th, fov=60):
     y = math.radians(th.yaw)
     p = math.radians(th.pitch)
@@ -313,6 +710,27 @@ void registerApi() {
     py_bind(m, "sfx(name, vol=1)", f_sfx);
     py_bind(m, "music(name=None, vol=0.6)", f_music);
     py_bind(m, "stop_sounds()", f_stop_sounds);
+    py_bind(m, "burst(name, x, y, z, s=1, yaw=0)", f_burst);
+    py_bind(m, "emit(name, x, y, z, s=1, yaw=0)", f_emit);
+    py_bind(m, "clear_fx()", f_clear_fx);
+    py_bind(m, "_body_new(kind, x, y, z, hx, hy, hz, mass, color, tex, model, bounce, friction)", f_body_new);
+    py_bind(m, "_body_get(id, k)", f_body_get);
+    py_bind(m, "_body_set(id, k, v)", f_body_set);
+    py_bind(m, "_body_flag(id, k)", f_body_flag);
+    py_bind(m, "_body_push(id, x, y, z, ax, ay, az)", f_body_push);
+    py_bind(m, "_body_move(id, x, y, z, follow)", f_body_move);
+    py_bind(m, "_body_color(id, c)", f_body_color);
+    py_bind(m, "_body_remove(id)", f_body_remove);
+    py_bind(m, "_body_hits(id)", f_body_hits);
+    py_bind(m, "_body_ids(map_only)", f_body_ids);
+    py_bind(m, "_body_draw(id)", f_body_draw);
+    py_bind(m, "draw_bodies()", f_draw_bodies);
+    py_bind(m, "_clear_bodies()", f_clear_bodies);
+    py_bind(m, "gravity(g=20)", f_gravity);
+    py_bind(m, "_joint(a, b, x, y, z)", f_joint);
+    py_bind(m, "unjoint(j)", f_unjoint);
+    py_bind(m, "explode(x, y, z, radius=5, power=10)", f_explode);
+    py_bind(m, "_raycast(x, y, z, dx, dy, dz, dist, skip)", f_raycast);
     py_bind(m, "rect(x, y, w, h, color=0xffffff)", f_rect);
     py_bind(m, "text(s, x=0, y=0, color=0xffffff)", f_text);
     py_bind(m, "map_draw()", f_map_draw);
@@ -352,8 +770,11 @@ bool load(const std::string& path) {
     R->resetFrameState();
     R->loadTextures();
     gameMap.load("map.txt");
+    loadPhysics();
     pyxModels.clear();
     soundCache.clear();
+    fxCache.clear();
+    particles.clear();
     audio::stopAll();
 
     char* src = LoadFileText(path.c_str());
@@ -365,8 +786,18 @@ bool load(const std::string& path) {
     return callGlobal("_init");
 }
 
-bool update() { return callGlobal("_update"); }
-bool draw() { return callGlobal("_draw"); }
+bool update() {
+    if (!callGlobal("_update")) return false;
+    world.update(GetFrameTime());
+    return true;
+}
+bool draw() {
+    if (!callGlobal("_draw")) return false;
+    // live particles move and draw by themselves, with the camera _draw() chose
+    particles.update(GetFrameTime(), [](float x, float z, float y, float* out) { return gameMap.floorAt(x, z, y, out); });
+    particles.draw(*R);
+    return true;
+}
 const std::string& error() { return lastError; }
 void shutdown() {
     gameMap.unloadMeshes();

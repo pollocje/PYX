@@ -13,4 +13,5 @@ cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release -DPYX_BUNDLE=ON -DPYX_UNIVERS
       -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" -DPYX_DEV_CARTS="$ROOT/carts" -Wno-dev > /dev/null
 cmake --build build-mac -j8 > /dev/null
 codesign --force --deep --sign - build-mac/PYX.app 2> /dev/null
+touch build-mac/PYX.app  # so macOS notices a changed icon
 echo "updated build-mac/PYX.app (opens $ROOT/carts/demo)"

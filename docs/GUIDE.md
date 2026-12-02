@@ -23,6 +23,8 @@ you write your game in **Python**, build levels in the **map editor**, make char
 12. [Carts and files](#12-carts-and-files)
 13. [Sharing PYX](#13-sharing-pyx)
 14. [Troubleshooting](#14-troubleshooting)
+15. [Particle effects](#15-particle-effects)
+16. [Physics](#16-physics)
 
 > **About shortcuts:** **Cmd** means **Cmd** on a Mac and **Ctrl** on Windows. (Ctrl also works on a Mac.)
 
@@ -58,10 +60,12 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 │  PYX   │                                         │
 │ ▶ RUN  │                                         │
 │        │         the selected tool               │
-│ CODE 1 │       (code, map, model, sound)         │
+│ CODE 1 │       (code, map, model, ...)           │
 │ MAP  2 │                                         │
 │ MODEL 3│                                         │
 │ SOUND 4│                                         │
+│ PAINT 5│                                         │
+│ FX   6 │                                         │
 │        │                                         │
 │ CART   │                                         │
 │ demo   │                                         │
@@ -74,8 +78,9 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 | **Esc** (in game) | Stop the game and return to the editor |
 | **Cmd+R** (in game) | Restart the game |
 | **Cmd+S** | Save everything (code, map, current model, current sound) |
-| **Cmd+1 … Cmd+5** | Switch to Code / Map / Model / Sound / Paint |
+| **Cmd+1 … Cmd+6** | Switch to Code / Map / Model / Sound / Paint / FX |
 | **Cmd+O** (or click **CART** in the sidebar) | Open a different cart |
+| **F9** (or click **DISCS** in the sidebar) | Open the disc case: your carts as CDs (see [Carts and files](#12-carts-and-files)) |
 | **F10** (or click **RES** in the sidebar) | Switch the editor between 1X (480x360, big pixels) and 2X (1280x960, finer text, more room and a bigger window). Remembered next time; games always render at 320x240, shown larger in the bigger window |
 | **F11** | Toggle fullscreen |
 
@@ -628,6 +633,14 @@ A **thing** has these fields: `.type`, `.name`, `.x`, `.y`, `.z`, `.yaw`, `.pitc
 | `music(name=None, vol=0.6)` | loops a sound as music (only one music plays at a time); `music(None)` stops it |
 | `stop_sounds()` | stops all sounds and music |
 
+### Particles
+
+| Function | Does |
+|---|---|
+| `burst(name, x, y, z, s=1, yaw=0)` | plays an effect from the FX tab once; `s` = scale, `yaw` turns effects that aren't aimed straight up |
+| `emit(name, x, y, z, s=1, yaw=0)` | keeps an effect going; call it **every frame** (torches, smoke, rain) |
+| `clear_fx()` | removes every live particle |
+
 ### Printing
 
 `print(...)` writes to the terminal (only visible if you started PYX from a terminal). To see values while
@@ -731,6 +744,8 @@ demo/
 ├── sounds/
 │   ├── coin.txt     sound effects and music    (SOUND tab)
 │   └── theme.txt
+├── particles/
+│   └── dust.txt     particle effects           (FX tab)
 └── textures/
     ├── brick.png    textures for boxes and parts
     └── grass.png
@@ -739,6 +754,12 @@ demo/
 - All the files are plain text (except textures), so you can open them in any text editor, copy them
   between carts, or send them to a friend.
 - To copy a model into another cart, copy its `models/<name>.txt` and any textures it uses.
+- **The disc case:** press **F9** or click **DISCS** to open a CD wallet with one disc per cart. Flip pages by dragging,
+  scrolling, or with the arrow keys; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
+  in the editor and **Esc** puts it back. A gamepad works too. Playing a disc shows the
+  PYX boot screen first (any button skips it, **Esc** goes back). **Esc** in a game started this way returns to the case.
+  Each disc's title is the first line of `main.py` if that's a short comment (24 characters or fewer), else the folder
+  name. To make your own label, paint a texture named `disc` (save it before opening the case).
 - **Switching carts:** click **CART** at the bottom of the sidebar (or press **Cmd+O**) to see every cart
   in the same `carts` folder and open one. Your current work is saved first.
 - **Exporting a cart:** open the cart menu and click **EXPORT**. The whole cart (code, map, models,
@@ -793,3 +814,108 @@ installed to **run** PYX on either platform.
 | Nothing shows up / everything is dark | Check `cam()` is looking at your scene, and `fog()` isn't too close. |
 | Mac says the app "can't be opened" | Right-click **PYX.app**, choose **Open**, then **Open** again. |
 | Windows says "Windows protected your PC" | Click **More info**, then **Run anyway**. |
+
+---
+
+## 15. Particle effects
+
+The **FX** tab (**Cmd+6**) makes particle effects: sparks, dust, fire, smoke, explosions, snow.
+Pick a **START FROM** preset, then drag (or scroll on) the numbers while the preview plays.
+
+| Setting | What it does |
+|---|---|
+| **COUNT** / **RATE** | particles per `burst()` / particles per second with `emit()` |
+| **LIFE**, **VARY** | seconds each one lasts; how random life, speed and size are (0 to 1) |
+| **SPEED**, **CONE**, **AIM** | how fast, how wide a spray (180 = every direction), and which way (90 up, 0 forward, -90 down) |
+| **DRAG**, **GRAV** | slows them down; pulls them down (negative floats up) |
+| **AREA**, **SPIN** | radius of the circle they start in; turning speed in degrees per second |
+| **HIT** + number | land on the map's solid floors, and how bouncy they are (0 to 1) |
+| **SIZE**, **TO** | size at the start and at the end |
+| shape button | square, round, spark (a streak along its path), cube |
+| **GLOW**, **FADE** | adds light like fire and magic; dissolves near the end |
+| **COLOR** | click the start, middle or end color, then pick a swatch or set R G B |
+| **TEX** | draw a texture from the PAINT tab on each particle |
+
+**BURST / STREAM** (or **E**) switches the preview between `burst()` and `emit()`. **Space** plays it again,
+drag orbits, wheel zooms, **Cmd+Z** undoes. Effects are saved as `particles/<name>.txt`.
+
+```python
+burst("coin", c.x, c.y, c.z)        # once, e.g. on a pickup
+emit("fire", torch.x, torch.y, torch.z)   # every frame, in _update()
+```
+
+Particles move and draw by themselves. At most 1024 are alive at once; extra ones are skipped.
+HIT only lands on map floors, not on shapes your code draws.
+
+---
+
+## 16. Physics
+
+Bodies fall, tumble, bounce, stack and push each other, and they hit the map's solid boxes.
+Open the **physics** cart to play with all of it.
+
+### Without code
+
+In the **MAP** tab, select a brush and turn on **PHYSICS**. In the game it becomes a loose object
+(set its **MASS**; a 1x1x1 crate starts at 1). `map_draw()` draws it wherever it ends up.
+`map_floor()` and `map_blocked()` ignore physics objects, so use a `char_body` for a player that should
+push and stand on them.
+
+### Making bodies
+
+| Function | Makes |
+|---|---|
+| `box_body(x, y, z, sx=1, sy=1, sz=1, mass=1, color=0xffffff, tex=None, model=None, bounce=0.2, friction=0.6)` | a box, centered on `(x,y,z)` |
+| `ball_body(x, y, z, r=0.5, mass=1, color=0xffffff, tex=None, model=None, bounce=0.5, friction=0.6)` | a ball |
+| `char_body(x, y, z, r=0.4, h=1.6, mass=1, color=0xffffff, model=None)` | an upright character; `(x,y,z)` is its **feet** |
+| `draw_bodies()` | draws boxes and balls; characters only if they have a `model` (otherwise draw your own at `b.x, b.y, b.z`) |
+| `bodies()` / `map_bodies()` | all bodies / only the map's PHYSICS brushes |
+| `clear_bodies()` | removes all bodies and puts the PHYSICS brushes back; call it in `_init()` if you restart your game that way |
+
+`mass=0` makes a body that never falls or gets pushed: a wall, or a moving platform (use `follow`).
+`model="crate"` draws a MODEL tab model instead of a plain shape. At most 512 bodies.
+
+### Using a body
+
+| | |
+|---|---|
+| `b.x b.y b.z` | position; setting it teleports |
+| `b.vx b.vy b.vz` | velocity |
+| `b.wx b.wy b.wz` | spin, degrees per second |
+| `b.yaw`, `b.up` | which way it faces; its up direction `(x, y, z)` |
+| `b.bounce`, `b.friction`, `b.mass` | bounce 0 to 1; mass can't be changed |
+| `b.on_ground`, `b.asleep`, `b.alive` | standing on something / at rest / not removed |
+| `b.hits` | new impacts since last frame: a list of `(other, speed)`, where `other` is a body or `None` for the map |
+| `b.push(x, y, z, at=None)` | a shove; heavier bodies move less. `at=(x,y,z)` pushes on one spot, so it spins |
+| `b.move(x, y, z)` / `b.follow(x, y, z)` | jump there / glide there this frame, pushing things (call every frame) |
+| `b.stop()`, `b.color(c)`, `b.draw()`, `b.remove()` | |
+
+You can also store your own values on a body: `b.health = 3`.
+
+### The world
+
+| Function | Does |
+|---|---|
+| `gravity(g=20)` | how strongly things fall |
+| `explode(x, y, z, radius=5, power=10)` | throws bodies outward |
+| `joint(a, b, x, y, z)` / `unjoint(j)` | pins two bodies together at a point (`b=None` pins to the world): chains, doors, pendulums |
+| `raycast(x, y, z, dx, dy, dz, dist=100, skip=None)` | the first thing a line hits, or `None`. Has `.body` (`None` = map) `.x .y .z .dist` and the surface direction `.nx .ny .nz` |
+
+```python
+def _init():
+    global me
+    clear_bodies()
+    me = char_body(0, 0, 0)
+
+def _update():
+    me.vx = ((1 if btn(1) else 0) - (1 if btn(0) else 0)) * 6
+    me.vz = ((1 if btn(3) else 0) - (1 if btn(2) else 0)) * 6
+    if btnp(4) and me.on_ground:
+        me.vy = 8
+
+def _draw():
+    map_draw()
+    cam(me.x, me.y + 5, me.z + 8, me.x, me.y, me.z)
+    draw_bodies()
+    cyl(me.x, me.y, me.z, 0.4, 1.6, 0x40a0ff)
+```
