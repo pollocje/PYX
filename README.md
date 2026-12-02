@@ -1,8 +1,62 @@
-# PYX
+<p align="center">
+  <img src="docs/images/logo.png" width="160" alt="PYX logo: a CD with a slit pupil">
+</p>
+<h1 align="center">PYX</h1>
+<p align="center"><b>A tiny PSX-style 3D fantasy console.</b><br>
+Make low-poly 3D games in Python, with every tool built in.</p>
+<p align="center"><a href="docs/GUIDE.md">User Guide</a> · <a href="#build--run">Build &amp; run</a> · <a href="#python-api">Python API</a></p>
 
-A tiny PSX-style 3D fantasy console. Engine in C++ (raylib), games in Python (pocketpy).
+<p align="center"><img src="docs/images/baseball.png" width="49%" alt="Home Run Derby: a batter waiting on a pitch"> <img src="docs/images/monkey.png" width="49%" alt="Monkey Net: netting a monkey in the jungle"></p>
+<p align="center"><img src="docs/images/physics.png" width="49%" alt="Physics Playground: a wall of crates blown apart"> <img src="docs/images/demo.png" width="49%" alt="The demo cart: collecting coins at night"></p>
 
-**New here? Read the [User Guide](docs/GUIDE.md)** - how to use every editor, the full Python API, and recipes.
+## What is it?
+
+PYX is a small game engine inspired by [PICO-8](https://www.lexaloffle.com/pico-8.php), but in 3D and with the look of
+the original PlayStation era: 320x240, wobbling vertices, warped textures, dithering and fog. The code editor, map editor,
+model editor, animator, sound editor, texture painter and particle editor all live in one small program.
+Games are called **carts**: plain folders you can share as a single `.pyxcart` file.
+
+The four games above come with it: **Home Run Derby**, **Monkey Net**, **Physics Playground** and a **demo** to learn from.
+
+## What can it do?
+
+| | |
+|---|---|
+| **PSX rendering** | vertex snapping, affine textures, gouraud lighting, fog, 15-bit dithered color |
+| **Python scripting** | `_init`, `_update`, `_draw`, with hot reload; errors jump to the failing line |
+| **Physics** | rigid boxes, balls and characters, joints, raycasts, explosions |
+| **Animation** | keyframed low-poly models made from simple shapes |
+| **Sound** | a synth and piano roll for effects and music |
+| **Particles** | adjustable effects with presets and a live preview |
+| **Input** | keyboard and gamepad |
+| **Sharing** | export or drag in a `.pyxcart`; builds for Mac and Windows |
+
+A whole program:
+
+```python
+def _draw():
+    cls(0x1c2238)
+    cam(0, 3, 6)
+    plane(0, 0, 0, 12, 12, 0x3a8f5a)
+    cube(0, 1, 0, color=0xe2463a, ry=t() * 60)
+    text("HELLO PYX", 8, 8, 0xffffff)
+```
+
+## The disc case
+
+Your carts are CDs in a zip-up wallet. Flip through the sleeves, pull one out and play it. A cart's disc label is made
+from its textures, or paint your own.
+
+<p align="center"><img src="docs/images/disc-case.png" width="49%" alt="Flipping a page of the CD wallet"> <img src="docs/images/disc.png" width="49%" alt="A disc taken out of its sleeve"></p>
+<p align="center"><img src="docs/images/boot.gif" width="480" alt="The boot screen: a spinning disc becomes an eye, blinks, and PYX appears"></p>
+
+## The editors
+
+| | |
+|---|---|
+| **Code**: a full Python editor<br><img src="docs/images/code.png" alt="Code editor"> | **Map**: build levels from brushes, then fly around in 3D<br><img src="docs/images/map.png" alt="Map editor"> |
+| **Model**: low-poly models from simple parts, with animation<br><img src="docs/images/model.png" alt="Model editor"> | **Sound**: piano roll and synth<br><img src="docs/images/sound.png" alt="Sound editor"> |
+| **Paint**: pixel-art textures with a live 3D preview<br><img src="docs/images/paint.png" alt="Texture painter"> | **FX**: adjustable particle effects<br><img src="docs/images/fx.png" alt="Particle editor"> |
 
 ## Build & run
 
@@ -11,18 +65,21 @@ A tiny PSX-style 3D fantasy console. Engine in C++ (raylib), games in Python (po
 
 raylib is downloaded and built into PYX on the first build, so nothing needs to be installed to run it.
 
+## Shortcuts
+
+PYX opens in the editor. `--run` starts the game directly.
+
+**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another cart
+**Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
+`Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
+**Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
+`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a cart by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
+
 ## Sharing carts
 
 Cart menu (`Cmd+O`) → **EXPORT** writes `<cart>.pyxcart` (one file, everything in the cart) to the Desktop.
 Drag a `.pyxcart` onto the PYX window to import it (never overwrites; paths are checked to stay inside the
 carts folder). Format: `src/cartfile.cpp`.
-
-## Your own Mac app (for the Dock)
-
-    tools/dev-app.sh
-
-Builds `build-mac/PYX.app`, which always opens this project's `carts/` folder, so whatever you edit in it
-is the project itself. Re-run after engine changes (quit PYX first). Keep this one in your Dock.
 
 ## Sharing (Mac + Windows)
 
@@ -37,15 +94,16 @@ Both are unsigned, so the first launch needs one extra click:
 - **Mac**: right-click PYX.app, choose Open, then Open again (or System Settings > Privacy & Security > Open Anyway).
 - **Windows**: on the "Windows protected your PC" screen click More info, then Run anyway.
 
-PYX opens in the editor. `--run` starts the game directly.
+The Windows build hasn't been tested on a real PC yet.
 
-**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another cart
-**Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
-`Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
-**Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
-`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a cart by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
+## Your own Mac app (for the Dock)
 
-## Carts
+    tools/dev-app.sh
+
+Builds `build-mac/PYX.app`, which always opens this project's `carts/` folder, so whatever you edit in it
+is the project itself. Re-run after engine changes (quit PYX first). Keep this one in your Dock.
+
+## Python API
 
 A cart is a folder with a `main.py`. Define any of `_init()`, `_update()`, `_draw()`.
 Everything below is available without importing. Colors are hex ints (`0xff8800`).
@@ -126,12 +184,6 @@ Piano roll + one synth voice per sound (square/pulse/tri/saw/sine/noise, ADSR, v
 Saved as `sounds/<name>.txt`. Click to add notes, drag to lengthen/move, right-click delete, `Space` play,
 `L` loop. Full details in the [User Guide](docs/GUIDE.md#8-sound-editor).
 
-## Credits
-
-- [raylib](https://www.raylib.com/) (zlib license), [pocketpy](https://github.com/pocketpy/pocketpy) (MIT)
-- UI and in-game font: [ProggyClean](https://github.com/bluescan/proggyfonts) by Tristan Grimmer (MIT),
-  embedded from `third_party/proggyclean/`. License texts ship in the zips' `licenses/` folder.
-
 ## Texture painter (PAINT tab)
 
 Pixel editor for `textures/*.png`: pen/erase(transparent)/fill/line/rect/pick, mirror, tile view, 32-color
@@ -165,9 +217,17 @@ and the [User Guide](docs/GUIDE.md#16-physics).
     src/particles.*     particle effect format + simulation
     src/fx_editor.*     particle editor
     src/physics.*       rigid-body physics
+    src/disc_case.*     the CD wallet (cart picker)
+    src/boot.*          boot screen and logo
     src/cartfile.*      .pyxcart export/import
     src/ui.*            palette, monospace text, pixel scaling
     src/renderer.*      PSX renderer (320x240, vertex snap, affine UVs, dither, fog)
     src/script.*        Python API bindings
     third_party/        pocketpy v2.2.0 (vendored)
-    carts/demo/         example game
+    carts/              example games
+
+## Credits
+
+- [raylib](https://www.raylib.com/) (zlib license), [pocketpy](https://github.com/pocketpy/pocketpy) (MIT)
+- UI and in-game font: [ProggyClean](https://github.com/bluescan/proggyfonts) by Tristan Grimmer (MIT),
+  embedded from `third_party/proggyclean/`. License texts ship in the zips' `licenses/` folder.
