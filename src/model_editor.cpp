@@ -363,7 +363,7 @@ Camera3D ModelEditor::camera() const {
 }
 
 Ray ModelEditor::mouseRay() const {
-    return GetScreenToWorldRayEx({m.x - viewR.x, m.y - viewR.y}, camera(), VIEW_W, VIEW_H);
+    return GetScreenToWorldRayEx({m.x - viewR.x, m.y - viewR.y}, camera(), (int)viewR.width, (int)viewR.height);
 }
 
 std::vector<Matrix> ModelEditor::posedParts() const {
@@ -445,9 +445,10 @@ void ModelEditor::frame(Rectangle ar) {
     area = ar;
     lastM = m;
     m = mouse(EDIT_W, EDIT_H);
-    viewR = {ar.x, ar.y + TOOLBAR_H, (float)VIEW_W, (float)VIEW_H};
-    listR = {ar.x + VIEW_W, ar.y + TOOLBAR_H, ar.width - VIEW_W, ar.height - TOOLBAR_H};
-    panelR = {ar.x, viewR.y + VIEW_H, (float)VIEW_W, ar.height - TOOLBAR_H - VIEW_H};
+    const float vw = (float)(VIEW_W * viewScale()), vh = (float)(VIEW_H * viewScale());
+    viewR = {ar.x, ar.y + TOOLBAR_H, vw, vh};
+    listR = {ar.x + vw, ar.y + TOOLBAR_H, ar.width - vw, ar.height - TOOLBAR_H};
+    panelR = {ar.x, viewR.y + vh, vw, ar.height - TOOLBAR_H - vh};
     if (sel >= (int)model.parts.size()) sel = -1;
     if (selGroup >= (int)model.groups.size()) selGroup = -1;
     if (curAnim >= (int)model.anims.size()) curAnim = 0;
@@ -554,20 +555,20 @@ void ModelEditor::viewport() {
     }
 
     if (drag == D_ORBIT) {
-        yaw += d.x * 0.5f;
-        pitch = std::clamp(pitch - d.y * 0.5f, -89.0f, 89.0f);
+        yaw += d.x * 0.5f / resScale();
+        pitch = std::clamp(pitch - d.y * 0.5f / resScale(), -89.0f, 89.0f);
     } else if (drag == D_PAN) {
         Vector3 fwd = yawPitchDir(yaw, pitch);
         Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, {0, 1, 0}));
         Vector3 up = Vector3CrossProduct(right, fwd);
-        float k = dist * 0.004f;
+        float k = dist * 0.004f / viewScale();
         target = Vector3Add(target, Vector3Add(Vector3Scale(right, -d.x * k), Vector3Scale(up, d.y * k)));
     } else if (drag == D_MOVE && sel >= 0) {
         Part& p = model.parts[sel];
         Vector3 np = p.pos;
         float g = grid();
         if (shiftDown()) {
-            np.y = snapTo(startPos.y + (startM.y - m.y) * dist * 0.004f, g);  // shift-drag: up/down
+            np.y = snapTo(startPos.y + (startM.y - m.y) * dist * 0.004f / viewScale(), g);  // shift-drag: up/down
         } else if (hasStartHit) {
             Ray ray = mouseRay();
             if (std::fabs(ray.direction.y) > 1e-4f) {
@@ -658,6 +659,7 @@ void ModelEditor::sidePanel() {
         if (wheel != 0) listScroll -= (int)wheel * 2;
     }
     listScroll = std::clamp(listScroll, 0, std::max(0, total - rows));
+    const size_t maxLabel = (size_t)((listR.width - 14) / CW);
     for (int r = 0; r < rows && listScroll + r < total; r++) {
         int i = listScroll + r;
         int ry = rowsY + r * LH;
@@ -669,7 +671,7 @@ void ModelEditor::sidePanel() {
         if (animMode) {
             const Group& g = model.groups[i];
             std::string label = (g.parent.empty() ? "" : " ") + g.name;
-            if (label.size() > 12) label = label.substr(0, 11) + ".";
+            if (label.size() > maxLabel + 1) label = label.substr(0, maxLabel) + ".";
             mono(label, x, ry, selected ? col::text : col::dim);
             if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { selGroup = i; ui.unfocus(); }
         } else {
@@ -677,7 +679,7 @@ void ModelEditor::sidePanel() {
             DrawRectangle(x, ry + 2, 5, 5, hex(p.color));
             std::string label = std::to_string(i + 1) + " " + SHAPE_NAMES[p.shape];
             if (!p.group.empty()) label += " " + p.group;
-            if (label.size() > 11) label = label.substr(0, 10) + ".";
+            if (label.size() > maxLabel) label = label.substr(0, maxLabel - 1) + ".";
             mono(label, x + 8, ry, selected ? col::text : col::dim);
             if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { sel = i; lastPart = p; ui.unfocus(); }
         }
@@ -780,7 +782,7 @@ void ModelEditor::animProperties() {
     y += RH;
 
     // row 2: timeline
-    timelineR = {(float)x, (float)y, 262, 11};
+    timelineR = {(float)x, (float)y, panelR.width - 58, 11};
     DrawRectangleRec(timelineR, hex(0x111218));
     if (a) {
         float len = std::max(a->length, 0.001f);
@@ -803,7 +805,7 @@ void ModelEditor::animProperties() {
         }
         char tbuf[32];
         std::snprintf(tbuf, sizeof tbuf, "%.2fs", animTime);
-        mono(tbuf, x + 268, y + 1, col::text);
+        mono(tbuf, (int)(timelineR.x + timelineR.width) + 6, y + 1, col::text);
     }
     y += RH;
 

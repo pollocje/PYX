@@ -76,6 +76,7 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 | **Cmd+S** | Save everything (code, map, current model, current sound) |
 | **Cmd+1 … Cmd+5** | Switch to Code / Map / Model / Sound / Paint |
 | **Cmd+O** (or click **CART** in the sidebar) | Open a different cart |
+| **F10** (or click **RES** in the sidebar) | Switch the editor between 1X (480x360, big pixels) and 2X (1280x960, finer text, more room and a bigger window). Remembered next time; games always render at 320x240, shown larger in the bigger window |
 | **F11** | Toggle fullscreen |
 
 - If you try to close PYX with unsaved changes, it warns you first. Close again to discard them.

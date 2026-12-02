@@ -60,7 +60,7 @@ void MapEditor::init(Renderer* r, const std::string& p) {
     if (lo.x <= hi.x) {
         panX = (lo.x + hi.x) / 2;
         panZ = (lo.z + hi.z) / 2;
-        zoom = std::clamp(std::min(VIEW_W / (hi.x - lo.x + 4), (VIEW_H - 16) / (hi.z - lo.z + 4)), 3.0f, 32.0f);
+        zoom = std::clamp(std::min(VIEW_W * viewScale() / (hi.x - lo.x + 4), (VIEW_H * viewScale() - 16) / (hi.z - lo.z + 4)), 3.0f, 32.0f);
         float span = std::max(hi.x - lo.x, hi.z - lo.z);
         camYaw = 0;  // looking forward (-Z), from the +Z side of the map
         camPitch = -35;
@@ -261,9 +261,10 @@ void MapEditor::frame(Rectangle a) {
     area = a;
     lastM = m;
     m = mouse(EDIT_W, EDIT_H);
-    viewR = {a.x, a.y + TOOLBAR_H, (float)VIEW_W, (float)VIEW_H};
-    listR = {a.x + VIEW_W, a.y + TOOLBAR_H, a.width - VIEW_W, a.height - TOOLBAR_H};
-    panelR = {a.x, viewR.y + VIEW_H, (float)VIEW_W, a.height - TOOLBAR_H - VIEW_H};
+    const float vw = (float)(VIEW_W * viewScale()), vh = (float)(VIEW_H * viewScale());
+    viewR = {a.x, a.y + TOOLBAR_H, vw, vh};
+    listR = {a.x + vw, a.y + TOOLBAR_H, a.width - vw, a.height - TOOLBAR_H};
+    panelR = {a.x, viewR.y + vh, vw, a.height - TOOLBAR_H - vh};
 
     DrawRectangleRec(a, col::bg);
     handleKeys();
@@ -362,11 +363,12 @@ void MapEditor::topView() {
             if (Brush* b = selBrush()) {
                 Rectangle r = screenRect(b->min.x, b->min.z, b->max().x, b->max().z);
                 float left = r.x, right = r.x + r.width, top = r.y, bottom = r.y + r.height;
-                bool inY = m.y > top - 3 && m.y < bottom + 3, inX = m.x > left - 3 && m.x < right + 3;
-                if (inY && std::fabs(m.x - left) <= 3) resizeEdges |= 1;    // min x
-                if (inY && std::fabs(m.x - right) <= 3) resizeEdges |= 2;   // max x
-                if (inX && std::fabs(m.y - top) <= 3) resizeEdges |= 4;     // min z
-                if (inX && std::fabs(m.y - bottom) <= 3) resizeEdges |= 8;  // max z
+                const float tol = 3.0f * resScale();  // same grab distance on screen at either resolution
+                bool inY = m.y > top - tol && m.y < bottom + tol, inX = m.x > left - tol && m.x < right + tol;
+                if (inY && std::fabs(m.x - left) <= tol) resizeEdges |= 1;    // min x
+                if (inY && std::fabs(m.x - right) <= tol) resizeEdges |= 2;   // max x
+                if (inX && std::fabs(m.y - top) <= tol) resizeEdges |= 4;     // min z
+                if (inX && std::fabs(m.y - bottom) <= tol) resizeEdges |= 8;  // max z
             }
             if (resizeEdges) {
                 pushUndo();
@@ -378,7 +380,7 @@ void MapEditor::topView() {
                 int hitThing = -1, hitBrush = -1;
                 float bestTop = -1e30f;
                 for (int i = (int)map.things.size() - 1; i >= 0 && hitThing < 0; i--)
-                    if (Vector2Distance(toScreen(map.things[i].pos.x, map.things[i].pos.z), m) <= 6) hitThing = i;
+                    if (Vector2Distance(toScreen(map.things[i].pos.x, map.things[i].pos.z), m) <= 6 * resScale()) hitThing = i;
                 if (hitThing < 0)
                     for (int i = 0; i < (int)map.brushes.size(); i++) {
                         const Brush& b = map.brushes[i];
@@ -562,7 +564,7 @@ void MapEditor::view3DFrame() {
     // click to pick
     if (inView && drag == D_NONE && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         textFocus = nullptr;
-        Ray ray = GetScreenToWorldRayEx({m.x - viewR.x, m.y - viewR.y}, viewCamera(), VIEW_W, VIEW_H);
+        Ray ray = GetScreenToWorldRayEx({m.x - viewR.x, m.y - viewR.y}, viewCamera(), (int)viewR.width, (int)viewR.height);
         float best = 1e30f;
         SelKind kind = S_NONE;
         int idx = -1;
@@ -626,6 +628,7 @@ void MapEditor::objectList() {
     }
     listScroll = std::clamp(listScroll, 0, std::max(0, total - rows));
 
+    const size_t maxLabel = (size_t)((listR.width - 14) / CW);
     for (int r = 0; r < rows && listScroll + r < total; r++) {
         int i = listScroll + r;
         bool isBrush = i < (int)map.brushes.size();
@@ -647,7 +650,7 @@ void MapEditor::objectList() {
             label = t.name.empty() ? t.type : t.name;
             chip = thingColor(t.type);
         }
-        if (label.size() > 11) label = label.substr(0, 10) + ".";
+        if (label.size() > maxLabel) label = label.substr(0, maxLabel - 1) + ".";
         DrawRectangle(x, ry + 2, 5, 5, chip);
         mono(label, x + 8, ry, s ? col::text : col::dim);
         if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {

@@ -11,8 +11,7 @@ using namespace ui;
 namespace {
 constexpr int TOOLBAR_H = 16;
 constexpr int KEYS_W = 22;
-constexpr int ROW_H = 6;
-constexpr int GRID_H = 228;
+constexpr int PANEL_H = 116;  // least room the synth controls need
 constexpr int LOW_PITCH = 24, HIGH_PITCH = 96;  // C1 .. C7
 
 bool isBlack(int pitch) {
@@ -63,7 +62,11 @@ void SoundEditor::switchTo(const std::string& n) {
     undoStack.clear();
     redoStack.clear();
     ui.unfocus();
-    // scroll so the notes are in view
+    scrollToNotes();
+}
+
+// Scroll so the notes are in view.
+void SoundEditor::scrollToNotes() {
     if (!snd.notes.empty()) {
         int hi = 0;
         for (const Note& note : snd.notes) hi = std::max(hi, note.pitch);
@@ -169,7 +172,7 @@ void SoundEditor::preview(int pitch) {
 }
 
 // ---------- grid helpers ----------
-int SoundEditor::pitchAt(float y) const { return topPitch - (int)std::floor((y - gridR.y) / ROW_H); }
+int SoundEditor::pitchAt(float y) const { return topPitch - (int)std::floor((y - gridR.y) / rowH); }
 int SoundEditor::stepAt(float x) const { return (int)std::floor((x - gridR.x) / cellW); }
 
 int SoundEditor::hitNote(int step, int pitch) const {
@@ -185,10 +188,17 @@ void SoundEditor::frame(Rectangle a) {
     area = a;
     m = mouse(EDIT_W, EDIT_H);
     cellW = std::max(4, (int)(a.width - KEYS_W - 4) / std::max(1, snd.steps));
-    rows = GRID_H / ROW_H;
-    keysR = {a.x, a.y + TOOLBAR_H, (float)KEYS_W, (float)(rows * ROW_H)};
-    gridR = {a.x + KEYS_W, a.y + TOOLBAR_H, (float)(cellW * snd.steps), (float)(rows * ROW_H)};
-    panelR = {a.x, a.y + TOOLBAR_H + GRID_H, a.width, a.height - TOOLBAR_H - GRID_H};
+    // 1X: 38 rows, scrollable. 2X: every pitch fits at once, in taller rows.
+    const int newRows = resScale() > 1 ? HIGH_PITCH - LOW_PITCH + 1 : 38;
+    rowH = resScale() > 1 ? ((int)a.height - TOOLBAR_H - PANEL_H) / newRows : 6;
+    const bool shrunk = newRows < rows;
+    rows = newRows;
+    if (shrunk) scrollToNotes();  // back from 2X, where there was no scroll position to keep
+    const int gridH = rows * rowH;
+    topPitch = std::clamp(topPitch, LOW_PITCH + rows - 1, HIGH_PITCH);
+    keysR = {a.x, a.y + TOOLBAR_H, (float)KEYS_W, (float)(rows * rowH)};
+    gridR = {a.x + KEYS_W, a.y + TOOLBAR_H, (float)(cellW * snd.steps), (float)(rows * rowH)};
+    panelR = {a.x, a.y + TOOLBAR_H + gridH, a.width, a.height - TOOLBAR_H - gridH};
     if (selNote >= (int)snd.notes.size()) selNote = -1;
     if (ui.focused() != &nameEdit) nameEdit = name;
     if (playId && !audio::isPlaying(playId)) playId = 0;
@@ -279,11 +289,11 @@ void SoundEditor::grid() {
     // rows + keyboard
     for (int r = 0; r < rows; r++) {
         int p = topPitch - r;
-        int y = (int)gridR.y + r * ROW_H;
+        int y = (int)gridR.y + r * rowH;
         bool black = isBlack(p);
-        DrawRectangle((int)gridR.x, y, (int)gridR.width, ROW_H, black ? hex(0x16171e) : hex(0x1d1f27));
-        if (p % 12 == 0) DrawRectangle((int)gridR.x, y + ROW_H - 1, (int)gridR.width, 1, hex(0x30333f));
-        DrawRectangle((int)keysR.x, y, KEYS_W - 1, ROW_H - (black ? 1 : 0), black ? hex(0x2a2d3a) : hex(0xc0cbdc));
+        DrawRectangle((int)gridR.x, y, (int)gridR.width, rowH, black ? hex(0x16171e) : hex(0x1d1f27));
+        if (p % 12 == 0) DrawRectangle((int)gridR.x, y + rowH - 1, (int)gridR.width, 1, hex(0x30333f));
+        DrawRectangle((int)keysR.x, y, KEYS_W - 1, rowH - (black ? 1 : 0), black ? hex(0x2a2d3a) : hex(0xc0cbdc));
         if (p % 12 == 0) mono(noteName(p), (int)keysR.x + 1, y - 2, hex(0x3a4466));
     }
     // step lines (brighter every beat and bar)
@@ -298,7 +308,7 @@ void SoundEditor::grid() {
         const Note& n = snd.notes[i];
         int r = topPitch - n.pitch;
         if (r < 0 || r >= rows) continue;
-        Rectangle nr{gridR.x + n.step * cellW + 1, gridR.y + r * ROW_H, (float)(n.len * cellW - 1), (float)ROW_H - 1};
+        Rectangle nr{gridR.x + n.step * cellW + 1, gridR.y + r * rowH, (float)(n.len * cellW - 1), (float)rowH - 1};
         bool s = (int)i == selNote;
         DrawRectangleRec(nr, s ? hex(0xffe58a) : col::accent);
         DrawRectangle((int)(nr.x + nr.width) - 2, (int)nr.y, 2, (int)nr.height, s ? col::text : hex(0xc89a20));

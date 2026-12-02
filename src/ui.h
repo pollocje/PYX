@@ -6,8 +6,15 @@
 namespace ui {
 
 // Editor canvas (pixel-scaled to the window like the game screen).
-constexpr int EDIT_W = 480;
-constexpr int EDIT_H = 360;
+// Two resolutions: 480x360 (1X) or 1280x960 (2X: finer text, more workspace, bigger window;
+// 960x720 on screens too small for that). Games always render at 320x240.
+constexpr int BASE_W = 480, BASE_H = 360;
+inline int EDIT_W = BASE_W;
+inline int EDIT_H = BASE_H;
+constexpr int BIG_W = 1280, BIG_H = 960;
+inline int resScale() { return EDIT_W > BASE_W ? 2 : 1; }
+// How much the 320x240 views in the MAP and MODEL tabs are enlarged on the canvas.
+inline int viewScale() { return EDIT_W >= BIG_W ? 3 : resScale(); }
 
 // Monospace cell size of the UI font (ProggyClean, 13px, every glyph 7px wide).
 constexpr int CW = 7;
@@ -47,8 +54,9 @@ void mono(const std::string& s, int x, int y, Color c);
 void monoChar(char ch, int x, int y, Color c);
 inline int monoWidth(const std::string& s) { return (int)s.size() * CW; }
 
-// Integer-scaled, letterboxed placement of a w*h canvas in the window.
-struct Layout { int x, y, scale; };
+// Integer-scaled, letterboxed placement of a w*h canvas in the window
+// (shrinks by a fraction only if the window is smaller than the canvas).
+struct Layout { int x, y; float scale; };
 Layout layout(int w, int h);
 void present(const Texture2D& tex, int w, int h);
 Vector2 mouse(int w, int h);

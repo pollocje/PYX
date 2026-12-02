@@ -3,7 +3,7 @@
 // usage: pyx [cart_dir] [--run] [--shot out.png]
 //   Editor:  Cmd/Ctrl+R run   Cmd/Ctrl+S save   Cmd/Ctrl+1..4 switch tab
 //   Game:    Esc back to editor
-//   Anywhere: F11 fullscreen
+//   Editor:  F10 switch editor resolution (1X / 2X)   Anywhere: F11 fullscreen
 #include "code_editor.h"
 #include "map_editor.h"
 #include "model_editor.h"
@@ -19,6 +19,7 @@
 #include "ui.h"
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -35,6 +36,29 @@ constexpr int SIDEBAR_W = 64;
 const char* MAIN_PY = "main.py";
 const char* MAP_FILE = "map.txt";
 
+// The chosen editor resolution is remembered in Documents/PYX/settings.txt.
+std::filesystem::path settingsPath() {
+    const char* home = std::getenv("HOME");
+    if (!home) home = std::getenv("USERPROFILE");
+    if (!home) return {};
+    return std::filesystem::path(home) / "Documents" / "PYX" / "settings.txt";
+}
+
+int loadResSetting() {
+    std::ifstream in(settingsPath());
+    std::string key;
+    int v = 1;
+    return (in >> key >> v) && key == "res" && v == 2 ? 2 : 1;
+}
+
+void saveResSetting(int scale) {
+    std::filesystem::path p = settingsPath();
+    if (p.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(p.parent_path(), ec);
+    std::ofstream(p) << "res " << scale << "\n";
+}
+
 struct App {
     Renderer renderer;
     CodeEditor code;
@@ -50,6 +74,7 @@ struct App {
     float pollTimer = 0;
     bool quitArmed = false;
     bool cartMenu = false;
+    bool wantResToggle = false;  // applied between frames
     std::vector<std::string> carts;
     std::string toastMsg;
     bool toastBad = false;
@@ -68,6 +93,39 @@ struct App {
         int w = monoWidth(msg) + 16, x = SIDEBAR_W + (EDIT_W - SIDEBAR_W - w) / 2, y = EDIT_H - 40;
         DrawRectangle(x, y, w, 18, toastBad ? hex(0x7a2434) : hex(0x1f5a3a));
         mono(msg, x + 8, y + 3, WHITE);
+    }
+
+    // ---- editor resolution ----
+    void setRes(int scale) {
+        int mon = GetCurrentMonitor();
+        Vector2 mp = GetMonitorPosition(mon);
+        int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
+        const int chrome = 110;  // menu bar / title bar / taskbar
+        bool big = scale == 2 && mw >= BIG_W && mh >= BIG_H + chrome;
+        EDIT_W = big ? BIG_W : BASE_W * scale;
+        EDIT_H = big ? BIG_H : BASE_H * scale;
+
+        // 1X is shown doubled, 2X pixel for pixel; grow/shrink the window around its center
+        int ww = big ? BIG_W : BASE_W * 2, wh = big ? BIG_H : BASE_H * 2;
+        bool fixedSize = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE) || IsWindowFullscreen() || IsWindowMaximized();
+        if (!fixedSize && (ww != GetScreenWidth() || wh != GetScreenHeight())) {
+            Vector2 p = GetWindowPosition();
+            int x = (int)p.x + (GetScreenWidth() - ww) / 2, y = (int)p.y + (GetScreenHeight() - wh) / 2;
+            x = std::clamp(x, (int)mp.x, std::max((int)mp.x, (int)mp.x + mw - ww));
+            y = std::clamp(y, (int)mp.y + 66, std::max((int)mp.y + 66, (int)mp.y + mh - wh));
+            SetWindowSize(ww, wh);
+            SetWindowPosition(x, y);
+        }
+        if (canvas.id) UnloadRenderTexture(canvas);
+        canvas = LoadRenderTexture(EDIT_W, EDIT_H);
+        SetTextureFilter(canvas.texture, TEXTURE_FILTER_POINT);
+    }
+
+    void applyResToggle() {
+        if (!wantResToggle) return;
+        wantResToggle = false;
+        setRes(resScale() == 1 ? 2 : 1);
+        saveResSetting(resScale());
     }
 
     // ---- export / import (.pyxcart) ----
@@ -273,6 +331,11 @@ struct App {
             mono(std::to_string(i + 1), SIDEBAR_W - 13, (int)r.y + 6, col::faint);
         }
 
+        Rectangle resR{0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18};
+        if (CheckCollisionPointRec(m, resR)) DrawRectangleRec(resR, hex(0x1d1f27));
+        mono("RES", 8, EDIT_H - 53, col::faint);
+        mono(resScale() == 1 ? "1X" : "2X", SIDEBAR_W - 20, EDIT_H - 53, col::dim);
+
         Rectangle cartR{0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32};
         if (CheckCollisionPointRec(m, cartR)) DrawRectangleRec(cartR, hex(0x1d1f27));
         mono("CART", 8, EDIT_H - 30, col::faint);
@@ -297,6 +360,8 @@ struct App {
         bool mod = modDown();
 
         // global shortcuts
+        if (IsKeyPressed(KEY_F10) && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !IsMouseButtonDown(MOUSE_BUTTON_RIGHT))
+            wantResToggle = true;
         if (mod && IsKeyPressed(KEY_R)) { runGame(); return; }
         if (mod && IsKeyPressed(KEY_S)) saveAll();
         for (int i = 0; i < TAB_COUNT; i++)
@@ -322,6 +387,7 @@ struct App {
         // (don't return early here: skipping the frame would leave this click "pressed" next frame,
         // and the menu would read it as a click outside itself and close immediately)
         if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openCartMenu();
+        if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
         for (int i = 0; i < TAB_COUNT; i++)
             if (button({0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20}, m)) tab = i;
 
@@ -392,10 +458,12 @@ int main(int argc, char** argv) {
     std::string shotPath;
     int shotFrames = 120;  // --shot out.png : run ~2s, save a screenshot, quit (for testing)
     bool startRunning = false;
+    int res = 0;  // 0 = remembered setting; --res 1|2 overrides (testing)
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--shot" && i + 1 < argc) shotPath = argv[++i];
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
+        else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
         else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--export-cart" || a == "--import-cart") i++;  // handled later
         else if (a == "--export-sound") i += 2;
@@ -409,7 +477,7 @@ int main(int argc, char** argv) {
     if (!shotPath.empty()) flags |= FLAG_WINDOW_UNFOCUSED;  // test runs shouldn't steal keyboard focus
     SetConfigFlags(flags);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(EDIT_W * 2, EDIT_H * 2, "PYX");
+    InitWindow(BASE_W * 2, BASE_H * 2, "PYX");
     SetExitKey(KEY_NULL);  // Esc is used by the editor/game, not for quitting
     SetTargetFPS(60);
     audio::init();
@@ -426,8 +494,8 @@ int main(int argc, char** argv) {
     app.cartName = GetFileName(GetWorkingDirectory());
     SetWindowTitle(("PYX - " + app.cartName).c_str());
     app.renderer.init();
-    app.canvas = LoadRenderTexture(EDIT_W, EDIT_H);
-    SetTextureFilter(app.canvas.texture, TEXTURE_FILTER_POINT);
+    if (res == 0) res = shotPath.empty() ? loadResSetting() : 1;  // screenshots don't depend on user settings
+    app.setRes(res);
     script::init(&app.renderer);
     app.loadCart();
     app.mtime = GetFileModTime(MAIN_PY);
@@ -473,6 +541,7 @@ int main(int argc, char** argv) {
         }
         if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
         if (app.mode == Mode::Editor) app.handleDroppedFiles();
+        app.applyResToggle();
         app.pollDisk();
         if (app.mode == Mode::Game) app.gameFrame();
         else app.editorFrame();

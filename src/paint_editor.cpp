@@ -12,7 +12,6 @@ using namespace ui;
 namespace {
 constexpr int TOOLBAR_H = 16;
 constexpr int SIDE_W = 146;
-constexpr int CANVAS_PX = 256;  // the canvas fits in this many editor pixels
 const Color CLEAR{0, 0, 0, 0};
 const char* TOOL_NAMES[] = {"PEN", "ERASE", "FILL", "LINE", "RECT", "PICK"};
 const int TOOL_KEYS[] = {KEY_P, KEY_E, KEY_F, KEY_L, KEY_R, KEY_I};
@@ -282,6 +281,7 @@ void PaintEditor::prerender() {
 void PaintEditor::frame(Rectangle a) {
     area = a;
     m = mouse(EDIT_W, EDIT_H);
+    const int CANVAS_PX = EDIT_W >= BIG_W ? 832 : resScale() > 1 ? 640 : 256;  // the canvas fits in this many editor pixels
     int maxDim = std::max(w, h);
     scale = std::max(1, (tileView ? CANVAS_PX / (maxDim * 3) : CANVAS_PX / maxDim));
     int cw = w * scale * (tileView ? 3 : 1), ch = h * scale * (tileView ? 3 : 1);

@@ -1,4 +1,6 @@
 #include "ui.h"
+#include <algorithm>
+#include <cmath>
 #include "font_proggyclean.h"
 #include <cstdlib>
 
@@ -54,9 +56,9 @@ void mono(const std::string& s, int x, int y, Color c) {
 
 Layout layout(int w, int h) {
     int sw = GetScreenWidth(), sh = GetScreenHeight();
-    int s = sw / w < sh / h ? sw / w : sh / h;
-    if (s < 1) s = 1;
-    return {(sw - w * s) / 2, (sh - h * s) / 2, s};
+    float fit = std::min((float)sw / w, (float)sh / h);
+    float s = fit >= 1 ? std::floor(fit) : std::max(fit, 0.1f);
+    return {(int)((sw - w * s) / 2), (int)((sh - h * s) / 2), s};
 }
 
 void present(const Texture2D& tex, int w, int h) {

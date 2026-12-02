@@ -42,7 +42,7 @@ private:
     std::string status;
     double statusTime = 0;
     Rectangle area{}, gridR{}, keysR{}, panelR{};
-    int cellW = 8, rows = 38;
+    int cellW = 8, rowH = 6, rows = 38;
 
     void refreshNames();
     void switchTo(const std::string& n);
@@ -54,6 +54,7 @@ private:
     void redo();
     void setStatus(const std::string& s);
     void togglePlay();
+    void scrollToNotes();
     void preview(int pitch);
     int hitNote(int step, int pitch) const;
     int pitchAt(float y) const;

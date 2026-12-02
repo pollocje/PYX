@@ -43,7 +43,7 @@ PYX opens in the editor. `--run` starts the game directly.
 **Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
 `Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
 **Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
-`F11` fullscreen anywhere. Editing `main.py` in an external editor also works (hot reload).
+`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). Editing `main.py` in an external editor also works (hot reload).
 
 ## Carts
 
