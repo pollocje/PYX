@@ -219,6 +219,7 @@ and the [User Guide](docs/GUIDE.md#16-physics).
     src/physics.*       rigid-body physics
     src/disc_case.*     the CD wallet (disc picker)
     src/boot.*          boot screen and logo
+    src/splash.*        studio splash when PYX opens (image: tools/make_splash.py)
     src/discfile.*      .pyxdisc export/import
     src/ui.*            palette, monospace text, pixel scaling
     src/renderer.*      PSX renderer (320x240, vertex snap, affine UVs, dither, fog)

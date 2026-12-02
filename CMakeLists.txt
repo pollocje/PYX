@@ -60,6 +60,7 @@ set(PYX_SOURCES
   src/physics.cpp
   src/disc_case.cpp
   src/boot.cpp
+  src/splash.cpp
 )
 
 if(APPLE AND PYX_BUNDLE)

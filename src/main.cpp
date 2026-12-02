@@ -12,6 +12,7 @@
 #include "fx_editor.h"
 #include "disc_case.h"
 #include "boot.h"
+#include "splash.h"
 #include "sound.h"
 #include <algorithm>
 #include "audio.h"
@@ -30,7 +31,7 @@ using namespace ui;
 
 namespace {
 
-enum class Mode { Editor, Game, Discs, Boot };
+enum class Mode { Editor, Game, Discs, Boot, Splash };
 enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_FX, TAB_COUNT };
 const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT", "FX"};
 const char* TAB_BLURB[TAB_COUNT] = {"", "", "", "", "", ""};
@@ -72,6 +73,7 @@ struct App {
     FxEditor fxEd;
     DiscCase discCase;
     BootScreen boot;
+    StudioSplash splash;
     bool fromDiscs = false;  // Esc in the game goes back to the disc case
     RenderTexture2D canvas{};
     Mode mode = Mode::Editor;
@@ -238,6 +240,18 @@ struct App {
         audio::stopAll();
         mode = Mode::Boot;
         boot.start(&renderer);
+    }
+
+    // Studio name, once, when PYX opens.
+    void startSplash() {
+        mode = Mode::Splash;
+        splash.start(&renderer);
+    }
+
+    void splashFrame() {
+        bool done = splash.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (done) mode = Mode::Editor;
     }
 
     void bootFrame() {
@@ -542,7 +556,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--export-disc" || a == "--import-disc") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
@@ -584,6 +598,7 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
+        else if (std::string(argv[i]) == "--splash" && i + 1 < argc) { app.startSplash(); app.splash.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--export-disc" && i + 1 < argc) {  // --export-disc out.pyxdisc (testing)
             std::string err;
@@ -608,6 +623,7 @@ int main(int argc, char** argv) {
             i += 3;
         }
     if (startRunning) app.runGame();
+    else if (shotPath.empty()) app.startSplash();  // test runs go straight to the editor
 
     int frame = 0;
     while (true) {
@@ -627,6 +643,7 @@ int main(int argc, char** argv) {
         if (app.mode == Mode::Game) app.gameFrame();
         else if (app.mode == Mode::Discs) app.discFrame();
         else if (app.mode == Mode::Boot) app.bootFrame();
+        else if (app.mode == Mode::Splash) app.splashFrame();
         else app.editorFrame();
 
         if (!shotPath.empty() && ++frame == shotFrames) {
