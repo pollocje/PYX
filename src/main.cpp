@@ -513,7 +513,9 @@ namespace fs = std::filesystem;
 // Where to find the disc when none is given on the command line:
 //   1. discs/demo in the current folder (running from the project while developing)
 //   2. discs/demo next to the executable (the Windows zip: PYX.exe + discs/)
-//   3. Documents/PYX/discs/demo, copied there on first run from the app bundle (macOS PYX.app,
+//   3. discs/demo next to the executable's parent folder (a plain `cmake --build build`:
+//      PYX.exe sits in build/, discs/ is one level up in the project root)
+//   4. Documents/PYX/discs/demo, copied there on first run from the app bundle (macOS PYX.app,
 //      which may be read-only after downloading)
 std::string findDefaultDisc() {
     std::error_code ec;
@@ -526,6 +528,8 @@ std::string findDefaultDisc() {
     if (fs::is_directory(exeDir / "discs" / "demo", ec)) return (exeDir / "discs" / "demo").string();
 
     if (fs::is_directory(exeDir / "carts" / "demo", ec)) return (exeDir / "carts" / "demo").string();  // old name
+
+    if (fs::is_directory(exeDir / ".." / "discs" / "demo", ec)) return (exeDir / ".." / "discs" / "demo").string();
 
     const char* home = std::getenv("HOME");
     if (!home) home = std::getenv("USERPROFILE");
