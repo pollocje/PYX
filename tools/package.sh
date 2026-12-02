@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds shareable PYX releases into dist/:
-#   dist/PYX-mac.zip      PYX/PYX.app (Apple Silicon + Intel, example carts inside) + PYX/PYX Guide.md
-#   dist/PYX-windows.zip  PYX/PYX.exe + PYX/carts/ + PYX/PYX Guide.md   (needs: brew install mingw-w64)
+#   dist/PYX-mac.zip      PYX/PYX.app (Apple Silicon + Intel, example discs inside) + PYX/PYX Guide.md
+#   dist/PYX-windows.zip  PYX/PYX.exe + PYX/discs/ + PYX/PYX Guide.md   (needs: brew install mingw-w64)
 #
 # usage: tools/package.sh [mac|windows|all]   (default: all)
 set -e
@@ -14,9 +14,9 @@ if [ "$WHAT" = "mac" ] || [ "$WHAT" = "all" ]; then
     echo "== macOS =="
     cmake -S . -B build-release-mac -DCMAKE_BUILD_TYPE=Release -DPYX_BUNDLE=ON -DPYX_UNIVERSAL=ON -Wno-dev > /dev/null
     cmake --build build-release-mac -j8 > /dev/null
-    rm -rf build-release-mac/PYX.app/Contents/Resources/carts
+    rm -rf build-release-mac/PYX.app/Contents/Resources/discs
     mkdir -p build-release-mac/PYX.app/Contents/Resources
-    cp -R carts build-release-mac/PYX.app/Contents/Resources/carts   # fresh copy of the example carts
+    cp -R discs build-release-mac/PYX.app/Contents/Resources/discs   # fresh copy of the example discs
     codesign --force --deep --sign - build-release-mac/PYX.app   # ad-hoc signature (required on Apple Silicon)
     rm -rf build-release-mac/stage dist/PYX-mac.zip
     mkdir -p build-release-mac/stage/PYX
@@ -36,7 +36,7 @@ if [ "$WHAT" = "windows" ] || [ "$WHAT" = "all" ]; then
     rm -rf build-win/stage
     mkdir -p build-win/stage/PYX
     cp build-win/PYX.exe build-win/stage/PYX/
-    cp -R carts build-win/stage/PYX/carts
+    cp -R discs build-win/stage/PYX/discs
     cp docs/GUIDE.md "build-win/stage/PYX/PYX Guide.md"
     mkdir -p build-win/stage/PYX/licenses
     cp third_party/proggyclean/LICENSE.txt build-win/stage/PYX/licenses/ProggyClean-LICENSE.txt

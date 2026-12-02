@@ -49,7 +49,7 @@ void ModelEditor::init(Renderer* r) {
     if (!names.empty()) {
         switchTo(names[0]);
     } else {
-        // Empty cart: start an unsaved model; it's written to disk on the first edit + save.
+        // Empty disc: start an unsaved model; it's written to disk on the first edit + save.
         name = nameEdit = "model1";
         model.parts = {Part{}};
         frameModel();

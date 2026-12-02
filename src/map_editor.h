@@ -16,7 +16,7 @@ public:
     void prerender();            // renders the 3D view; call outside any texture mode
     void frame(Rectangle area);  // input + drawing, call inside the editor canvas
     void debugView3D() { view3D = true; }  // for --map3d screenshots
-    void unload() { map.unloadMeshes(); }  // free GPU meshes before switching carts
+    void unload() { map.unloadMeshes(); }  // free GPU meshes before switching discs
 
 private:
     enum Tool { SELECT, BRUSH, THING };

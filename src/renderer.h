@@ -17,7 +17,7 @@ struct Draw3D {
     Model* model = nullptr;    // ...a loaded model
     Matrix transform;
     Color color;
-    int tex = 0;               // 0 = none, 1 = checker, 2+ = cart textures
+    int tex = 0;               // 0 = none, 1 = checker, 2+ = disc textures
     bool glow = false;         // additive; queue these after the solid things behind them
     bool hasCustom = false;    // use `custom` instead of `tex` (texture painter preview)
     Texture2D custom{};
@@ -59,7 +59,7 @@ public:
     void mesh(Mesh* m, Matrix transform, Color c, int tex);
     void meshTex(Mesh* m, Matrix transform, Color c, Texture2D t, bool glow = false);  // any texture
     void shape(int s, Matrix transform, Color c, int tex);  // model part
-    // primitive drawn with a texture that isn't in the cart yet (painter preview)
+    // primitive drawn with a texture that isn't in the disc yet (painter preview)
     void primCustom(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, Texture2D t);
     void model(const std::string& path, Vector3 pos, float scale, float rotY, Color c);
     void particle(const Particle3D& p) { qfx.push_back(p); }
@@ -72,7 +72,7 @@ public:
     const Texture2D& output() const { return target.texture; }
     RenderTexture2D& rt() { return target; }  // for editor overlays drawn after flush()
 
-    // Textures: id 0 = none, 1 = built-in "checker", 2+ = PNGs in the cart's textures/ folder.
+    // Textures: id 0 = none, 1 = built-in "checker", 2+ = PNGs in the disc's textures/ folder.
     void loadTextures();
     int texId(const std::string& name) const;
     const std::vector<std::string>& texNames() const { return names; }  // index = id - 1

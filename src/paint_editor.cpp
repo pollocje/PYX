@@ -51,7 +51,7 @@ void PaintEditor::init(Renderer* r) {
     if (!names.empty()) {
         switchTo(names[0]);
     } else {
-        // empty cart: an unsaved blank texture, written on the first save
+        // empty disc: an unsaved blank texture, written on the first save
         name = nameEdit = "tex1";
         w = h = 32;
         px.assign(w * h, Color{192, 203, 220, 255});

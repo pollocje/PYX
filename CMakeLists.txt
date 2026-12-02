@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Options for building shareable releases (see tools/package.sh)
-option(PYX_BUNDLE "macOS: build PYX.app with the carts inside" OFF)
+option(PYX_BUNDLE "macOS: build PYX.app with the discs inside" OFF)
 option(PYX_UNIVERSAL "macOS: build for both Apple Silicon and Intel" OFF)
-# Your own copy of the app (tools/dev-app.sh): open this carts folder instead of Documents/PYX
-set(PYX_DEV_CARTS "" CACHE PATH "carts folder the app opens by default (personal builds only)")
+# Your own copy of the app (tools/dev-app.sh): open this discs folder instead of Documents/PYX
+set(PYX_DEV_DISCS "" CACHE PATH "discs folder the app opens by default (personal builds only)")
 if(PYX_UNIVERSAL)
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
 endif()
@@ -53,7 +53,7 @@ set(PYX_SOURCES
   src/audio.cpp
   src/sound.cpp
   src/sound_editor.cpp
-  src/cartfile.cpp
+  src/discfile.cpp
   src/paint_editor.cpp
   src/particles.cpp
   src/fx_editor.cpp
@@ -74,10 +74,10 @@ if(APPLE AND PYX_BUNDLE)
     MACOSX_BUNDLE_GUI_IDENTIFIER io.pyx.engine
     MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1
     MACOSX_BUNDLE_BUNDLE_VERSION 0.1)
-  # ship the example carts inside the app (copied to Documents/PYX on first run)
+  # ship the example discs inside the app (copied to Documents/PYX on first run)
   add_custom_command(TARGET pyx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/carts
-            $<TARGET_BUNDLE_CONTENT_DIR:pyx>/Resources/carts)
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/discs
+            $<TARGET_BUNDLE_CONTENT_DIR:pyx>/Resources/discs)
 elseif(WIN32)
   add_executable(pyx WIN32 ${PYX_SOURCES})  # WIN32 = no console window
   set_target_properties(pyx PROPERTIES OUTPUT_NAME PYX)
@@ -88,6 +88,6 @@ else()
 endif()
 
 target_link_libraries(pyx PRIVATE raylib pocketpy)
-if(PYX_DEV_CARTS)
-  target_compile_definitions(pyx PRIVATE PYX_DEV_CARTS="${PYX_DEV_CARTS}")
+if(PYX_DEV_DISCS)
+  target_compile_definitions(pyx PRIVATE PYX_DEV_DISCS="${PYX_DEV_DISCS}")
 endif()

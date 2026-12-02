@@ -3,7 +3,7 @@
 #   early swing = pulled to left field, late swing = pushed to right field
 # You get 10 outs - anything that isn't a home run is an out.
 #
-# Everything here comes from the cart:
+# Everything here comes from the disc:
 #   map.txt   the ballpark (MAP tab)        models/  batter + pitcher (MODEL tab)
 #   sounds/   crack, cheer, crowd... (SOUND tab)
 #

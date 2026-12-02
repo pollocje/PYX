@@ -1,4 +1,4 @@
-// Texture painter: pixel-art editor for the PNGs in the cart's textures/ folder.
+// Texture painter: pixel-art editor for the PNGs in the disc's textures/ folder.
 #pragma once
 #include "raylib.h"
 #include "widgets.h"
@@ -10,7 +10,7 @@ class Renderer;
 class PaintEditor {
 public:
     void init(Renderer* r);
-    void unload();  // free the preview texture (before switching carts)
+    void unload();  // free the preview texture (before switching discs)
     bool save();
     bool dirty() const { return dirty_; }
     void open(const std::string& name);  // for --paint <name> screenshots

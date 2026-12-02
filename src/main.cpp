@@ -1,6 +1,6 @@
 // PYX - a tiny PSX-style 3D fantasy console with Python scripting.
 //
-// usage: pyx [cart_dir] [--run] [--shot out.png]
+// usage: pyx [disc_dir] [--run] [--shot out.png]
 //   Editor:  Cmd/Ctrl+R run   Cmd/Ctrl+S save   Cmd/Ctrl+1..4 switch tab
 //   Game:    Esc back to editor
 //   Editor:  F10 switch editor resolution (1X / 2X)   Anywhere: F11 fullscreen
@@ -15,7 +15,7 @@
 #include "sound.h"
 #include <algorithm>
 #include "audio.h"
-#include "cartfile.h"
+#include "discfile.h"
 #include "raylib.h"
 #include "renderer.h"
 #include "script.h"
@@ -76,14 +76,14 @@ struct App {
     RenderTexture2D canvas{};
     Mode mode = Mode::Editor;
     int tab = TAB_CODE;
-    std::string cartName;
+    std::string discName;
     long mtime = 0;
     float pollTimer = 0;
     bool quitArmed = false;
-    bool cartMenu = false;
+    bool discMenu = false;
     bool wantDiscs = false;  // applied between frames
     bool wantResToggle = false;  // applied between frames
-    std::vector<std::string> carts;
+    std::vector<std::string> discs;
     std::string toastMsg;
     bool toastBad = false;
     double toastTime = -100;
@@ -136,25 +136,25 @@ struct App {
         saveResSetting(resScale());
     }
 
-    // ---- export / import (.pyxcart) ----
-    void exportCurrentCart() {
+    // ---- export / import (.pyxdisc) ----
+    void exportCurrentDisc() {
         saveAll();
-        std::filesystem::path cartDir = GetWorkingDirectory();
-        std::filesystem::path out = cartfile::exportDir(cartDir.parent_path()) / (cartName + ".pyxcart");
+        std::filesystem::path discDir = GetWorkingDirectory();
+        std::filesystem::path out = discfile::exportDir(discDir.parent_path()) / (discName + ".pyxdisc");
         std::string err;
-        if (cartfile::exportCart(cartDir, out, err)) {
+        if (discfile::exportDisc(discDir, out, err)) {
             toast("exported " + out.filename().string() + " to " + out.parent_path().filename().string());
-            cartfile::reveal(out);
+            discfile::reveal(out);
         } else {
             toast("export failed: " + err, true);
         }
     }
 
-    void importCartFile(const std::string& file) {
+    void importDiscFile(const std::string& file) {
         std::string name, err;
-        std::filesystem::path cartsDir = std::filesystem::path(GetWorkingDirectory()).parent_path();
-        if (!cartfile::importCart(file, cartsDir, name, err)) { toast("import failed: " + err, true); return; }
-        switchCart(name);
+        std::filesystem::path discsDir = std::filesystem::path(GetWorkingDirectory()).parent_path();
+        if (!discfile::importDisc(file, discsDir, name, err)) { toast("import failed: " + err, true); return; }
+        switchDisc(name);
         toast("imported " + name);
     }
 
@@ -165,16 +165,16 @@ struct App {
         for (unsigned i = 0; i < dropped.count; i++) paths.push_back(dropped.paths[i]);
         UnloadDroppedFiles(dropped);
         for (const std::string& p : paths) {
-            if (IsFileExtension(p.c_str(), ".pyxcart")) importCartFile(p);
-            else toast("drop a .pyxcart file to import a cart", true);
+            if (IsFileExtension(p.c_str(), ".pyxdisc;.pyxcart")) importDiscFile(p);  // .pyxcart = the old name
+            else toast("drop a .pyxdisc file to import a disc", true);
         }
     }
 
-    // ---- carts ----
-    // (Re)load every editor from the cart in the current directory.
-    void loadCart() {
-        cartName = GetFileName(GetWorkingDirectory());
-        SetWindowTitle(("PYX - " + cartName).c_str());
+    // ---- discs ----
+    // (Re)load every editor from the disc in the current directory.
+    void loadDisc() {
+        discName = GetFileName(GetWorkingDirectory());
+        SetWindowTitle(("PYX - " + discName).c_str());
         renderer.loadTextures();
         code = CodeEditor{};
         code.load(MAIN_PY);
@@ -196,31 +196,31 @@ struct App {
         quitArmed = false;
     }
 
-    // Carts are the folders next to this one that contain a main.py.
-    void findCarts() {
-        carts.clear();
+    // Discs are the folders next to this one that contain a main.py.
+    void findDiscs() {
+        discs.clear();
         FilePathList list = LoadDirectoryFiles("..");
         for (unsigned i = 0; i < list.count; i++) {
             std::string p = list.paths[i];
-            if (DirectoryExists(p.c_str()) && FileExists((p + "/" + MAIN_PY).c_str())) carts.push_back(GetFileName(p.c_str()));
+            if (DirectoryExists(p.c_str()) && FileExists((p + "/" + MAIN_PY).c_str())) discs.push_back(GetFileName(p.c_str()));
         }
         UnloadDirectoryFiles(list);
-        std::sort(carts.begin(), carts.end());
+        std::sort(discs.begin(), discs.end());
     }
 
-    void openCartMenu() {
-        findCarts();
-        cartMenu = true;
+    void openDiscMenu() {
+        findDiscs();
+        discMenu = true;
     }
 
     // ---- disc case ----
     void openDiscs() {
-        findCarts();
-        cartMenu = false;
+        findDiscs();
+        discMenu = false;
         soundEd.stopPlayback();
         audio::stopAll();
         mode = Mode::Discs;
-        discCase.open(&renderer, carts, cartName);
+        discCase.open(&renderer, discs, discName);
     }
 
     void discFrame() {
@@ -229,7 +229,7 @@ struct App {
         if (r == DiscCase::NONE) return;
         mode = Mode::Editor;
         if (r == DiscCase::CLOSE) return;
-        switchCart(discCase.chosen());
+        switchDisc(discCase.chosen());
         if (r == DiscCase::PLAY) startBoot();
     }
 
@@ -249,41 +249,41 @@ struct App {
         fromDiscs = mode == Mode::Game;
     }
 
-    void switchCart(const std::string& name) {
-        cartMenu = false;
-        if (name == cartName) return;
+    void switchDisc(const std::string& name) {
+        discMenu = false;
+        if (name == discName) return;
         saveAll();
         audio::stopAll();
         if (!ChangeDirectory(("../" + name).c_str())) return;
-        loadCart();
+        loadDisc();
     }
 
-    void drawCartMenu(Vector2 m) {
+    void drawDiscMenu(Vector2 m) {
         DrawRectangle(SIDEBAR_W, 0, EDIT_W - SIDEBAR_W, EDIT_H, Color{0, 0, 0, 160});
-        int w = 240, rowH = 16, h = 78 + (int)carts.size() * rowH;
+        int w = 240, rowH = 16, h = 78 + (int)discs.size() * rowH;
         int x = SIDEBAR_W + 40, y = std::max(20, EDIT_H - 40 - h);
         Rectangle box{(float)x, (float)y, (float)w, (float)h};
         DrawRectangleRec(box, col::panel);
         DrawRectangleLinesEx(box, 1, col::faint);
-        mono("OPEN CART", x + 8, y + 8, col::accent);
+        mono("OPEN DISC", x + 8, y + 8, col::accent);
         bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-        for (size_t i = 0; i < carts.size(); i++) {
+        for (size_t i = 0; i < discs.size(); i++) {
             Rectangle r{(float)x + 4, (float)(y + 26 + i * rowH), (float)w - 8, (float)rowH - 2};
-            bool hov = CheckCollisionPointRec(m, r), cur = carts[i] == cartName;
+            bool hov = CheckCollisionPointRec(m, r), cur = discs[i] == discName;
             if (hov) DrawRectangleRec(r, col::sel);
-            mono((cur ? "> " : "  ") + carts[i], (int)r.x + 4, (int)r.y + 3, cur ? col::accent : col::text);
-            if (hov && clicked) { switchCart(carts[i]); return; }
+            mono((cur ? "> " : "  ") + discs[i], (int)r.x + 4, (int)r.y + 3, cur ? col::accent : col::text);
+            if (hov && clicked) { switchDisc(discs[i]); return; }
         }
-        // export the current cart / how to import
+        // export the current disc / how to import
         Rectangle ex{(float)x + 8, (float)(y + h - 48), (float)w - 16, 15};
         bool exHov = CheckCollisionPointRec(m, ex);
         DrawRectangleRec(ex, exHov ? hex(0x2f8f57) : col::panelHi);
-        std::string exLabel = "EXPORT " + cartName + ".pyxcart";
+        std::string exLabel = "EXPORT " + discName + ".pyxdisc";
         mono(exLabel, (int)(ex.x + (ex.width - monoWidth(exLabel)) / 2), (int)ex.y + 2, exHov ? WHITE : col::text);
-        if (exHov && clicked) { cartMenu = false; exportCurrentCart(); return; }
-        mono("import: drop a .pyxcart here", x + 8, y + h - 28, col::dim);
+        if (exHov && clicked) { discMenu = false; exportCurrentDisc(); return; }
+        mono("import: drop a .pyxdisc here", x + 8, y + h - 28, col::dim);
         mono("Esc to close", x + 8, y + h - 14, col::faint);
-        if (IsKeyPressed(KEY_ESCAPE) || (clicked && !CheckCollisionPointRec(m, box))) cartMenu = false;
+        if (IsKeyPressed(KEY_ESCAPE) || (clicked && !CheckCollisionPointRec(m, box))) discMenu = false;
     }
 
     // ---- run / stop ----
@@ -397,11 +397,11 @@ struct App {
         mono("RES", 8, EDIT_H - 53, col::faint);
         mono(resScale() == 1 ? "1X" : "2X", SIDEBAR_W - 20, EDIT_H - 53, col::dim);
 
-        Rectangle cartR{0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32};
-        if (CheckCollisionPointRec(m, cartR)) DrawRectangleRec(cartR, hex(0x1d1f27));
-        mono("CART", 8, EDIT_H - 30, col::faint);
+        Rectangle driveR{0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32};
+        if (CheckCollisionPointRec(m, driveR)) DrawRectangleRec(driveR, hex(0x1d1f27));
+        mono("DRIVE", 8, EDIT_H - 30, col::faint);
         mono("^O", SIDEBAR_W - 20, EDIT_H - 30, col::faint);
-        std::string name = cartName.size() > 8 ? cartName.substr(0, 7) + "." : cartName;
+        std::string name = discName.size() > 8 ? discName.substr(0, 7) + "." : discName;
         mono(name, 8, EDIT_H - 18, col::dim);
     }
 
@@ -427,17 +427,17 @@ struct App {
         if (mod && IsKeyPressed(KEY_S)) saveAll();
         for (int i = 0; i < TAB_COUNT; i++)
             if (mod && IsKeyPressed(KEY_ONE + i)) tab = i;
-        if (mod && IsKeyPressed(KEY_O)) openCartMenu();
+        if (mod && IsKeyPressed(KEY_O)) openDiscMenu();
         if (IsKeyPressed(KEY_F9)) wantDiscs = true;
 
-        // the cart menu sits on top of everything and takes the mouse while it's open
-        if (cartMenu) {
+        // the disc menu sits on top of everything and takes the mouse while it's open
+        if (discMenu) {
             while (GetCharPressed()) {}
             soundEd.stopPlayback();
             BeginTextureMode(canvas);
             ClearBackground(col::bg);
             drawSidebar(m);
-            drawCartMenu(m);
+            drawDiscMenu(m);
             drawToast();
             EndTextureMode();
             present(canvas.texture, EDIT_W, EDIT_H);
@@ -448,7 +448,7 @@ struct App {
         if (button({6, 28, SIDEBAR_W - 12, 18}, m)) { runGame(); return; }
         // (don't return early here: skipping the frame would leave this click "pressed" next frame,
         // and the menu would read it as a click outside itself and close immediately)
-        if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openCartMenu();
+        if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openDiscMenu();
         if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) wantDiscs = true;
         if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
         for (int i = 0; i < TAB_COUNT; i++)
@@ -496,35 +496,42 @@ struct App {
 
 namespace fs = std::filesystem;
 
-// Where to find the cart when none is given on the command line:
-//   1. carts/demo in the current folder (running from the project while developing)
-//   2. carts/demo next to the executable (the Windows zip: PYX.exe + carts/)
-//   3. Documents/PYX/carts/demo, copied there on first run from the app bundle (macOS PYX.app,
+// Where to find the disc when none is given on the command line:
+//   1. discs/demo in the current folder (running from the project while developing)
+//   2. discs/demo next to the executable (the Windows zip: PYX.exe + discs/)
+//   3. Documents/PYX/discs/demo, copied there on first run from the app bundle (macOS PYX.app,
 //      which may be read-only after downloading)
-std::string findDefaultCart() {
+std::string findDefaultDisc() {
     std::error_code ec;
-    if (fs::is_directory("carts/demo", ec)) return "carts/demo";
-#ifdef PYX_DEV_CARTS
-    // personal build (tools/dev-app.sh): always work on the project's own carts
-    if (fs::is_directory(fs::path(PYX_DEV_CARTS) / "demo", ec)) return (fs::path(PYX_DEV_CARTS) / "demo").string();
+    if (fs::is_directory("discs/demo", ec)) return "discs/demo";
+#ifdef PYX_DEV_DISCS
+    // personal build (tools/dev-app.sh): always work on the project's own discs
+    if (fs::is_directory(fs::path(PYX_DEV_DISCS) / "demo", ec)) return (fs::path(PYX_DEV_DISCS) / "demo").string();
 #endif
     fs::path exeDir = GetApplicationDirectory();
-    if (fs::is_directory(exeDir / "carts" / "demo", ec)) return (exeDir / "carts" / "demo").string();
+    if (fs::is_directory(exeDir / "discs" / "demo", ec)) return (exeDir / "discs" / "demo").string();
+
+    if (fs::is_directory(exeDir / "carts" / "demo", ec)) return (exeDir / "carts" / "demo").string();  // old name
 
     const char* home = std::getenv("HOME");
     if (!home) home = std::getenv("USERPROFILE");
-    if (!home) return "carts/demo";
-    fs::path userCarts = fs::path(home) / "Documents" / "PYX" / "carts";
-    fs::path bundled = exeDir / ".." / "Resources" / "carts";
-    if (!fs::is_directory(userCarts / "demo", ec) && fs::is_directory(bundled, ec)) {
-        fs::create_directories(userCarts, ec);
-        fs::copy(bundled, userCarts, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+    if (!home) return "discs/demo";
+    fs::path userDiscs = fs::path(home) / "Documents" / "PYX" / "discs";
+    fs::path oldDiscs = fs::path(home) / "Documents" / "PYX" / "carts";  // what the folder used to be called
+    if (!fs::exists(userDiscs, ec) && fs::is_directory(oldDiscs, ec)) {
+        fs::rename(oldDiscs, userDiscs, ec);
+        if (ec) return (oldDiscs / "demo").string();
     }
-    return (userCarts / "demo").string();
+    fs::path bundled = exeDir / ".." / "Resources" / "discs";
+    if (!fs::is_directory(userDiscs / "demo", ec) && fs::is_directory(bundled, ec)) {
+        fs::create_directories(userDiscs, ec);
+        fs::copy(bundled, userDiscs, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+    }
+    return (userDiscs / "demo").string();
 }
 
 int main(int argc, char** argv) {
-    std::string cart;
+    std::string disc;
     std::string shotPath;
     int shotFrames = 120;  // --shot out.png : run ~2s, save a screenshot, quit (for testing)
     bool startRunning = false;
@@ -535,15 +542,15 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--export-cart" || a == "--import-cart") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--export-disc" || a == "--import-disc") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
-        else cart = a;
+        else disc = a;
     }
 
     unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT;
-    if (cart.empty()) cart = findDefaultCart();
+    if (disc.empty()) disc = findDefaultDisc();
     if (!shotPath.empty()) flags |= FLAG_WINDOW_UNFOCUSED;  // test runs shouldn't steal keyboard focus
     SetConfigFlags(flags);
     SetTraceLogLevel(LOG_WARNING);
@@ -554,20 +561,20 @@ int main(int argc, char** argv) {
     ui::initFont();
     if (!shotPath.empty()) audio::setMuted(true);  // test runs stay silent
 
-    if (!ChangeDirectory(cart.c_str())) {
-        TraceLog(LOG_ERROR, "cart directory not found: %s", cart.c_str());
+    if (!ChangeDirectory(disc.c_str())) {
+        TraceLog(LOG_ERROR, "disc directory not found: %s", disc.c_str());
         CloseWindow();
         return 1;
     }
 
     App app;
-    app.cartName = GetFileName(GetWorkingDirectory());
-    SetWindowTitle(("PYX - " + app.cartName).c_str());
+    app.discName = GetFileName(GetWorkingDirectory());
+    SetWindowTitle(("PYX - " + app.discName).c_str());
     app.renderer.init();
     if (res == 0) res = shotPath.empty() ? loadResSetting() : 1;  // screenshots don't depend on user settings
     app.setRes(res);
     script::init(&app.renderer);
-    app.loadCart();
+    app.loadDisc();
     app.mtime = GetFileModTime(MAIN_PY);
     for (int i = 1; i < argc; i++)
         if (std::string(argv[i]) == "--map") app.tab = TAB_MAP;
@@ -578,11 +585,11 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }
-        else if (std::string(argv[i]) == "--export-cart" && i + 1 < argc) {  // --export-cart out.pyxcart (testing)
+        else if (std::string(argv[i]) == "--export-disc" && i + 1 < argc) {  // --export-disc out.pyxdisc (testing)
             std::string err;
-            if (!cartfile::exportCart(GetWorkingDirectory(), argv[++i], err)) TraceLog(LOG_ERROR, "export: %s", err.c_str());
-        } else if (std::string(argv[i]) == "--import-cart" && i + 1 < argc) {  // --import-cart file.pyxcart (testing)
-            app.importCartFile(argv[++i]);
+            if (!discfile::exportDisc(GetWorkingDirectory(), argv[++i], err)) TraceLog(LOG_ERROR, "export: %s", err.c_str());
+        } else if (std::string(argv[i]) == "--import-disc" && i + 1 < argc) {  // --import-disc file.pyxdisc (testing)
+            app.importDiscFile(argv[++i]);
             TraceLog(LOG_WARNING, "import: %s", app.toastMsg.c_str());
         }
         else if (std::string(argv[i]) == "--export-sound" && i + 2 < argc) {  // --export-sound <name> <out.wav>

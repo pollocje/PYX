@@ -105,8 +105,8 @@ unsigned hashName(const std::string& s) {
 }
 
 // The title is main.py's first line if that's a short comment, else the folder name.
-std::string cartTitle(const std::string& cart) {
-    std::ifstream in("../" + cart + "/main.py");
+std::string discTitle(const std::string& disc) {
+    std::ifstream in("../" + disc + "/main.py");
     std::string line;
     std::getline(in, line);
     while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
@@ -118,7 +118,7 @@ std::string cartTitle(const std::string& cart) {
             if (t.size() <= 24) return t;
         }
     }
-    std::string t = cart;
+    std::string t = disc;
     for (char& c : t) c = (char)std::toupper((unsigned char)c);
     return t;
 }
@@ -222,15 +222,15 @@ void DiscCase::makeAssets() {
 }
 
 void DiscCase::makeLabel(Disc& d) {
-    std::string dir = "../" + d.cart + "/textures";
+    std::string dir = "../" + d.folder + "/textures";
     Texture2D art{};
     bool own = false;
     if (FileExists((dir + "/disc.png").c_str())) {  // your own label
         art = LoadTexture((dir + "/disc.png").c_str());
         own = art.id != 0;
     }
-    unsigned h = hashName(d.cart);
-    if (!own && DirectoryExists(dir.c_str())) {  // or one of the cart's textures
+    unsigned h = hashName(d.folder);
+    if (!own && DirectoryExists(dir.c_str())) {  // or one of the disc's textures
         FilePathList files = LoadDirectoryFiles(dir.c_str());
         std::vector<std::string> png;
         for (unsigned i = 0; i < files.count; i++)
@@ -276,17 +276,17 @@ void DiscCase::makeLabel(Disc& d) {
     if (art.id) UnloadTexture(art);
 }
 
-void DiscCase::open(Renderer* r, const std::vector<std::string>& carts, const std::string& cur) {
+void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur) {
     R = r;
     makeAssets();
     for (Disc& d : discs) UnloadTexture(d.tex);
     discs.clear();
     current = cur;
     int at = 0;
-    for (const std::string& c : carts) {
+    for (const std::string& c : names) {
         Disc d;
-        d.cart = c;
-        d.title = cartTitle(c);
+        d.folder = c;
+        d.title = discTitle(c);
         makeLabel(d);
         if (c == cur) at = (int)discs.size();
         discs.push_back(d);
@@ -406,7 +406,7 @@ void DiscCase::pick(int slot) {
     if (!hasDisc(slot)) return;
     held = slot;
     side = slot % 2;
-    picked = discs[slot].cart;
+    picked = discs[slot].folder;
     sound(1);
     set(LIFT);
 }
@@ -638,7 +638,7 @@ void DiscCase::drawHud() {
         R->rect(0, 206, 320, 34, Color{0, 0, 0, 170});
         if (hasDisc(s)) {
             label(discs[s].title, 209, WHITE);
-            label(discs[s].cart == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC close", 223, ui::hex(0x8b9bb4));
+            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC close", 223, ui::hex(0x8b9bb4));
         } else {
             label("empty sleeve", 209, ui::hex(0x8b9bb4));
             label("drag, scroll or arrows to flip   ESC close", 223, ui::hex(0x6b7385));

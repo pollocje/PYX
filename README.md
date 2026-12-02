@@ -7,14 +7,14 @@ Make low-poly 3D games in Python, with every tool built in.</p>
 <p align="center"><a href="docs/GUIDE.md">User Guide</a> · <a href="#build--run">Build &amp; run</a> · <a href="#python-api">Python API</a></p>
 
 <p align="center"><img src="docs/images/baseball.png" width="49%" alt="Home Run Derby: a batter waiting on a pitch"> <img src="docs/images/monkey.png" width="49%" alt="Monkey Net: netting a monkey in the jungle"></p>
-<p align="center"><img src="docs/images/physics.png" width="49%" alt="Physics Playground: a wall of crates blown apart"> <img src="docs/images/demo.png" width="49%" alt="The demo cart: collecting coins at night"></p>
+<p align="center"><img src="docs/images/physics.png" width="49%" alt="Physics Playground: a wall of crates blown apart"> <img src="docs/images/demo.png" width="49%" alt="The demo disc: collecting coins at night"></p>
 
 ## What is it?
 
 PYX is a small game engine inspired by [PICO-8](https://www.lexaloffle.com/pico-8.php), but in 3D and with the look of
 the original PlayStation era: 320x240, wobbling vertices, warped textures, dithering and fog. The code editor, map editor,
 model editor, animator, sound editor, texture painter and particle editor all live in one small program.
-Games are called **carts**: plain folders you can share as a single `.pyxcart` file.
+Games are called **discs**: plain folders you can share as a single `.pyxdisc` file.
 
 The four games above come with it: **Home Run Derby**, **Monkey Net**, **Physics Playground** and a **demo** to learn from.
 
@@ -29,7 +29,7 @@ The four games above come with it: **Home Run Derby**, **Monkey Net**, **Physics
 | **Sound** | a synth and piano roll for effects and music |
 | **Particles** | adjustable effects with presets and a live preview |
 | **Input** | keyboard and gamepad |
-| **Sharing** | export or drag in a `.pyxcart`; builds for Mac and Windows |
+| **Sharing** | export or drag in a `.pyxdisc`; builds for Mac and Windows |
 
 A whole program:
 
@@ -44,7 +44,7 @@ def _draw():
 
 ## The disc case
 
-Your carts are CDs in a zip-up wallet. Flip through the sleeves, pull one out and play it. A cart's disc label is made
+Your games live in a zip-up CD wallet. Flip through the sleeves, pull one out and play it. A disc's label is made
 from its textures, or paint your own.
 
 <p align="center"><img src="docs/images/disc-case.png" width="49%" alt="Flipping a page of the CD wallet"> <img src="docs/images/disc.png" width="49%" alt="A disc taken out of its sleeve"></p>
@@ -61,7 +61,7 @@ from its textures, or paint your own.
 ## Build & run
 
     cmake -S . -B build && cmake --build build -j
-    ./build/pyx carts/demo
+    ./build/pyx discs/demo
 
 raylib is downloaded and built into PYX on the first build, so nothing needs to be installed to run it.
 
@@ -69,25 +69,25 @@ raylib is downloaded and built into PYX on the first build, so nothing needs to 
 
 PYX opens in the editor. `--run` starts the game directly.
 
-**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another cart
+**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another disc
 **Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
 `Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
 **Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
-`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a cart by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
+`F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a disc by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
 
-## Sharing carts
+## Sharing discs
 
-Cart menu (`Cmd+O`) → **EXPORT** writes `<cart>.pyxcart` (one file, everything in the cart) to the Desktop.
-Drag a `.pyxcart` onto the PYX window to import it (never overwrites; paths are checked to stay inside the
-carts folder). Format: `src/cartfile.cpp`.
+Disc menu (`Cmd+O`) → **EXPORT** writes `<disc>.pyxdisc` (one file, everything in the disc) to the Desktop.
+Drag a `.pyxdisc` onto the PYX window to import it (never overwrites; paths are checked to stay inside the
+discs folder). Older `.pyxcart` files still import. Format: `src/discfile.cpp`.
 
 ## Sharing (Mac + Windows)
 
     tools/package.sh          # both; or: tools/package.sh mac / windows
 
 - `dist/PYX-mac.zip`: `PYX.app` for Apple Silicon and Intel Macs. On first launch it copies the
-  example carts to `~/Documents/PYX/carts` and edits them there.
-- `dist/PYX-windows.zip`: a `PYX` folder with `PYX.exe` and `carts/` (edited in place).
+  example discs to `~/Documents/PYX/discs` and edits them there.
+- `dist/PYX-windows.zip`: a `PYX` folder with `PYX.exe` and `discs/` (edited in place).
   Cross-compiled on the Mac; needs `brew install mingw-w64`.
 
 Both are unsigned, so the first launch needs one extra click:
@@ -100,12 +100,12 @@ The Windows build hasn't been tested on a real PC yet.
 
     tools/dev-app.sh
 
-Builds `build-mac/PYX.app`, which always opens this project's `carts/` folder, so whatever you edit in it
+Builds `build-mac/PYX.app`, which always opens this project's `discs/` folder, so whatever you edit in it
 is the project itself. Re-run after engine changes (quit PYX first). Keep this one in your Dock.
 
 ## Python API
 
-A cart is a folder with a `main.py`. Define any of `_init()`, `_update()`, `_draw()`.
+A disc is a folder with a `main.py`. Define any of `_init()`, `_update()`, `_draw()`.
 Everything below is available without importing. Colors are hex ints (`0xff8800`).
 
 | Function | |
@@ -126,7 +126,7 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `rect(x,y,w,h, color)` / `text(s, x,y, color)` | 2D overlay (320x240) |
 | `btn(i)` / `btnp(i)` | held / just pressed: 0← 1→ 2↑ 3↓ 4=Z 5=X (also WASD/JK, gamepad) |
 | `t()` / `dt()` / `rnd(n)` | time, frame delta, random float |
-| `map_draw()` | draw the cart's map (also applies its sky/fog/sun) |
+| `map_draw()` | draw the disc's map (also applies its sky/fog/sun) |
 | `map_things(type=None)` / `map_thing(name_or_type)` | things placed in the map: `.type .name .x .y .z .yaw .pitch` |
 | `map_floor(x, z, y=1000)` | height of the solid floor under a point (or `None`) |
 | `map_blocked(x, y, z, r=0.4, h=1.6)` | would a cylinder here hit a solid brush? |
@@ -138,7 +138,7 @@ Every `ry=` turns clockwise seen from above, same as a thing's yaw, so `model("x
 
 ## Map editor (MAP tab)
 
-The level is saved as `map.txt` in the cart (plain text, safe to hand-edit).
+The level is saved as `map.txt` in the disc (plain text, safe to hand-edit).
 
 - **Brushes** are boxes: floors, walls, platforms. Each has color, texture (`textures/*.png`), and a SOLID flag.
 - **Things** are markers your code interprets: `player_start`, `camera`, `coin`, or any type you invent.
@@ -197,7 +197,7 @@ Adjustable effects with presets and a live preview, saved as `particles/<name>.t
 
 ## Physics
 
-Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MAP tab. See `carts/physics`
+Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MAP tab. See `discs/physics`
 and the [User Guide](docs/GUIDE.md#16-physics).
 
 ## Layout
@@ -217,14 +217,14 @@ and the [User Guide](docs/GUIDE.md#16-physics).
     src/particles.*     particle effect format + simulation
     src/fx_editor.*     particle editor
     src/physics.*       rigid-body physics
-    src/disc_case.*     the CD wallet (cart picker)
+    src/disc_case.*     the CD wallet (disc picker)
     src/boot.*          boot screen and logo
-    src/cartfile.*      .pyxcart export/import
+    src/discfile.*      .pyxdisc export/import
     src/ui.*            palette, monospace text, pixel scaling
     src/renderer.*      PSX renderer (320x240, vertex snap, affine UVs, dither, fog)
     src/script.*        Python API bindings
     third_party/        pocketpy v2.2.0 (vendored)
-    carts/              example games
+    discs/              example games
 
 ## Credits
 

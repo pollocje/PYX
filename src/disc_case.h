@@ -1,4 +1,4 @@
-// The disc case: carts as CDs in a round zip-up wallet. Flip through the sleeves and pull one out.
+// The disc case: your games as CDs in a round zip-up wallet. Flip through the sleeves and pull one out.
 #pragma once
 #include "particles.h"
 #include "raylib.h"
@@ -11,8 +11,8 @@ class DiscCase {
 public:
     enum Result { NONE, CLOSE, PLAY, EDIT };
 
-    // Carts are the folders next to the current one; opens at `current`.
-    void open(Renderer* r, const std::vector<std::string>& carts, const std::string& current);
+    // Discs are the folders next to the current one; opens at `current`.
+    void open(Renderer* r, const std::vector<std::string>& names, const std::string& current);
     Result frame();  // input + queues and renders the whole screen into the renderer's output
     const std::string& chosen() const { return picked; }
     void unload();
@@ -20,7 +20,7 @@ public:
 
 private:
     enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING };
-    struct Disc { std::string cart, title; Texture2D tex{}; };
+    struct Disc { std::string folder, title; Texture2D tex{}; };
 
     Renderer* R = nullptr;
     std::vector<Disc> discs;

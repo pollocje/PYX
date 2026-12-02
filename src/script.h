@@ -1,4 +1,4 @@
-// Python (pocketpy) scripting: binds the `pyx` API and runs cart callbacks.
+// Python (pocketpy) scripting: binds the `pyx` API and runs disc callbacks.
 #pragma once
 #include <string>
 

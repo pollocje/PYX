@@ -1,4 +1,4 @@
-# PYX demo cart
+# PYX demo disc
 # arrows / WASD: move     Z: jump     X: switch camera
 # The level lives in map.txt - open the MAP tab to edit it.
 import math

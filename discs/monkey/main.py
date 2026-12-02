@@ -4,7 +4,7 @@
 # Monkeys run when you get close, but they get tired and stop to tease you -
 # that's your chance. The net lands in front of you, a little to the right.
 #
-# Everything here comes from the cart:
+# Everything here comes from the disc:
 #   map.txt   the clearing (MAP tab) - move the "monkey" things to change where they start
 #   models/   kid, monkey, tree (MODEL tab)      sounds/   (SOUND tab)
 import math

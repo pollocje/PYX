@@ -43,7 +43,7 @@ void MapEditor::init(Renderer* r, const std::string& p) {
     R = r;
     path = p;
     if (!map.load(path)) {
-        // New cart: start with a floor so there's something to stand on.
+        // New disc: start with a floor so there's something to stand on.
         Brush floor;
         floor.min = {-8, -1, -8};
         floor.size = {16, 1, 16};

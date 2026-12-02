@@ -20,7 +20,7 @@ you write your game in **Python**, build levels in the **map editor**, make char
 9. [Texture painter](#9-texture-painter)
 10. [Python reference](#10-python-reference)
 11. [Recipes](#11-recipes)
-12. [Carts and files](#12-carts-and-files)
+12. [Discs and files](#12-discs-and-files)
 13. [Sharing PYX](#13-sharing-pyx)
 14. [Troubleshooting](#14-troubleshooting)
 15. [Particle effects](#15-particle-effects)
@@ -46,8 +46,8 @@ arrow keys to move, **Z** to jump, **X** to switch cameras. Press **Esc** to com
 
 | Platform | Location |
 |---|---|
-| Mac | `Documents/PYX/carts/demo` (copied there the first time PYX opens) |
-| Windows | the `carts/demo` folder next to `PYX.exe` |
+| Mac | `Documents/PYX/discs/demo` (copied there the first time PYX opens) |
+| Windows | the `discs/demo` folder next to `PYX.exe` |
 
 Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 
@@ -67,7 +67,7 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 │ PAINT 5│                                         │
 │ FX   6 │                                         │
 │        │                                         │
-│ CART   │                                         │
+│ DRIVE  │                                         │
 │ demo   │                                         │
 └────────┴─────────────────────────────────────────┘
 ```
@@ -79,8 +79,8 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 | **Cmd+R** (in game) | Restart the game |
 | **Cmd+S** | Save everything (code, map, current model, current sound) |
 | **Cmd+1 … Cmd+6** | Switch to Code / Map / Model / Sound / Paint / FX |
-| **Cmd+O** (or click **CART** in the sidebar) | Open a different cart |
-| **F9** (or click **DISCS** in the sidebar) | Open the disc case: your carts as CDs (see [Carts and files](#12-carts-and-files)) |
+| **Cmd+O** (or click **DRIVE** in the sidebar) | Open a different disc |
+| **F9** (or click **DISCS** in the sidebar) | Open the disc case: flip through your games in a CD wallet (see [Discs and files](#12-discs-and-files)) |
 | **F10** (or click **RES** in the sidebar) | Switch the editor between 1X (480x360, big pixels) and 2X (1280x960, finer text, more room and a bigger window). Remembered next time; games always render at 320x240, shown larger in the bigger window |
 | **F11** | Toggle fullscreen |
 
@@ -140,7 +140,7 @@ Things to know:
 
 ## 4. Code editor
 
-The **CODE** tab edits your cart's `main.py`. It has Python syntax colors, line numbers and a status bar
+The **CODE** tab edits your disc's `main.py`. It has Python syntax colors, line numbers and a status bar
 (file name, line and column).
 
 ### Editing
@@ -183,7 +183,7 @@ The **MAP** tab builds the level for your game. A map has two kinds of things in
 - **Things:** markers that your code reads, such as where the player starts, a camera, or a coin. They're
   invisible in the game unless your code draws something for them.
 
-The map is saved as `map.txt` in your cart.
+The map is saved as `map.txt` in your disc.
 
 ### Layout
 
@@ -257,7 +257,7 @@ Give a thing a **NAME** if you need to find one specific thing, for example a ca
 ### Textures
 
 Paint textures in the **PAINT** tab (see [Texture painter](#9-texture-painter)), or put PNG images in your
-cart's `textures/` folder yourself, for example `textures/brick.png`. They show up in the texture
+disc's `textures/` folder yourself, for example `textures/brick.png`. They show up in the texture
 pickers automatically, called by their file name (`brick`). Small images look best: 32×32 or 64×64.
 A texture repeats every 2 world units on map boxes. `checker` is built in.
 
@@ -283,7 +283,7 @@ Each model is saved as `models/<name>.txt`.
 
 | Control | What it does |
 |---|---|
-| `<` `>` | Switch between the cart's models (the current one is saved first) |
+| `<` `>` | Switch between the disc's models (the current one is saved first) |
 | Name box | Click, type a new name, press **Enter** to rename |
 | `*` | Shows when the model has unsaved changes |
 | **NEW** | Make a new model |
@@ -499,7 +499,7 @@ Sounds stop when you leave the game with **Esc**.
 
 ## 9. Texture painter
 
-The **PAINT** tab is a pixel-art editor for the textures in your cart's `textures/` folder: the images used
+The **PAINT** tab is a pixel-art editor for the textures in your disc's `textures/` folder: the images used
 by map boxes, model parts and `tex="..."` in code.
 
 ### Layout
@@ -599,7 +599,7 @@ version of Python 3. Normal Python works (functions, classes, lists, dicts, f-st
 | `sphere(x, y, z, r=0.5, color=0xffffff, tex=False)` | centered |
 | `cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)` | **base** at `y`, height `h` |
 | `plane(x, y, z, w=10, d=10, color=0xffffff, tex=True)` | flat ground, `w` wide and `d` deep |
-| `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0)` | a model from the MODEL tab; `s` = scale; `color` tints it. Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the cart folder). |
+| `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0)` | a model from the MODEL tab; `s` = scale; `color` tints it. Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the disc folder). |
 | `anim_length(model, anim)` | the animation's length in seconds |
 
 `tex=` can be `True` (the built-in checker), `False` (no texture), or a texture name like `tex="brick"`
@@ -730,9 +730,9 @@ text("SCORE " + str(score), 8, 6, 0xffffff)
 
 ---
 
-## 12. Carts and files
+## 12. Discs and files
 
-A **cart** is a folder that holds one game:
+A **disc** is a folder that holds one game:
 
 ```
 demo/
@@ -752,25 +752,27 @@ demo/
 ```
 
 - All the files are plain text (except textures), so you can open them in any text editor, copy them
-  between carts, or send them to a friend.
-- To copy a model into another cart, copy its `models/<name>.txt` and any textures it uses.
-- **The disc case:** press **F9** or click **DISCS** to open a CD wallet with one disc per cart. Flip pages by dragging,
+  between discs, or send them to a friend.
+- To copy a model into another disc, copy its `models/<name>.txt` and any textures it uses.
+- **The disc case:** press **F9** or click **DISCS** to open a CD wallet with all your games. Flip pages by dragging,
   scrolling, or with the arrow keys; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
   in the editor and **Esc** puts it back. A gamepad works too. Playing a disc shows the
   PYX boot screen first (any button skips it, **Esc** goes back). **Esc** in a game started this way returns to the case.
   Each disc's title is the first line of `main.py` if that's a short comment (24 characters or fewer), else the folder
   name. To make your own label, paint a texture named `disc` (save it before opening the case).
-- **Switching carts:** click **CART** at the bottom of the sidebar (or press **Cmd+O**) to see every cart
-  in the same `carts` folder and open one. Your current work is saved first.
-- **Exporting a cart:** open the cart menu and click **EXPORT**. The whole cart (code, map, models,
-  sounds, textures) is packed into one `<name>.pyxcart` file on your **Desktop**, and Finder / Explorer
+- **Switching discs:** click **DRIVE** at the bottom of the sidebar (or press **Cmd+O**) to see every disc
+  in the same `discs` folder and open one. Your current work is saved first.
+- **Exporting a disc:** open the disc menu and click **EXPORT**. The whole disc (code, map, models,
+  sounds, textures) is packed into one `<name>.pyxdisc` file on your **Desktop**, and Finder / Explorer
   opens to show it. Send that one file to anyone with PYX.
-- **Importing a cart:** **drag a `.pyxcart` file onto the PYX window** (while in the editor). It's unpacked
-  into your carts folder and opened. If you already have a cart with that name, the new one is called
-  `name-2` and nothing is overwritten. Imports can only create files inside the carts folder.
-- **Making a new game:** copy a cart folder (e.g. `demo`) inside the `carts` folder, rename it, and open it
-  from the cart menu.
-- **Included carts:** `demo` (the coin-collecting example) and `baseball` (a Home Run Derby: Space to swing).
+- **Importing a disc:** **drag a `.pyxdisc` file onto the PYX window** (while in the editor). It's unpacked
+  into your discs folder and opened. If you already have a disc with that name, the new one is called
+  `name-2` and nothing is overwritten. Imports can only create files inside the discs folder.
+- **Older versions** called discs "carts". Old `.pyxcart` files still import. On a Mac, `Documents/PYX/carts` is renamed
+  to `discs` by itself; on Windows, copy your games from the old `carts` folder into `discs`.
+- **Making a new game:** copy a disc folder (e.g. `demo`) inside the `discs` folder, rename it, and open it
+  from the disc menu.
+- **Included discs:** `demo` (the coin-collecting example) and `baseball` (a Home Run Derby: Space to swing).
   `baseball/main.py` is a good example of a complete game: states, timing, physics, cameras, animation and sound.
 
 ---
@@ -788,10 +790,10 @@ This builds two zips in `dist/`:
 | File | Contains |
 |---|---|
 | `PYX-mac.zip` | `PYX.app` (Apple Silicon + Intel Macs) and this guide |
-| `PYX-windows.zip` | `PYX/PYX.exe`, the carts and this guide |
+| `PYX-windows.zip` | `PYX/PYX.exe`, the discs and this guide |
 
 For your **own** Mac, run `tools/dev-app.sh` instead. It builds `build-mac/PYX.app`, which opens the
-project's `carts/` folder directly (handy to keep in the Dock). Quit PYX before rebuilding it.
+project's `discs/` folder directly (handy to keep in the Dock). Quit PYX before rebuilding it.
 
 Building the Windows version needs the MinGW compiler (`brew install mingw-w64`). Nothing needs to be
 installed to **run** PYX on either platform.
@@ -852,7 +854,7 @@ HIT only lands on map floors, not on shapes your code draws.
 ## 16. Physics
 
 Bodies fall, tumble, bounce, stack and push each other, and they hit the map's solid boxes.
-Open the **physics** cart to play with all of it.
+Open the **physics** disc to play with all of it.
 
 ### Without code
 
