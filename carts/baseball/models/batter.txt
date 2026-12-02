@@ -1,0 +1,34 @@
+pyxmodel 1
+part box -0.17 0.25 0 0.21 0.5 0.25 0 0 0 c0cbdc - -
+part box 0.17 0.25 0 0.21 0.5 0.25 0 0 0 c0cbdc - -
+part box -0.17 0.04 -0.04 0.22 0.08 0.32 0 0 0 1c2238 - -
+part box 0.17 0.04 -0.04 0.22 0.08 0.32 0 0 0 1c2238 - -
+part box 0 0.6 0 0.56 0.14 0.34 0 0 0 1c2238 - torso
+part box 0 0.86 0 0.56 0.42 0.34 0 0 0 c84a3a - torso
+part box 0 1.29 0 0.42 0.42 0.4 0 0 0 ffe0c0 - torso
+part box -0.09 1.31 -0.205 0.07 0.09 0.02 0 0 0 1c2238 - torso
+part box 0.09 1.31 -0.205 0.07 0.09 0.02 0 0 0 1c2238 - torso
+part box 0 1.49 0.02 0.48 0.18 0.48 0 0 0 1c2238 - torso
+part box 0 1.42 -0.27 0.42 0.05 0.16 0 0 0 1c2238 - torso
+part box 0.27 1.32 0 0.08 0.2 0.22 0 0 0 1c2238 - torso
+part box -0.14 1.0 -0.2 0.13 0.13 0.42 0 15 0 c84a3a - swing
+part box 0.14 1.0 -0.2 0.13 0.13 0.42 0 -15 0 c84a3a - swing
+part box 0 0.98 -0.44 0.22 0.13 0.13 0 0 0 f0f0f0 - swing
+part cyl 0 0.98 -0.85 0.07 0.75 0.07 90 0 0 ffffff wood swing
+part cyl 0 0.98 -1.33 0.11 0.42 0.11 90 0 0 ffffff wood swing
+group torso 0 0.5 0 -
+group swing 0 1.05 0 torso
+anim ready 1.2 1
+key ready torso 0 0 -25 0 0 0 0
+key ready torso 0.6 0 -21 0 0 -0.02 0
+key ready swing 0 -75 -155 0 0 0 0
+key ready swing 0.6 -70 -150 0 0 0 0
+anim swing 0.5 0
+key swing torso 0 0 -25 0 0 0 0
+key swing torso 0.12 0 10 0 0 0 0
+key swing torso 0.5 0 45 0 0 0 0
+key swing swing 0 -75 -155 0 0 0 0
+key swing swing 0.06 -30 -95 0 0 0 0
+key swing swing 0.12 0 0 0 0 0 0
+key swing swing 0.24 40 80 0 0 0 0
+key swing swing 0.5 145 35 0 0 0 0

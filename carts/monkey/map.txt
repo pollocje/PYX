@@ -1,0 +1,38 @@
+pyxmap 1
+world 6ab0a0 22 60 0.45 35 -55
+brush -24 -1 -24 48 1 48 5e9a4a grass 1
+brush -24 0 -24 48 3 1.5 8a8a7a stone 1
+brush -24 0 22.5 48 0.8 1.5 8a8a7a stone 1
+brush -24 0 -22.5 1.5 3 45 8a8a7a stone 1
+brush 22.5 0 -22.5 1.5 3 45 8a8a7a stone 1
+brush -6 0 -4 3 1.6 2.5 9a9a8a stone 1
+brush 8 0 6 2.5 1.2 3 9a9a8a stone 1
+brush -15 0 9 3.5 1.4 2 9a9a8a stone 1
+brush 13 0 -13 3 2 3 9a9a8a stone 1
+brush -2 0 -16 9 0.7 1 8a6a4a wood 1
+brush -16 0 -6 1 0.7 7 8a6a4a wood 1
+brush 4 0 14 7 0.7 1 8a6a4a wood 1
+brush -10 -0.95 -14 6 1 5 3a7aa0 - 0
+brush 15 -0.95 3 4 1 6 3a7aa0 - 0
+thing player_start - 0 0 16 0 0
+thing monkey - -8 0 -10 0 0
+thing monkey - 10 0 -6 0 0
+thing monkey - 15 0 12 0 0
+thing monkey - -16 0 14 0 0
+thing monkey - -12 0 0 0 0
+thing monkey - 4 0 -18 0 0
+thing tree - -19 0 -19 0 0
+thing tree - 19 0 -19 40 0
+thing tree - -19 0 19 80 0
+thing tree - 19 0 19 20 0
+thing tree - 0 0 0 10 0
+thing tree - -9 0 6 50 0
+thing tree - 9 0 -2 70 0
+thing tree - -3 0 -10 30 0
+thing tree - 6 0 9 15 0
+thing tree - -18 0 -4 60 0
+thing tree - 18 0 -8 35 0
+thing tree - -6 0 18 25 0
+thing tree - 12 0 18 45 0
+thing tree - 12 0 -18 5 0
+thing camera overview 0 30 30 0 -50

@@ -1,0 +1,71 @@
+pyxmodel 1
+part ball 0 0.5 0 0.5 0.55 0.45 0 0 0 7a4a2a - body
+part ball 0 0.48 -0.16 0.32 0.36 0.18 0 0 0 e0b080 - body
+part ball 0 0.95 0 0.5 0.45 0.45 0 0 0 7a4a2a - head
+part ball 0 0.91 -0.17 0.36 0.28 0.16 0 0 0 e0b080 - head
+part box -0.08 0.99 -0.245 0.06 0.09 0.02 0 0 0 1c2238 - head
+part box 0.08 0.99 -0.245 0.06 0.09 0.02 0 0 0 1c2238 - head
+part box 0 0.85 -0.255 0.14 0.03 0.02 0 0 0 4a2a1a - head
+part ball -0.27 0.98 0 0.17 0.19 0.08 0 0 0 e0b080 - head
+part ball 0.27 0.98 0 0.17 0.19 0.08 0 0 0 e0b080 - head
+part box 0 1.1 0 0.52 0.09 0.48 0 0 0 d83a3a - head
+part box 0.1 1.07 0.27 0.08 0.2 0.05 0 0 25 d83a3a - head
+part box -0.3 0.55 0 0.11 0.44 0.11 0 0 0 7a4a2a - arm_l
+part box 0.3 0.55 0 0.11 0.44 0.11 0 0 0 7a4a2a - arm_r
+part box -0.3 0.33 0 0.13 0.08 0.13 0 0 0 e0b080 - arm_l
+part box 0.3 0.33 0 0.13 0.08 0.13 0 0 0 e0b080 - arm_r
+part box -0.14 0.15 0 0.13 0.3 0.13 0 0 0 7a4a2a - leg_l
+part box 0.14 0.15 0 0.13 0.3 0.13 0 0 0 7a4a2a - leg_r
+part box -0.14 0.03 -0.05 0.15 0.06 0.22 0 0 0 e0b080 - leg_l
+part box 0.14 0.03 -0.05 0.15 0.06 0.22 0 0 0 e0b080 - leg_r
+part cyl 0 0.4 0.4 0.06 0.4 0.06 70 0 0 7a4a2a - tail
+part cyl 0 0.65 0.6 0.06 0.3 0.06 10 0 0 7a4a2a - tail
+part ball 0 0.82 0.55 0.12 0.12 0.12 0 0 0 7a4a2a - tail
+group body 0 0.3 0 -
+group head 0 0.75 0 body
+group arm_l -0.3 0.74 0 body
+group arm_r 0.3 0.74 0 body
+group leg_l -0.14 0.3 0 -
+group leg_r 0.14 0.3 0 -
+group tail 0 0.35 0.22 body
+anim run 0.3 1
+key run leg_l 0 45 0 0 0 0 0
+key run leg_l 0.15 -45 0 0 0 0 0
+key run leg_r 0 -45 0 0 0 0 0
+key run leg_r 0.15 45 0 0 0 0 0
+key run arm_l 0 -60 0 0 0 0 0
+key run arm_l 0.15 60 0 0 0 0 0
+key run arm_r 0 60 0 0 0 0 0
+key run arm_r 0.15 -60 0 0 0 0 0
+key run body 0 -15 0 0 0 0 0
+key run body 0.075 -15 0 0 0 0.1 0
+key run body 0.15 -15 0 0 0 0 0
+key run body 0.225 -15 0 0 0 0.1 0
+key run tail 0 0 -25 0 0 0 0
+key run tail 0.15 0 25 0 0 0 0
+key run head 0 10 0 0 0 0 0
+key run head 0.15 10 0 0 0 0 0
+anim taunt 0.6 1
+key taunt arm_l 0 0 0 -150 0 0 0
+key taunt arm_l 0.3 0 0 -120 0 0 0
+key taunt arm_r 0 0 0 120 0 0 0
+key taunt arm_r 0.3 0 0 150 0 0 0
+key taunt body 0 0 0 0 0 0 0
+key taunt body 0.15 0 0 0 0 0.12 0
+key taunt body 0.3 0 0 0 0 0 0
+key taunt body 0.45 0 0 0 0 0.12 0
+key taunt head 0 0 0 -12 0 0 0
+key taunt head 0.3 0 0 12 0 0 0
+key taunt tail 0 0 -35 0 0 0 0
+key taunt tail 0.3 0 35 0 0 0 0
+anim idle 1.6 1
+key idle body 0 0 0 0 0 0 0
+key idle body 0.8 0 0 0 0 0.03 0
+key idle head 0 0 -25 0 0 0 0
+key idle head 0.8 0 25 0 0 0 0
+key idle arm_l 0 0 0 -10 0 0 0
+key idle arm_l 0.8 0 0 -5 0 0 0
+key idle arm_r 0 -20 0 0 0 0 0
+key idle arm_r 0.8 -60 0 0 0 0 0
+key idle tail 0 0 -20 0 0 0 0
+key idle tail 0.8 0 20 0 0 0 0

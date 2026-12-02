@@ -1,0 +1,81 @@
+// PSX-style renderer: low-res target, vertex snapping, affine textures,
+// gouraud lighting, distance fog, dithering + 15-bit color.
+#pragma once
+#include "raylib.h"
+#include "shapes.h"
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+constexpr int SCREEN_W = 320;
+constexpr int SCREEN_H = 240;
+
+enum class Prim { Cube, Sphere, Plane, Cylinder };
+
+struct Draw3D {
+    Mesh* mesh = nullptr;      // primitive mesh, or...
+    Model* model = nullptr;    // ...a loaded model
+    Matrix transform;
+    Color color;
+    int tex = 0;               // 0 = none, 1 = checker, 2+ = cart textures
+    bool hasCustom = false;    // use `custom` instead of `tex` (texture painter preview)
+    Texture2D custom{};
+    Vector2 uvScale{1, 1};
+};
+
+struct Draw2D {
+    enum Kind { Rect, Text } kind;
+    int x, y, w, h;
+    Color color;
+    std::string text;
+};
+
+class Renderer {
+public:
+    void init();
+    void shutdown();
+
+    // Frame state set by scripts
+    Color clearColor{0, 0, 0, 255};
+    Camera3D camera{};
+    Color fogColor{0, 0, 0, 255};
+    float fogNear = 10.0f, fogFar = 40.0f;
+    Vector3 lightDir{-0.4f, -1.0f, -0.3f};
+    float ambient = 0.35f;
+
+    // Command submission (called from script bindings)
+    void prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex);
+    void mesh(Mesh* m, Color c, int tex);  // world-space mesh (e.g. map brushes)
+    void shape(int s, Matrix transform, Color c, int tex);  // model part
+    // primitive drawn with a texture that isn't in the cart yet (painter preview)
+    void primCustom(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, Texture2D t);
+    void model(const std::string& path, Vector3 pos, float scale, float rotY, Color c);
+    void rect(int x, int y, int w, int h, Color c);
+    void text(const std::string& s, int x, int y, Color c);
+
+    void resetFrameState();
+    // Executes queued commands into the low-res target.
+    void flush();
+    const Texture2D& output() const { return target.texture; }
+    RenderTexture2D& rt() { return target; }  // for editor overlays drawn after flush()
+
+    // Textures: id 0 = none, 1 = built-in "checker", 2+ = PNGs in the cart's textures/ folder.
+    void loadTextures();
+    int texId(const std::string& name) const;
+    const std::vector<std::string>& texNames() const { return names; }  // index = id - 1
+    Texture2D textureFor(int id) const;
+
+private:
+    RenderTexture2D target{};
+    Shader shader{};
+    Material material{};
+    Texture2D checker{};
+    std::vector<Texture2D> textures;  // [0] = checker
+    std::vector<std::string> names;
+    Mesh meshes[4]{};
+    Mesh shapeMeshes[SH_COUNT]{};
+    std::unordered_map<std::string, Model> models;
+    std::vector<Draw3D> q3d;
+    std::vector<Draw2D> q2d;
+    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale;
+};

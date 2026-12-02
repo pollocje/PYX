@@ -1,0 +1,38 @@
+pyxmodel 1
+part box -0.15 0.25 0 0.21 0.5 0.25 0 0 0 c0cbdc - leg_l
+part box -0.15 0.04 -0.04 0.22 0.08 0.32 0 0 0 1c2238 - leg_l
+part box 0.15 0.25 0 0.21 0.5 0.25 0 0 0 c0cbdc - -
+part box 0.15 0.04 -0.04 0.22 0.08 0.32 0 0 0 1c2238 - -
+part box 0 0.6 0 0.56 0.14 0.34 0 0 0 1c2238 - body
+part box 0 0.86 0 0.56 0.42 0.34 0 0 0 3e7a4a - body
+part box 0 1.29 0 0.42 0.42 0.4 0 0 0 e8c09a - body
+part box -0.09 1.31 -0.205 0.07 0.09 0.02 0 0 0 1c2238 - body
+part box 0.09 1.31 -0.205 0.07 0.09 0.02 0 0 0 1c2238 - body
+part box 0 1.53 0.02 0.44 0.12 0.44 0 0 0 3e7a4a - body
+part box 0 1.48 -0.27 0.4 0.04 0.18 0 0 0 3e7a4a - body
+part box -0.37 0.84 0 0.15 0.48 0.19 0 0 -6 3e7a4a - body
+part box -0.42 0.56 -0.04 0.22 0.22 0.12 0 0 0 8a6a4a - body
+part box 0.37 0.84 0 0.15 0.48 0.19 0 0 6 3e7a4a - arm
+part box 0.38 0.58 0 0.12 0.12 0.12 0 0 0 e8c09a - arm
+group body 0 0.5 0 -
+group arm 0.37 1.06 0 body
+group leg_l -0.15 0.5 0 -
+anim idle 2 1
+key idle body 0 0 0 0 0 0 0
+key idle body 1 0 0 0 0 0.02 0
+key idle arm 0 0 0 0 0 0 0
+key idle arm 1 -6 0 4 0 0 0
+anim pitch 1.05 0
+key pitch body 0 0 0 0 0 0 0
+key pitch body 0.45 -12 0 0 0 0.05 0
+key pitch body 0.75 28 0 0 0 0 -0.15
+key pitch body 1.05 12 0 0 0 0 -0.1
+key pitch leg_l 0 0 0 0 0 0 0
+key pitch leg_l 0.35 75 0 0 0 0.1 0
+key pitch leg_l 0.62 -20 0 0 0 0 -0.12
+key pitch leg_l 1.05 -15 0 0 0 0 -0.12
+key pitch arm 0 0 0 0 0 0 0
+key pitch arm 0.45 -150 0 0 0 0 0
+key pitch arm 0.65 -220 0 0 0 0 0
+key pitch arm 0.75 -270 0 0 0 0 0
+key pitch arm 1.05 -320 0 0 0 0 0

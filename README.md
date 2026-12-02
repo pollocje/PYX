@@ -1,0 +1,158 @@
+# PYX
+
+A tiny PSX-style 3D fantasy console. Engine in C++ (raylib), games in Python (pocketpy).
+
+**New here? Read the [User Guide](docs/GUIDE.md)** - how to use every editor, the full Python API, and recipes.
+
+## Build & run
+
+    cmake -S . -B build && cmake --build build -j
+    ./build/pyx carts/demo
+
+raylib is downloaded and built into PYX on the first build, so nothing needs to be installed to run it.
+
+## Sharing carts
+
+Cart menu (`Cmd+O`) → **EXPORT** writes `<cart>.pyxcart` (one file, everything in the cart) to the Desktop.
+Drag a `.pyxcart` onto the PYX window to import it (never overwrites; paths are checked to stay inside the
+carts folder). Format: `src/cartfile.cpp`.
+
+## Your own Mac app (for the Dock)
+
+    tools/dev-app.sh
+
+Builds `build-mac/PYX.app`, which always opens this project's `carts/` folder, so whatever you edit in it
+is the project itself. Re-run after engine changes (quit PYX first). Keep this one in your Dock.
+
+## Sharing (Mac + Windows)
+
+    tools/package.sh          # both; or: tools/package.sh mac / windows
+
+- `dist/PYX-mac.zip`: `PYX.app` for Apple Silicon and Intel Macs. On first launch it copies the
+  example carts to `~/Documents/PYX/carts` and edits them there.
+- `dist/PYX-windows.zip`: a `PYX` folder with `PYX.exe` and `carts/` (edited in place).
+  Cross-compiled on the Mac; needs `brew install mingw-w64`.
+
+Both are unsigned, so the first launch needs one extra click:
+- **Mac**: right-click PYX.app, choose Open, then Open again (or System Settings > Privacy & Security > Open Anyway).
+- **Windows**: on the "Windows protected your PC" screen click More info, then Run anyway.
+
+PYX opens in the editor. `--run` starts the game directly.
+
+**Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-5` switch tab (Code / Map / Model / Sound / Paint) · `O` open another cart
+**Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
+`Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
+**Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
+`F11` fullscreen anywhere. Editing `main.py` in an external editor also works (hot reload).
+
+## Carts
+
+A cart is a folder with a `main.py`. Define any of `_init()`, `_update()`, `_draw()`.
+Everything below is available without importing. Colors are hex ints (`0xff8800`).
+
+| Function | |
+|---|---|
+| `cls(color)` | background color |
+| `cam(x,y,z, tx=0,ty=0,tz=0, fov=60)` | camera position / look-at target |
+| `fog(color, near=10, far=40)` | distance fog |
+| `light(dx,dy,dz, ambient=0.35)` | directional light |
+| `cube(x,y,z, sx=1,sy=1,sz=1, color, rx=0,ry=0,rz=0, tex=False)` | box (rotations in degrees) |
+| `sphere(x,y,z, r=0.5, color, tex=False)` | sphere |
+| `cyl(x,y,z, r=0.5, h=1, color, tex=False)` | cylinder (base at y) |
+| `plane(x,y,z, w=10, d=10, color, tex=True)` | flat ground |
+| `model(name, x,y,z, s=1, ry=0, color, anim=None, t=0)` | a model from the MODEL tab (`models/<name>.txt`), posed at time `t` of animation `anim`; or an .obj/.gltf file path |
+| `anim_length(model, anim)` | length in seconds (for one-shot animations) |
+| `sfx(name, vol=1)` / `music(name=None, vol=0.6)` / `stop_sounds()` | play a sound from the SOUND tab once / loop it as music / stop everything |
+| `rect(x,y,w,h, color)` / `text(s, x,y, color)` | 2D overlay (320x240) |
+| `btn(i)` / `btnp(i)` | held / just pressed: 0← 1→ 2↑ 3↓ 4=Z 5=X (also WASD/JK, gamepad) |
+| `t()` / `dt()` / `rnd(n)` | time, frame delta, random float |
+| `map_draw()` | draw the cart's map (also applies its sky/fog/sun) |
+| `map_things(type=None)` / `map_thing(name_or_type)` | things placed in the map: `.type .name .x .y .z .yaw .pitch` |
+| `map_floor(x, z, y=1000)` | height of the solid floor under a point (or `None`) |
+| `map_blocked(x, y, z, r=0.4, h=1.6)` | would a cylinder here hit a solid brush? |
+| `cam_thing(thing, fov=60)` | look through a `camera` thing placed in the map |
+
+`tex=` takes `True`/`False` or a texture name: `cube(..., tex="brick")` uses `textures/brick.png`.
+Directions: forward is **-Z**, right is +X, up is +Y. Yaw 0 faces forward, 90 faces right.
+Every `ry=` turns clockwise seen from above, same as a thing's yaw, so `model("x", ..., ry=thing.yaw)` just works.
+
+## Map editor (MAP tab)
+
+The level is saved as `map.txt` in the cart (plain text, safe to hand-edit).
+
+- **Brushes** are boxes: floors, walls, platforms. Each has color, texture (`textures/*.png`), and a SOLID flag.
+- **Things** are markers your code interprets: `player_start`, `camera`, `coin`, or any type you invent.
+
+Tools: `V` select · `B` brush (drag a box on the grid) · `T` thing (click to place).
+`Tab` top/3D view · `G` grid size · arrows nudge (`Shift+↑↓` up/down) · `Del` delete ·
+`Cmd+D` duplicate · `Cmd+Z` undo · `F` focus selection. Top view: wheel zoom, right-drag pan.
+3D view: hold right mouse + `WASD`/`QE` to fly, click to select. Number fields: drag sideways or scroll.
+Select a `camera` thing and press VIEW to see exactly what it sees.
+
+## Model editor (MODEL tab)
+
+Models are built from parts: `box`, `wedge`, `cyl`, `cone`, `pyr`, `ball`, each with position, size,
+rotation, color, and texture. Saved as `models/<name>.txt`. Models face -Z (the green arrow).
+
+Toolbar: `< >` switch model · click the name to rename (Enter) · `NEW` · `GRID`.
+Click a part to select, drag to move (`Shift`-drag up/down), drag empty space or right-drag to orbit,
+`Shift`+right-drag pan, wheel zoom. `M` mirrored copy · `Cmd+D` copy · `Del` delete · arrows nudge ·
+`F` frame · `Cmd+Z` undo. New shapes stack on top of the selected part.
+
+### Animation (ANIMATE mode)
+
+1. In BUILD, select a part and press **NEW GROUP** (pivot starts at the top of the part - a shoulder/hip).
+   Use the GROUP `< >` picker to put more parts in the same group.
+2. Switch to **ANIMATE**. Pick a group (click a part, or the list). Rename it, adjust its PIVOT,
+   and set a PARENT if it should follow another group (arms follow the body).
+3. **NEW** makes an animation. Scrub the timeline, then drag the TURN/MOVE values: that creates a
+   key at the playhead. PYX blends between keys; looping animations blend from the last key back to the first.
+   `Space` play/stop · `←/→` step · `Del` delete key here.
+
+    model("player", x, y, z, ry=face, anim="walk" if moving else "idle", t=t())
+
+For one-shot animations use your own timer: `t=t() - attack_start`, done when it passes `anim_length("player", "attack")`.
+
+To use a model in a level: place things (e.g. type `tree`) in the MAP tab, then in `_draw()`:
+
+    for th in map_things("tree"):
+        model("tree", th.x, th.y, th.z, ry=th.yaw)
+
+## Sound editor (SOUND tab)
+
+Piano roll + one synth voice per sound (square/pulse/tri/saw/sine/noise, ADSR, vibrato, brightness).
+Saved as `sounds/<name>.txt`. Click to add notes, drag to lengthen/move, right-click delete, `Space` play,
+`L` loop. Full details in the [User Guide](docs/GUIDE.md#8-sound-editor).
+
+## Credits
+
+- [raylib](https://www.raylib.com/) (zlib license), [pocketpy](https://github.com/pocketpy/pocketpy) (MIT)
+- UI and in-game font: [ProggyClean](https://github.com/bluescan/proggyfonts) by Tristan Grimmer (MIT),
+  embedded from `third_party/proggyclean/`. License texts ship in the zips' `licenses/` folder.
+
+## Texture painter (PAINT tab)
+
+Pixel editor for `textures/*.png`: pen/erase(transparent)/fill/line/rect/pick, mirror, tile view, 32-color
+palette + RGB, live PSX preview. Saving reloads textures everywhere. Details in the
+[User Guide](docs/GUIDE.md#9-texture-painter).
+
+## Layout
+
+    src/main.cpp        app shell: sidebar, run/stop, error jump, hot reload
+    src/code_editor.*   in-engine Python editor
+    src/map.*           map data, file format, brush meshes, collision
+    src/map_editor.*    map editor (top + 3D views)
+    src/shapes.*        low-poly unit shapes for model parts
+    src/model.*         model data + file format
+    src/model_editor.*  model editor
+    src/widgets.*       shared editor widgets (fields, swatches, pickers)
+    src/audio.*         software mixer (raylib audio stream)
+    src/sound.*         sound format + synth (renders note patterns to samples)
+    src/sound_editor.*  sound editor (piano roll + synth controls)
+    src/paint_editor.*  texture painter
+    src/cartfile.*      .pyxcart export/import
+    src/ui.*            palette, monospace text, pixel scaling
+    src/renderer.*      PSX renderer (320x240, vertex snap, affine UVs, dither, fog)
+    src/script.*        Python API bindings
+    third_party/        pocketpy v2.2.0 (vendored)
+    carts/demo/         example game

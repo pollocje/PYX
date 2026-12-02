@@ -1,0 +1,794 @@
+# PYX User Guide
+
+PYX is a tiny fantasy console for making **PlayStation 1–style 3D games**. Everything lives in one app:
+you write your game in **Python**, build levels in the **map editor**, make characters and props in the
+**model editor**, animate them, make sound effects and music in the **sound editor**, paint textures in the
+**texture painter**, and press **Run**.
+
+---
+
+## Contents
+
+1. [Getting started](#1-getting-started)
+2. [The editor window](#2-the-editor-window)
+3. [Your first game](#3-your-first-game)
+4. [Code editor](#4-code-editor)
+5. [Map editor](#5-map-editor)
+6. [Model editor](#6-model-editor)
+7. [Animation](#7-animation)
+8. [Sound editor](#8-sound-editor)
+9. [Texture painter](#9-texture-painter)
+10. [Python reference](#10-python-reference)
+11. [Recipes](#11-recipes)
+12. [Carts and files](#12-carts-and-files)
+13. [Sharing PYX](#13-sharing-pyx)
+14. [Troubleshooting](#14-troubleshooting)
+
+> **About shortcuts:** **Cmd** means **Cmd** on a Mac and **Ctrl** on Windows. (Ctrl also works on a Mac.)
+
+---
+
+## 1. Getting started
+
+### Opening PYX
+
+| Platform | How to open |
+|---|---|
+| **Mac** | Unzip `PYX-mac.zip` and double-click **PYX.app**. The first time, macOS may block it because it isn't signed: right-click the app, choose **Open**, then **Open** again. (Or go to System Settings → Privacy & Security → **Open Anyway**.) |
+| **Windows** | Unzip `PYX-windows.zip` and double-click **PYX/PYX.exe**. If you see "Windows protected your PC", click **More info**, then **Run anyway**. |
+
+PYX opens the **demo** game in the editor. Press **Cmd+R** (or click the green **RUN** button) to play it:
+arrow keys to move, **Z** to jump, **X** to switch cameras. Press **Esc** to come back to the editor.
+
+### Where your work is saved
+
+| Platform | Location |
+|---|---|
+| Mac | `Documents/PYX/carts/demo` (copied there the first time PYX opens) |
+| Windows | the `carts/demo` folder next to `PYX.exe` |
+
+Saving happens with **Cmd+S**, and automatically every time you press **Run**.
+
+---
+
+## 2. The editor window
+
+```
+┌────────┬─────────────────────────────────────────┐
+│  PYX   │                                         │
+│ ▶ RUN  │                                         │
+│        │         the selected tool               │
+│ CODE 1 │       (code, map, model, sound)         │
+│ MAP  2 │                                         │
+│ MODEL 3│                                         │
+│ SOUND 4│                                         │
+│        │                                         │
+│ CART   │                                         │
+│ demo   │                                         │
+└────────┴─────────────────────────────────────────┘
+```
+
+| Shortcut | What it does |
+|---|---|
+| **Cmd+R** | Save everything and run the game |
+| **Esc** (in game) | Stop the game and return to the editor |
+| **Cmd+R** (in game) | Restart the game |
+| **Cmd+S** | Save everything (code, map, current model, current sound) |
+| **Cmd+1 … Cmd+5** | Switch to Code / Map / Model / Sound / Paint |
+| **Cmd+O** (or click **CART** in the sidebar) | Open a different cart |
+| **F11** | Toggle fullscreen |
+
+- If you try to close PYX with unsaved changes, it warns you first. Close again to discard them.
+- If your game crashes, PYX jumps back to the **Code** tab with the broken line **highlighted in red** and
+  the error message at the bottom.
+
+---
+
+## 3. Your first game
+
+A game is a Python file (`main.py`) with up to three special functions:
+
+```python
+def _init():      # runs once when the game starts
+    ...
+
+def _update():    # runs 60 times a second: move things, read buttons
+    ...
+
+def _draw():      # runs after _update: draw the frame
+    ...
+```
+
+Here's a complete game: a cube you can move around.
+
+```python
+def _init():
+    global x, z
+    x, z = 0, 0
+
+def _update():
+    global x, z
+    if btn(0): x -= 0.1   # left
+    if btn(1): x += 0.1   # right
+    if btn(2): z -= 0.1   # up (forward)
+    if btn(3): z += 0.1   # down (back)
+
+def _draw():
+    cls(0x203040)                     # sky color
+    cam(0, 5, 8, 0, 0, 0)             # camera at (0,5,8) looking at (0,0,0)
+    plane(0, 0, 0, 20, 20, 0x7a9a6a)  # the ground
+    cube(x, 0.5, z, color=0xff8800)   # the player
+```
+
+Things to know:
+
+- **Variables that live between frames** must be declared with `global` inside the function that changes them.
+- **Colors** are hex numbers: `0xRRGGBB`. For example `0xff0000` is red and `0xffffff` is white.
+- **The screen** is 320×240 pixels. `text()` and `rect()` use those coordinates, with (0,0) at the top left.
+- **Directions in 3D:**
+  - **forward is −Z**, right is +X, up is +Y.
+  - A **yaw** of 0 faces forward, 90 faces right, 180 faces back and 270 faces left.
+  - Every `ry=` in PYX uses the same turning direction (clockwise, seen from above).
+
+---
+
+## 4. Code editor
+
+The **CODE** tab edits your cart's `main.py`. It has Python syntax colors, line numbers and a status bar
+(file name, line and column).
+
+### Editing
+
+| Keys | Action |
+|---|---|
+| **Cmd+Z** / **Cmd+Shift+Z** (or **Cmd+Y**) | Undo / redo |
+| **Cmd+C / Cmd+X / Cmd+V** | Copy / cut / paste |
+| **Cmd+A** | Select all |
+| **Cmd+/** | Comment / uncomment the selected lines |
+| **Tab** / **Shift+Tab** | Indent / unindent (works on several selected lines) |
+| **Enter** | New line, keeping your indent (adds a level after a `:`) |
+| **Backspace** | In leading spaces, removes a whole indent level (4 spaces) |
+| **Alt+Backspace** / **Cmd+Backspace** | Delete the previous word / to the start of the line |
+
+### Moving around
+
+| Keys / mouse | Action |
+|---|---|
+| Arrow keys | Move (hold **Shift** to select) |
+| **Alt+←/→** | Jump by word |
+| **Cmd+←/→** | Start / end of line |
+| **Cmd+↑/↓** | Start / end of file |
+| **Home** | First non-space character (press again for column 0) |
+| **Page Up/Down** | Scroll a page |
+| Click / drag / double-click | Place the cursor / select / select a word |
+| Mouse wheel | Scroll |
+
+You can also edit `main.py` in another editor (VS Code etc.). When the file changes on disk, PYX reloads it
+in the editor and, if the game is running, restarts it.
+
+---
+
+## 5. Map editor
+
+The **MAP** tab builds the level for your game. A map has two kinds of things in it:
+
+- **Brushes:** boxes used for floors, walls, platforms and stairs. Each has a color, an optional
+  **texture**, and a **SOLID** switch (solid brushes block the player and can be stood on).
+- **Things:** markers that your code reads, such as where the player starts, a camera, or a coin. They're
+  invisible in the game unless your code draws something for them.
+
+The map is saved as `map.txt` in your cart.
+
+### Layout
+
+```
+┌ toolbar: SELECT BRUSH THING │ TOP 3D │ GRID ─────────────┐
+│                                         │ OBJECTS         │
+│          view (top-down or 3D)          │  box 24x24      │
+│                                         │  player_start   │
+│                                         │  coin ...       │
+├─────────────────────────────────────────┤                 │
+│ properties of what's selected           │                 │
+└─────────────────────────────────────────┴─────────────────┘
+```
+
+### Tools
+
+| Key | Tool | How to use |
+|---|---|---|
+| **V** | Select | Click a box or thing to select it. Drag it to move it. Drag a box's **edge** (yellow handles) to resize it. |
+| **B** | Brush | Drag a rectangle on the grid to create a box. Its bottom height, height, color and texture come from the panel below (**NEW BRUSH**). |
+| **T** | Thing | Click to place a thing. Pick its type in the panel first. |
+
+### Views
+
+- **TOP** (default): looking straight down. Up on the screen is **forward (−Z)**.
+  Scroll to zoom; drag with the right or middle mouse button to pan.
+- **3D**: a live preview using the real game renderer, so it looks exactly like the game.
+  Hold the **right mouse button** and use **W A S D** to fly, **Q / E** to go down / up, and **Shift** to go faster.
+  Scroll to move forward or back. Click to select.
+- **Tab** switches between the two views.
+
+### Other shortcuts
+
+| Keys | Action |
+|---|---|
+| Arrow keys | Nudge the selection by one grid step |
+| **Shift+↑/↓** (or Page Up/Down) | Move the selection up / down |
+| **G** | Change grid size (0.25 / 0.5 / 1 / 2) |
+| **F** | Focus the view on the selection |
+| **Delete** / **Backspace** | Delete the selection |
+| **Cmd+D** | Duplicate |
+| **Cmd+Z** / **Cmd+Shift+Z** | Undo / redo |
+| **Esc** | Deselect and go back to the Select tool |
+
+Clicking a name in the **OBJECTS** list selects that object and moves the view to it.
+
+### The properties panel
+
+**Number fields:** drag sideways on a field to change it, or hover over it and use the mouse wheel.
+
+| Selected | What you can edit |
+|---|---|
+| A box | Texture (`< >`), **SOLID**, position **X Y Z** (bottom corner), size **W H D**, color |
+| A thing | **TYPE**, **NAME** (click and type, Enter to finish), type presets, position, **YAW** (facing), **PITCH** (looking up/down). Cameras have a **VIEW** button that shows what they see. |
+| Nothing | **World settings:** sky color (also the fog color), fog start and end distance, **AMBIENT** light, and the sun's direction (**SUN YAW / SUN PITCH**) |
+
+Handy sizes: a floor is usually **Y −1, H 1** (its top at 0). A wall is **Y 0, H 3**.
+
+### Things and what they mean
+
+PYX doesn't give things built-in behavior. **Your code decides what each type does.** Some conventions:
+
+| Type | Typical use |
+|---|---|
+| `player_start` | Where the player spawns, and which way they face (yaw) |
+| `camera` | A fixed camera view. Use `cam_thing()` in Python to look through it. |
+| `coin`, `enemy`, `tree`, `door`… | Anything you like. Find them with `map_things("coin")`. |
+
+Give a thing a **NAME** if you need to find one specific thing, for example a camera named `overview`.
+
+### Textures
+
+Paint textures in the **PAINT** tab (see [Texture painter](#9-texture-painter)), or put PNG images in your
+cart's `textures/` folder yourself, for example `textures/brick.png`. They show up in the texture
+pickers automatically, called by their file name (`brick`). Small images look best: 32×32 or 64×64.
+A texture repeats every 2 world units on map boxes. `checker` is built in.
+
+---
+
+## 6. Model editor
+
+The **MODEL** tab builds 3D models out of simple **parts**. Each part is one of six shapes:
+
+| Shape | Looks like |
+|---|---|
+| `box` | a cube / brick |
+| `wedge` | a ramp (tall at the back, sloping down to the front) |
+| `cyl` | a cylinder (8 sides) |
+| `cone` | a cone |
+| `pyr` | a square pyramid |
+| `ball` | a low-poly sphere |
+
+Every part has a position, size, rotation, color, texture and (optionally) a **group** for animation.
+Each model is saved as `models/<name>.txt`.
+
+### The toolbar
+
+| Control | What it does |
+|---|---|
+| `<` `>` | Switch between the cart's models (the current one is saved first) |
+| Name box | Click, type a new name, press **Enter** to rename |
+| `*` | Shows when the model has unsaved changes |
+| **NEW** | Make a new model |
+| **GRID** | Snap size (0.0625 / 0.125 / 0.25 / 0.5) |
+| **BUILD / ANIMATE** | Switch between building and [animating](#7-animation) |
+
+### Building (BUILD mode)
+
+| Mouse / keys | Action |
+|---|---|
+| Click a shape button on the right (**BOX, WEDGE…**) | Add a part. It stacks on top of the selected part. |
+| Click a part | Select it |
+| Drag a part | Move it along the ground |
+| **Shift**+drag a part | Move it up / down |
+| Drag empty space, or right-drag | Orbit the camera |
+| **Shift**+right-drag, or middle-drag | Pan |
+| Mouse wheel | Zoom |
+| **F** | Frame the whole model |
+| Arrow keys / **Shift+↑↓** | Nudge the selected part |
+| **M** | **Mirrored copy** on the other side (great for arms, legs, eyes) |
+| **Cmd+D** | Copy |
+| **Delete** | Delete the part |
+| **Cmd+Z** / **Cmd+Shift+Z** | Undo / redo |
+
+The panel below lets you change the selected part's **SHAPE** (click to cycle), texture, **X Y Z** position,
+**W H D** size, **RX RY RZ** rotation (degrees), color and **GROUP**.
+
+### Tips
+
+- **Models face −Z.** That's the **green arrow** on the ground. Build your character facing the arrow.
+- **Put the feet at Y = 0.** The model's origin is where `model()` places it, so a character standing on
+  the ground should have its lowest part sitting on the grid.
+- The red line is the X axis; the blue line is the Z axis.
+- On model parts, a texture covers each face once (on map boxes it repeats every 2 units).
+
+### Using a model in your game
+
+```python
+model("tree", 4, 0, -3)                 # draw "tree" at (4, 0, -3)
+model("player", px, py, pz, ry=face)    # turned to face a direction
+model("rock", 0, 0, 0, s=2)             # twice as big
+model("ghost", x, y, z, color=0x8888ff) # tinted
+```
+
+To place models in a level, put **things** in the map (for example type `tree`) and draw a model at each one:
+
+```python
+for th in map_things("tree"):
+    model("tree", th.x, th.y, th.z, ry=th.yaw)
+```
+
+---
+
+## 7. Animation
+
+Animation works like Blockbench: you put parts into **groups**, then make **keyframes** that turn or move those
+groups over time.
+
+### Step 1: make groups (BUILD mode)
+
+1. Select a part, for example the left arm.
+2. Click **NEW GROUP** in the panel. The group's **pivot** (the point it rotates around) starts at the
+   **top** of the part, which is right for shoulders and hips.
+3. To add more parts to that group, select them and use the **GROUP `< >`** picker.
+
+Name groups ending in `_l` / `_r` (like `arm_l`, `arm_r`). When you mirror a part with **M**, the copy
+automatically goes into the matching group.
+
+### Step 2: set up groups (ANIMATE mode)
+
+Click **ANIMATE** in the toolbar. Click a part in the view, or a name in the **GROUPS** list, to pick its group.
+
+- **GROUP:** rename it (type, then **Enter**).
+- **PIVOT:** the point it rotates around, shown as a small red/green/blue cross.
+- **PARENT:** click to cycle. A group follows its parent's movement. For example, make `arm_l` and `head`
+  children of `body` so they move when the body bobs.
+
+### Step 3: make an animation
+
+1. Click **NEW** next to **ANIM** and rename it (e.g. `walk`).
+2. Set **LEN** (length in seconds) and **LOOP** (on for walking, off for one-shot moves like a jump).
+3. Click or drag on the **timeline** to move the red playhead.
+4. Drag the **TURN X/Y/Z** (degrees) or **MOVE X/Y/Z** values. This **creates a keyframe** for the selected
+   group at the playhead (a yellow mark on the timeline).
+5. Move the playhead and pose again. PYX blends smoothly between keyframes.
+
+| Keys | Action |
+|---|---|
+| **Space** | Play / stop |
+| **← / →** | Step the playhead by 0.05 s |
+| **Delete** | Delete the selected group's key at the playhead (or click **DEL KEY**) |
+| **Esc** | Deselect the group |
+
+For a looping animation you only need the "out" keys. PYX blends from the last key back to the first.
+A walk cycle can be just two keys per limb: arm forward at 0.0 s, arm back at 0.3 s, length 0.6 s.
+
+**Turning directions** (for a part hanging down, like an arm or leg):
+- **TURN X** swings it forward/back.
+- **TURN Z** swings it out to the side.
+- **TURN Y** twists it.
+
+Try a value and watch which way it goes.
+
+### Step 4: play it in your game
+
+```python
+model("player", px, py, pz, ry=face, anim="walk", t=t())
+```
+
+`t` is the time in seconds within the animation. Looping animations wrap around; others stop on their last frame.
+
+Switching between animations:
+
+```python
+anim = "walk" if moving else "idle"
+model("player", px, py, pz, ry=face, anim=anim, t=t())
+```
+
+One-shot animations (start them yourself, and check when they're done):
+
+```python
+def _update():
+    global attack_start
+    if btnp(5):
+        attack_start = t()
+
+def _draw():
+    since = t() - attack_start
+    if since < anim_length("player", "attack"):
+        model("player", px, py, pz, ry=face, anim="attack", t=since)
+    else:
+        model("player", px, py, pz, ry=face, anim="idle", t=t())
+```
+
+---
+
+## 8. Sound editor
+
+The **SOUND** tab makes sound effects and music. A **sound** is a short pattern of notes played by one
+simple synthesizer voice, like a tiny tracker. Each sound is saved as `sounds/<name>.txt`.
+
+### The piano roll
+
+```
+┌ < name > NEW │ PLAY LOOP ───────────────────────────┐
+│ ▐keys▌│  ▬▬    ▬▬▬▬        ▬▬                       │  ← pitch goes up
+│ ▐    ▌│      ▬▬      ▬▬▬▬      ▬▬                   │
+│ ▐ C4 ▌│                                             │
+│       └─ steps (time) go across → ──────────────────┤
+├─ WAVE / ENVELOPE / PATTERN controls ────────────────┤
+└─────────────────────────────────────────────────────┘
+```
+
+| Mouse / keys | Action |
+|---|---|
+| Click an empty square | Add a note (you hear it). Keep holding and drag right to make it longer. |
+| Drag a note | Move it (left/right = time, up/down = pitch) |
+| Drag a note's right end | Change its length |
+| Right-click a note | Delete it |
+| Click the keyboard on the left | Hear that pitch |
+| Mouse wheel | Scroll up / down through the pitches (C1 to C7) |
+| **Space** | Play / stop (a red line shows where it's playing) |
+| **L** | Toggle **LOOP** (play it over and over, like music) |
+| Arrow keys | Move the selected note (**Shift+↑/↓** = an octave) |
+| **Delete** | Delete the selected note |
+| **Cmd+Z** / **Cmd+Shift+Z** | Undo / redo |
+
+Vertical lines mark steps; brighter lines mark every 4 steps (a beat) and every 16 (a bar).
+You can put several notes on the same step to play chords. Changes you make while it's playing are heard
+as soon as you let go of the mouse.
+
+### Synth controls
+
+**Number fields:** drag sideways or use the mouse wheel.
+
+| Control | What it does |
+|---|---|
+| **WAVE** | The basic tone. **SQR** (square) and **PULSE** are classic game beeps, **TRI** is soft and flute-like, **SAW** is buzzy, **SINE** is pure, **NOISE** is hiss for explosions, hits and drums (higher notes = brighter hiss). |
+| **ATK** (attack) | Seconds to fade in. 0 = instant, which is good for most game sounds. |
+| **DEC** (decay) | Seconds to fall from full volume to the sustain level |
+| **SUS** (sustain) | Volume (0 to 1) while the note is held |
+| **REL** (release) | Seconds to fade out after the note ends |
+| **VIBRATO** | Wobbles the pitch (0 = none) |
+| **BRIGHT** | 1 = full sound, lower = more muffled (a low-pass filter) |
+| **VOL** | Volume of this sound |
+| **STEPS** | How long the pattern is, in steps (1–64) |
+| **BPM** | Speed. A step is a quarter of a beat, so at 120 BPM a step is 0.125 s. The total length is shown next to it. |
+
+The small graph on the right shows the envelope shape (Attack, Decay, Sustain, Release).
+
+### Ideas
+
+| Sound | Try |
+|---|---|
+| Coin / pickup | SQR, two quick high notes going up, BPM ~480, ATK 0, short REL |
+| Jump | PULSE, 3–4 notes rising fast |
+| Hit / explosion | NOISE, one low note, ATK 0, DEC ~0.3, SUS 0 |
+| Music | TRI or PULSE, 32 or 64 steps, BPM 90–140, LOOP on. Put a melody up high and a bass line low in the same sound. |
+
+### Playing sounds in your game
+
+```python
+sfx("coin")             # play once (several can play at the same time)
+sfx("hit", vol=0.5)     # quieter
+music("theme")          # loop in the background (replaces any music already playing)
+music(None)             # stop the music
+stop_sounds()           # stop everything
+```
+
+Sounds stop when you leave the game with **Esc**.
+
+---
+
+## 9. Texture painter
+
+The **PAINT** tab is a pixel-art editor for the textures in your cart's `textures/` folder: the images used
+by map boxes, model parts and `tex="..."` in code.
+
+### Layout
+
+- **Left:** the zoomed canvas. A grey checkerboard shows through **transparent** pixels.
+- **Right:** tools, the current color, a 32-color palette, exact **R G B** values, and a live **PREVIEW**: a
+  spinning cube on a tiled floor, drawn with the real PSX renderer, so you see exactly how the texture will
+  look and tile in the game.
+- **Toolbar:** `< >` switch textures · name box (type + **Enter** to rename) · **NEW** · size for new
+  textures (16×16 / 32×32 / 64×64, click to change) · `*` = unsaved changes.
+
+### Tools
+
+| Key | Tool | Use |
+|---|---|---|
+| **P** | Pen | Click or drag to draw |
+| **E** | Erase | Makes pixels **transparent**. Transparent parts are see-through in the game, which is good for leaves, fences and grates. |
+| **F** | Fill | Fills the connected area of the same color |
+| **L** | Line | Drag from start to end |
+| **R** | Rect | Drag to draw a rectangle outline |
+| **I** | Pick | Click a pixel to take its color (or **right-click** with any tool, or **Alt+click**) |
+| **G** | Grid | Show/hide pixel grid lines |
+| **M** | Mirror | Everything you draw is copied to the other half (a blue line marks the middle). Great for faces, symbols, windows. |
+| **T** | Tile | Shows the texture repeated 3×3 so you can check the edges join up seamlessly (you can draw in any copy) |
+| **Cmd+Z** / **Cmd+Shift+Z** | | Undo / redo |
+
+Click a palette swatch to pick a color, or drag the **R G B** fields for an exact one.
+
+### Saving
+
+**Cmd+S** (or **Run**) saves the texture as a PNG. The map editor, model editor and your game use the new
+pixels straight away.
+
+Renaming a texture doesn't update boxes or parts that used the old name; re-pick it in their **TEX** picker.
+
+### Tips
+
+- 32×32 is the sweet spot for the PSX look. Use 16×16 for small details and 64×64 for big hero surfaces.
+- Map boxes repeat a texture every 2 units, so make wall/floor textures tile (check with **T**).
+- On models each face shows the whole texture once, so a 32×32 face texture can be a little picture
+  (a window, a control panel, a face).
+
+---
+
+## 10. Python reference
+
+Everything below is available in `main.py` without importing anything. PYX uses **pocketpy**, a small
+version of Python 3. Normal Python works (functions, classes, lists, dicts, f-strings, `import math`,
+`import random`), but you can't install packages with pip.
+
+### Game loop
+
+| Function | Called |
+|---|---|
+| `_init()` | once, when the game starts (and on every restart) |
+| `_update()` | every frame (60 per second), before drawing |
+| `_draw()` | every frame, after `_update()` |
+
+### Input
+
+| Function | Returns |
+|---|---|
+| `btn(i)` | `True` while button `i` is held |
+| `btnp(i)` | `True` only on the frame button `i` was pressed |
+
+| `i` | Keyboard | Gamepad |
+|---|---|---|
+| 0 | ← or A | D-pad left |
+| 1 | → or D | D-pad right |
+| 2 | ↑ or W | D-pad up |
+| 3 | ↓ or S | D-pad down |
+| 4 | Z, J or Space | bottom face button (A / ✕) |
+| 5 | X or K | right face button (B / ◯) |
+
+### Time and random
+
+| Function | Returns |
+|---|---|
+| `t()` | seconds since PYX started |
+| `dt()` | seconds since the last frame (about 0.0167). Multiply speeds by it for smooth movement. |
+| `rnd(n=1)` | a random float from 0 up to (not including) `n` |
+
+### Scene settings (call in `_draw`)
+
+| Function | Does |
+|---|---|
+| `cls(color=0)` | background color |
+| `cam(x, y, z, tx=0, ty=0, tz=0, fov=60)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees |
+| `fog(color, near=10, far=40)` | fog starts at `near` and is solid at `far` (match `color` to `cls` for a PSX look) |
+| `light(dx, dy, dz, ambient=0.35)` | sun direction (e.g. `-0.4, -1, -0.3` = from above) and how bright shadows are (0 to 1) |
+
+### 3D shapes
+
+| Function | Notes |
+|---|---|
+| `cube(x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)` | centered on `(x,y,z)`; size `sx,sy,sz`; rotations in degrees |
+| `sphere(x, y, z, r=0.5, color=0xffffff, tex=False)` | centered |
+| `cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)` | **base** at `y`, height `h` |
+| `plane(x, y, z, w=10, d=10, color=0xffffff, tex=True)` | flat ground, `w` wide and `d` deep |
+| `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0)` | a model from the MODEL tab; `s` = scale; `color` tints it. Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the cart folder). |
+| `anim_length(model, anim)` | the animation's length in seconds |
+
+`tex=` can be `True` (the built-in checker), `False` (no texture), or a texture name like `tex="brick"`
+(from `textures/brick.png`).
+
+### 2D overlay (drawn on top of the 3D scene)
+
+| Function | Notes |
+|---|---|
+| `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240) |
+| `text(s, x=0, y=0, color=0xffffff)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`) |
+
+### Map
+
+| Function | Returns / does |
+|---|---|
+| `map_draw()` | draws all the map's boxes, and sets the sky, fog and sun from the map's world settings. Call `cls()`/`fog()`/`light()` **after** it to override them. |
+| `map_things(type=None)` | a list of things, optionally only those of one type |
+| `map_thing(key)` | the first thing whose **name** is `key`, or else whose **type** is `key`; `None` if none |
+| `map_floor(x, z, y=1000)` | the height of the highest solid floor under `(x, z)` that's no more than a small step above `y`; `None` if there's nothing below |
+| `map_blocked(x, y, z, r=0.4, h=1.6)` | `True` if a body of radius `r` and height `h` standing at `(x,y,z)` would hit a solid box. Ledges up to 0.35 high don't block, so you can walk up small steps. |
+| `cam_thing(thing, fov=60)` | puts the camera at a `camera` thing, looking where it points |
+
+A **thing** has these fields: `.type`, `.name`, `.x`, `.y`, `.z`, `.yaw`, `.pitch`.
+
+### Sound
+
+| Function | Does |
+|---|---|
+| `sfx(name, vol=1)` | plays a sound from the SOUND tab once |
+| `music(name=None, vol=0.6)` | loops a sound as music (only one music plays at a time); `music(None)` stops it |
+| `stop_sounds()` | stops all sounds and music |
+
+### Printing
+
+`print(...)` writes to the terminal (only visible if you started PYX from a terminal). To see values while
+playing, draw them with `text()`.
+
+---
+
+## 11. Recipes
+
+### Walking with collision, gravity and jumping
+
+```python
+def _init():
+    global px, py, pz, vy
+    s = map_thing("player_start")
+    px, py, pz, vy = s.x, s.y, s.z, 0.0
+
+def _update():
+    global px, py, pz, vy
+    spd = 6 * dt()
+    mx = (1 if btn(1) else 0) - (1 if btn(0) else 0)
+    mz = (1 if btn(3) else 0) - (1 if btn(2) else 0)
+    # move one axis at a time so you slide along walls
+    if not map_blocked(px + mx * spd, py, pz): px += mx * spd
+    if not map_blocked(px, py, pz + mz * spd): pz += mz * spd
+
+    ground = map_floor(px, pz, py)
+    if ground is None: ground = -50          # nothing below: fall
+    if btnp(4) and py <= ground + 0.01:
+        vy = 7                               # jump
+    vy -= 20 * dt()                          # gravity
+    py += vy * dt()
+    if py <= ground:
+        py, vy = ground, 0
+```
+
+### A camera that follows the player
+
+```python
+cam(px, py + 4, pz + 6, px, py + 0.5, pz)   # behind and above, looking at the player
+```
+
+### Facing the direction you move
+
+```python
+import math
+if mx != 0 or mz != 0:
+    face = math.degrees(math.atan2(mx, -mz))   # 0 = forward, 90 = right
+model("player", px, py, pz, ry=face)
+```
+
+### Collecting things
+
+```python
+def _init():
+    global coins, got
+    coins = [[c.x, c.y, c.z, True] for c in map_things("coin")]
+    got = 0
+
+def _update():
+    global got
+    for c in coins:
+        if c[3] and (c[0] - px) ** 2 + (c[2] - pz) ** 2 < 1:
+            c[3] = False
+            got += 1
+
+def _draw():
+    for c in coins:
+        if c[3]:
+            cube(c[0], c[1] + 0.6, c[2], 0.5, 0.5, 0.1, 0xffd040, ry=t() * 180)
+    text("COINS " + str(got), 8, 6, 0xffd040)
+```
+
+### Switching to a camera placed in the map
+
+```python
+if overview:
+    cam_thing(map_thing("overview"))
+```
+
+### A simple HUD box
+
+```python
+rect(4, 4, 80, 14, 0x000000)
+text("SCORE " + str(score), 8, 6, 0xffffff)
+```
+
+---
+
+## 12. Carts and files
+
+A **cart** is a folder that holds one game:
+
+```
+demo/
+├── main.py          your code            (CODE tab)
+├── map.txt          the level            (MAP tab)
+├── models/
+│   ├── player.txt   a model + its animations   (MODEL tab)
+│   └── tree.txt
+├── sounds/
+│   ├── coin.txt     sound effects and music    (SOUND tab)
+│   └── theme.txt
+└── textures/
+    ├── brick.png    textures for boxes and parts
+    └── grass.png
+```
+
+- All the files are plain text (except textures), so you can open them in any text editor, copy them
+  between carts, or send them to a friend.
+- To copy a model into another cart, copy its `models/<name>.txt` and any textures it uses.
+- **Switching carts:** click **CART** at the bottom of the sidebar (or press **Cmd+O**) to see every cart
+  in the same `carts` folder and open one. Your current work is saved first.
+- **Exporting a cart:** open the cart menu and click **EXPORT**. The whole cart (code, map, models,
+  sounds, textures) is packed into one `<name>.pyxcart` file on your **Desktop**, and Finder / Explorer
+  opens to show it. Send that one file to anyone with PYX.
+- **Importing a cart:** **drag a `.pyxcart` file onto the PYX window** (while in the editor). It's unpacked
+  into your carts folder and opened. If you already have a cart with that name, the new one is called
+  `name-2` and nothing is overwritten. Imports can only create files inside the carts folder.
+- **Making a new game:** copy a cart folder (e.g. `demo`) inside the `carts` folder, rename it, and open it
+  from the cart menu.
+- **Included carts:** `demo` (the coin-collecting example) and `baseball` (a Home Run Derby: Space to swing).
+  `baseball/main.py` is a good example of a complete game: states, timing, physics, cameras, animation and sound.
+
+---
+
+## 13. Sharing PYX
+
+From the project folder on a Mac:
+
+```
+tools/package.sh
+```
+
+This builds two zips in `dist/`:
+
+| File | Contains |
+|---|---|
+| `PYX-mac.zip` | `PYX.app` (Apple Silicon + Intel Macs) and this guide |
+| `PYX-windows.zip` | `PYX/PYX.exe`, the carts and this guide |
+
+For your **own** Mac, run `tools/dev-app.sh` instead. It builds `build-mac/PYX.app`, which opens the
+project's `carts/` folder directly (handy to keep in the Dock). Quit PYX before rebuilding it.
+
+Building the Windows version needs the MinGW compiler (`brew install mingw-w64`). Nothing needs to be
+installed to **run** PYX on either platform.
+
+---
+
+## 14. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| The game jumped back to the code with a red line | That's a Python error. Read the message at the bottom, fix the line, press **Cmd+R**. |
+| `no model named 'x'` | The name in `model("x", ...)` must match a model in the MODEL tab exactly (case matters). |
+| `model 'x' has no animation 'y'` | Check the animation name in ANIMATE mode. |
+| `no sound named 'x'` | The name in `sfx("x")` / `music("x")` must match a sound in the SOUND tab exactly. |
+| I can't hear anything | Check your computer's volume, the sound's **VOL**, and that its notes aren't all very low or very high. In the editor, press **Space** to play. |
+| `'NoneType' object has no attribute 'x'` | `map_thing(...)` found nothing. Check the thing's type/name in the map. |
+| My variable resets every frame | Declare it with `global` inside the function that changes it, and give it a starting value in `_init()`. |
+| I fall through the floor | Make sure the floor box has **SOLID** on, and that you use `map_floor()` for landing. |
+| My model is facing backwards | Models should face the green arrow (−Z) in the model editor. Rotate the parts, or add 180 to `ry=`. |
+| Nothing shows up / everything is dark | Check `cam()` is looking at your scene, and `fog()` isn't too close. |
+| Mac says the app "can't be opened" | Right-click **PYX.app**, choose **Open**, then **Open** again. |
+| Windows says "Windows protected your PC" | Click **More info**, then **Run anyway**. |
