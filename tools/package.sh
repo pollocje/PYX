@@ -14,7 +14,7 @@ if [ "$WHAT" = "mac" ] || [ "$WHAT" = "all" ]; then
     echo "== macOS =="
     cmake -S . -B build-release-mac -DCMAKE_BUILD_TYPE=Release -DPYX_BUNDLE=ON -DPYX_UNIVERSAL=ON -Wno-dev > /dev/null
     cmake --build build-release-mac -j8 > /dev/null
-    rm -rf build-release-mac/PYX.app/Contents/Resources/discs
+    rm -rf build-release-mac/PYX.app/Contents/Resources/discs build-release-mac/PYX.app/Contents/Resources/carts  # (carts = old name)
     mkdir -p build-release-mac/PYX.app/Contents/Resources
     cp -R discs build-release-mac/PYX.app/Contents/Resources/discs   # fresh copy of the example discs
     codesign --force --deep --sign - build-release-mac/PYX.app   # ad-hoc signature (required on Apple Silicon)

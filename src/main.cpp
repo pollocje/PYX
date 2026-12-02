@@ -400,7 +400,7 @@ struct App {
         Rectangle driveR{0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32};
         if (CheckCollisionPointRec(m, driveR)) DrawRectangleRec(driveR, hex(0x1d1f27));
         mono("DRIVE", 8, EDIT_H - 30, col::faint);
-        mono("^O", SIDEBAR_W - 20, EDIT_H - 30, col::faint);
+        mono("^O", SIDEBAR_W - 16, EDIT_H - 30, col::faint);
         std::string name = discName.size() > 8 ? discName.substr(0, 7) + "." : discName;
         mono(name, 8, EDIT_H - 18, col::dim);
     }
