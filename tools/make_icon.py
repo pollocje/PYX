@@ -1,5 +1,5 @@
 # Generates the PYX app icon (pixel art on a 64x64 grid, scaled to 1024x1024).
-# The PYX emblem (same as the boot screen): a faceted disc with a slit pupil for a hole.
+# The PYX emblem (same as the boot screen): a faceted disc with a chunky pixel pupil for a hole.
 # usage: python3 tools/make_icon.py out.png
 import struct, sys, zlib
 
@@ -52,7 +52,15 @@ def mix(a, b, k):
     return tuple(int(x + (y - x) * k) for x, y in zip(a, b))
 
 STOPS = [(255, 90, 74), (255, 200, 48), (79, 214, 138), (60, 140, 255), (154, 108, 255)]
-SLIT = [(0.17, -0.24), (0.17, 0.24), (0, 0.68), (-0.17, 0.24), (-0.17, -0.24), (0, -0.68)]
+GLINT = (245, 247, 255)
+
+# The pupil: a 5x5 grid of 2-pixel blocks with the corners knocked out (PUPIL in src/boot.cpp),
+# snapped to the icon's pixel grid. The block up and right of the middle is a white glint.
+def pupil_block(x, y):
+    gx, gy = (x - (CX - 5)) // 2 - 2, 2 - (y - (CY - 5)) // 2
+    if not (-2 <= gx <= 2 and -2 <= gy <= 2) or (abs(gx) == 2 and abs(gy) == 2):
+        return None
+    return GLINT if (gx, gy) == (1, 1) else OUTLINE
 
 def facet(deg):  # keep in step with facetColor() in src/boot.cpp
     c = mix((164, 176, 204), (242, 245, 255), 0.5 + 0.5 * math.cos(math.radians(2 * (deg - 65))))
@@ -63,10 +71,12 @@ for y in range(G):
     for x in range(G):
         p = (x + 0.5 - CX, CY - y - 0.5)
         r = math.hypot(*p) / R
-        pupil = in_poly(*p, [(a * R, b * R) for a, b in SLIT])
+        pupil = pupil_block(x, y)
         if r < 1.08:
             px[y][x] = OUTLINE
-        if r < 1 and not pupil:
+        if pupil:
+            px[y][x] = pupil
+        elif r < 1:
             deg = math.degrees(math.atan2(p[1], p[0])) % 360
             c = facet((deg // 15 + 0.5) * 15)
             px[y][x] = mix(c, (42, 48, 80), 0.45) if r > 0.92 else c

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="160" alt="PYX logo: a CD with a slit pupil">
+  <img src="docs/images/logo.png" width="160" alt="PYX logo: a CD with a pixel pupil">
 </p>
 <h1 align="center">PYX</h1>
 <p align="center"><b>A tiny PSX-style 3D fantasy console.</b><br>
