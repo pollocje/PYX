@@ -1,0 +1,36 @@
+pyxmodel 1
+part box 0 0.03 -0.58 0.96 0.06 1.96 0 0 0 1c2238 - base
+part box 0 0.12 -0.58 0.88 0.12 1.86 0 0 0 b8322c - base
+part box 0 0.16 0.0 0.76 0.12 0.72 0 0 0 7c8aa4 metal base
+part cyl 0 0.215 0.0 0.28 0.02 0.28 0 0 0 10141f - base
+part box 0 0.215 -0.82 0.90 0.08 0.12 0 0 0 5a6988 metal base
+part box 0 0.44 -1.16 0.82 0.56 0.56 0 0 0 b8322c - base
+part cyl 0 0.68 -1.12 0.16 0.94 0.16 0 0 90 d8e2ee metal base
+part box 0 0.48 -0.56 0.42 0.12 1.24 0 0 0 7c8aa4 metal base
+part cyl 0 0.48 0.0 0.44 0.18 0.44 0 0 0 a8b6c8 metal base
+part cyl 0 0.57 0.0 0.23 0.42 0.23 0 0 0 e6eef8 metal pin
+part cyl 0 0.79 0.0 0.30 0.06 0.30 0 0 0 c0cbdc metal pin
+part box 0 0.89 -0.50 0.56 0.15 1.48 -8 0 0 e2463a - lever
+part box 0 0.98 0.12 0.82 0.16 0.70 -4 0 0 e2463a - lever
+part box 0 1.07 0.14 0.58 0.03 0.26 -4 0 0 f4f0e4 - lever
+part box 0 0.80 -1.14 0.62 0.24 0.32 0 0 0 c83a34 - lever
+group base 0 0 0 -
+group pin 0 0.56 0 base
+group lever 0 0.68 -1.12 base
+anim idle 1.0 1
+key idle lever 0 0 0 0 0 0 0
+key idle lever 0.5 -2 0 0 0 0 0
+anim punch 0.18 0
+key punch lever 0 0 0 0 0 0 0
+key punch lever 0.035 14 0 0 0 0 0
+key punch lever 0.075 12 0 0 0 0 0
+key punch lever 0.125 -3 0 0 0 0 0
+key punch lever 0.18 0 0 0 0 0 0
+key punch pin 0 0 0 0 0 0 0
+key punch pin 0.035 0 0 0 0 -0.23 0
+key punch pin 0.075 0 0 0 0 -0.21 0
+key punch pin 0.13 0 0 0 0 0.02 0
+key punch pin 0.18 0 0 0 0 0 0
+key punch base 0 0 0 0 0 0 0
+key punch base 0.035 0 0 0 0 -0.025 0
+key punch base 0.10 0 0 0 0 0 0

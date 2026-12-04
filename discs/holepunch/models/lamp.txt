@@ -1,0 +1,16 @@
+pyxmodel 1
+part cyl 0 0.08 0 1.1 0.16 1.1 0 0 0 2b3544 metal -
+part cyl 0 0.20 0 0.7 0.10 0.7 0 0 0 c89d42 metal -
+part cyl 0 0.85 -0.15 0.14 1.3 0.14 -14 0 0 c89d42 metal -
+part cyl 0 1.85 0.10 0.12 1.0 0.12 24 0 0 c89d42 metal -
+part box 0 2.35 0.45 1.15 0.34 0.62 18 0 0 2c7a4b - shade
+part wedge 0 2.52 0.42 1.15 0.22 0.56 18 0 0 23633c - shade
+part ball 0 2.18 0.48 0.34 0.30 0.34 0 0 0 ffe888 - shade
+group shade 0 2.28 0.32 -
+anim idle 1.0 1
+key idle shade 0 0 0 0 0 0 0
+key idle shade 0.5 4 0 0 0 0.02 0
+anim bob 0.25 0
+key bob shade 0 0 0 0 0 0 0
+key bob shade 0.07 9 0 0 0 -0.04 0
+key bob shade 0.25 0 0 0 0 0 0

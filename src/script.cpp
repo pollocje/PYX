@@ -8,6 +8,7 @@
 #include "raymath.h"
 #include <unordered_map>
 #include "renderer.h"
+#include "ui.h"
 #include "pocketpy.h"
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,31 @@ bool f_btn(int argc, py_StackRef argv) {
 bool f_btnp(int argc, py_StackRef argv) {
     PY_CHECK_ARG_TYPE(0, tp_int);
     py_newbool(py_retval(), btnState((int)py_toint(py_arg(0)), true));
+    return true;
+}
+
+bool f_mouse_x(int, py_StackRef) {
+    py_newfloat(py_retval(), ui::mouse(SCREEN_W, SCREEN_H).x);
+    return true;
+}
+bool f_mouse_y(int, py_StackRef) {
+    py_newfloat(py_retval(), ui::mouse(SCREEN_W, SCREEN_H).y);
+    return true;
+}
+bool f_mouse_btn(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    int b = (int)py_toint(py_arg(0));
+    py_newbool(py_retval(), b >= 0 && b <= 2 && IsMouseButtonDown(b));
+    return true;
+}
+bool f_mouse_btnp(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    int b = (int)py_toint(py_arg(0));
+    py_newbool(py_retval(), b >= 0 && b <= 2 && IsMouseButtonPressed(b));
+    return true;
+}
+bool f_mouse_wheel(int, py_StackRef) {
+    py_newfloat(py_retval(), GetMouseWheelMove());
     return true;
 }
 
@@ -738,6 +764,11 @@ void registerApi() {
     py_GlobalRef m = py_newmodule("pyx");
     py_bind(m, "btn(i)", f_btn);
     py_bind(m, "btnp(i)", f_btnp);
+    py_bind(m, "mouse_x()", f_mouse_x);
+    py_bind(m, "mouse_y()", f_mouse_y);
+    py_bind(m, "mouse_btn(i=0)", f_mouse_btn);
+    py_bind(m, "mouse_btnp(i=0)", f_mouse_btnp);
+    py_bind(m, "mouse_wheel()", f_mouse_wheel);
     py_bind(m, "key(name)", f_key);
     py_bind(m, "keyp(name)", f_keyp);
     py_bind(m, "key_chars()", f_key_chars);

@@ -1,0 +1,13 @@
+pyxmodel 1
+part cyl 0 0.38 0 0.68 0.76 0.68 0 0 0 f2eadc - mug
+part cyl 0 0.73 0 0.56 0.06 0.56 0 0 0 3d2314 - mug
+part box 0 0.42 0.34 0.34 0.16 0.04 0 0 0 e2463a - mug
+part box 0.38 0.56 0 0.24 0.09 0.10 0 0 0 f2eadc - mug
+part box 0.38 0.22 0 0.24 0.09 0.10 0 0 0 f2eadc - mug
+part box 0.48 0.39 0 0.09 0.40 0.10 0 0 0 f2eadc - mug
+group mug 0 0 0 -
+anim bob 0.22 0
+key bob mug 0 0 0 0 0 0 0
+key bob mug 0.06 0 0 -6 0 0.10 0
+key bob mug 0.14 0 0 2 0 0.02 0
+key bob mug 0.22 0 0 0 0 0 0

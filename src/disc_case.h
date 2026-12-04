@@ -20,7 +20,7 @@ public:
 
 private:
     enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING };
-    struct Disc { std::string folder, title; Texture2D tex{}; };
+    struct Disc { std::string folder, title, creator; Texture2D tex{}; };
 
     Renderer* R = nullptr;
     std::vector<Disc> discs;

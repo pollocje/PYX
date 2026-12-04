@@ -123,6 +123,24 @@ std::string discTitle(const std::string& disc) {
     return t;
 }
 
+// Optional creator metadata stored in disc.txt (`creator <name>` or `author <name>`).
+std::string discCreator(const std::string& disc) {
+    std::ifstream in("../" + disc + "/disc.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        size_t sp = line.find(' ');
+        if (sp == std::string::npos) continue;
+        std::string key = line.substr(0, sp);
+        if (key == "creator" || key == "author") {
+            size_t i = line.find_first_not_of(' ', sp);
+            if (i != std::string::npos) return line.substr(i);
+        }
+    }
+    return {};
+}
+
 int centerX(const std::string& s) { return 160 - ui::monoWidth(s) / 2; }
 }  // namespace
 
@@ -287,6 +305,7 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
         Disc d;
         d.folder = c;
         d.title = discTitle(c);
+        d.creator = discCreator(c);
         makeLabel(d);
         if (c == cur) at = (int)discs.size();
         discs.push_back(d);

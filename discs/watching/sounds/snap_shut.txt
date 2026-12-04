@@ -1,0 +1,5 @@
+pyxsound 1
+synth pulse 0.80 0.001 0.04 0.0 0.03 0 0.55
+pattern 4 480
+note 0 64 1
+note 1 57 1
