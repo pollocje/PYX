@@ -37,15 +37,21 @@ Color facetColor(float deg) {
     return t < 1 ? ColorLerp(c, ui::hex(stops[(int)(t * 5)]), 0.82f) : c;
 }
 
-// The slit pupil, as a fraction of the disc's radius (counter-clockwise).
-const Vector2 SLIT[6] = {{0.17f, -0.24f}, {0.17f, 0.24f}, {0, 0.68f}, {-0.17f, 0.24f}, {-0.17f, -0.24f}, {0, -0.68f}};
+// The pupil: a chunky pixel blob (a 5x5 block grid with the corners knocked out), as a fraction of
+// the disc's radius (counter-clockwise).
+const Vector2 PUPIL[12] = {{0.25f, -0.15f}, {0.25f, 0.15f}, {0.15f, 0.15f}, {0.15f, 0.25f},
+                           {-0.15f, 0.25f}, {-0.15f, 0.15f}, {-0.25f, 0.15f}, {-0.25f, -0.15f},
+                           {-0.15f, -0.15f}, {-0.15f, -0.25f}, {0.15f, -0.25f}, {0.15f, -0.15f}};
+constexpr int PUPIL_N = sizeof PUPIL / sizeof PUPIL[0];
+// One block of the grid, up and right of the middle, is a white glint.
+const Rectangle GLINT{0.05f, 0.05f, 0.1f, 0.1f};
 
-// How far the pupil reaches in a direction: slit 0 = round hole, 1 = slit.
+// How far the pupil reaches in a direction: slit 0 = round hole, 1 = pixel pupil.
 float pupilAt(float deg, float slit) {
     Vector2 d{std::cos(deg * DEG2RAD), std::sin(deg * DEG2RAD)};
     float r = 0.2f;
-    for (int i = 0; i < 6; i++) {
-        Vector2 a = SLIT[i], e = Vector2Subtract(SLIT[(i + 1) % 6], a);
+    for (int i = 0; i < PUPIL_N; i++) {
+        Vector2 a = PUPIL[i], e = Vector2Subtract(PUPIL[(i + 1) % PUPIL_N], a);
         float den = d.x * e.y - d.y * e.x;
         if (std::fabs(den) < 1e-6f) continue;
         float t = (a.x * e.y - a.y * e.x) / den, u = (a.x * d.y - a.y * d.x) / den;
@@ -59,7 +65,7 @@ std::vector<float> discAngles(float spin) {
     std::vector<float> a;
     for (int i = 0; i < FACETS; i++) a.push_back(std::fmod(std::fmod(spin + i * 360.0f / FACETS, 360) + 360, 360));
     for (int i = 0; i < 36; i++) a.push_back(i * 10.0f);
-    for (Vector2 p : SLIT) a.push_back(std::fmod(std::atan2(p.y, p.x) * RAD2DEG + 360, 360));
+    for (Vector2 p : PUPIL) a.push_back(std::fmod(std::atan2(p.y, p.x) * RAD2DEG + 360, 360));
     std::sort(a.begin(), a.end());
     std::vector<float> out;
     for (float x : a)
@@ -151,33 +157,43 @@ struct Builder {
 };
 
 // A thick shape with beveled edges, centered on its own middle.
-Mesh bevel(Poly p, float depth, float edge, Vector2& center) {
+// A bevelled slab. `contours` are its edges: the outline counter-clockwise, then any holes
+// clockwise. The flat faces are filled from `fills`: counter-clockwise pieces without holes that
+// may overlap (a letter with a hole, like P, is filled as two overlapping pieces).
+Mesh bevel(std::vector<Poly> contours, std::vector<Poly> fills, float depth, float edge, Vector2& center) {
     float lo = 1e9f, hi = -1e9f, l = 1e9f, r = -1e9f;
-    for (Vector2 q : p) { lo = std::min(lo, q.y); hi = std::max(hi, q.y); l = std::min(l, q.x); r = std::max(r, q.x); }
+    for (Vector2 q : contours[0]) { lo = std::min(lo, q.y); hi = std::max(hi, q.y); l = std::min(l, q.x); r = std::max(r, q.x); }
     center = {(l + r) / 2, (lo + hi) / 2};
-    for (Vector2& q : p) q = Vector2Subtract(q, center);
+    for (auto* group : {&contours, &fills})
+        for (Poly& p : *group)
+            for (Vector2& q : p) q = Vector2Subtract(q, center);
     float half = (hi - lo) / 2;
-    Poly in = inset(p, edge);
     auto uv = [&](float y) { return Vector2{0.5f, 0.02f + 0.96f * (0.5f - 0.5f * y / half)}; };  // light on top
     Builder b;
-    std::vector<int> ear = earClip(in);
     for (float s : {1.0f, -1.0f}) {
         auto at = [&](Vector2 q, float z) { return Vector3{q.x, q.y, z * s}; };
-        for (size_t i = 0; i + 2 < ear.size(); i += 3) {
-            Vector2 x = in[ear[i]], y = in[ear[i + 1]], z = in[ear[i + 2]];
-            b.tri(at(x, depth), at(y, depth), at(z, depth), {0, 0, s}, uv(x.y), uv(y.y), uv(z.y));
+        for (const Poly& f : fills) {
+            Poly in = inset(f, edge);
+            std::vector<int> ear = earClip(in);
+            for (size_t i = 0; i + 2 < ear.size(); i += 3) {
+                Vector2 x = in[ear[i]], y = in[ear[i + 1]], z = in[ear[i + 2]];
+                b.tri(at(x, depth), at(y, depth), at(z, depth), {0, 0, s}, uv(x.y), uv(y.y), uv(z.y));
+            }
         }
-        for (size_t i = 0; i < p.size(); i++) {
-            size_t j = (i + 1) % p.size();
-            Vector2 e = Vector2Normalize(Vector2Subtract(p[j], p[i])), out{e.y, -e.x};
-            Vector3 nn = Vector3Normalize({out.x, out.y, s * 0.8f});
-            float z = depth - edge;
-            b.tri(at(p[i], z), at(p[j], z), at(in[j], depth), nn, uv(p[i].y), uv(p[j].y), uv(in[j].y));
-            b.tri(at(p[i], z), at(in[j], depth), at(in[i], depth), nn, uv(p[i].y), uv(in[j].y), uv(in[i].y));
-            if (s > 0) {
-                Vector3 side{out.x, out.y, 0};
-                b.tri(at(p[i], -z), at(p[j], -z), at(p[j], z), side, uv(p[i].y), uv(p[j].y), uv(p[j].y));
-                b.tri(at(p[i], -z), at(p[j], z), at(p[i], z), side, uv(p[i].y), uv(p[j].y), uv(p[i].y));
+        for (const Poly& p : contours) {
+            Poly in = inset(p, edge);
+            for (size_t i = 0; i < p.size(); i++) {
+                size_t j = (i + 1) % p.size();
+                Vector2 e = Vector2Normalize(Vector2Subtract(p[j], p[i])), out{e.y, -e.x};
+                Vector3 nn = Vector3Normalize({out.x, out.y, s * 0.8f});
+                float z = depth - edge;
+                b.tri(at(p[i], z), at(p[j], z), at(in[j], depth), nn, uv(p[i].y), uv(p[j].y), uv(in[j].y));
+                b.tri(at(p[i], z), at(in[j], depth), at(in[i], depth), nn, uv(p[i].y), uv(in[j].y), uv(in[i].y));
+                if (s > 0) {
+                    Vector3 side{out.x, out.y, 0};
+                    b.tri(at(p[i], -z), at(p[j], -z), at(p[j], z), side, uv(p[i].y), uv(p[j].y), uv(p[j].y));
+                    b.tri(at(p[i], -z), at(p[j], z), at(p[i], z), side, uv(p[i].y), uv(p[j].y), uv(p[i].y));
+                }
             }
         }
     }
@@ -191,58 +207,123 @@ Texture2D fromImage(Image img) {
     return t;
 }
 
-// The startup chime: a low swell, one note as each slab lands, then a wide bright chord with echoes.
+// The startup chime: melody and shimmer, with a layer of sharp crackle running through it and a
+// low rumble underneath instead of wind - a sub-bass drone, cold metallic clanks as each slab
+// lands, an open unresolved chord blooming into a long diffuse reverb, and a detuned high shimmer.
 audio::Buffer chime() {
     static audio::Buffer cached;
     if (cached) return cached;
     const int sr = audio::SAMPLE_RATE, n = (int)(LENGTH * sr);
-    std::vector<float> dry(n, 0.0f);
+    std::vector<float> dry(n, 0.0f), crackleDry(n, 0.0f);
     auto hz = [](float midi) { return 440.0f * std::pow(2.0f, (midi - 69) / 12); };
-    auto bell = [&](float at, float midi, float vol, float decay) {
-        float f = hz(midi);
-        for (int i = (int)(at * sr); i < n; i++) {
-            float t = (float)i / sr - at, e = std::min(1.0f, t * 250) * std::exp(-t / decay);
-            float mod = std::sin(2 * PI * f * 2 * t) * 1.6f * std::exp(-t * 5);
-            dry[i] += std::sin(2 * PI * f * t + mod) * e * vol;
+
+    std::vector<float> noise(n);  // one shared grain of white noise, shaped differently by each layer
+    for (float& s : noise) s = (float)rand() / RAND_MAX * 2 - 1;
+
+    // a struck, slightly inharmonic tone with a short noisy transient - metal, not a clean bell
+    auto clank = [&](float at, float midi, float vol, float decay) {
+        float f = hz(midi), lp = 0;
+        int ni = (int)(at * sr);
+        for (int i = ni; i < n && i < ni + (int)(0.04f * sr); i++) {
+            float t = (float)i / sr - at;
+            lp += (noise[i] - lp) * 0.7f;
+            dry[i] += lp * std::exp(-t * 70) * vol * 0.5f;
+        }
+        for (int i = ni; i < n; i++) {
+            float t = (float)i / sr - at;
+            float e = std::min(1.0f, t * 300) * std::exp(-t / decay);
+            float s = std::sin(2 * PI * f * t) + 0.5f * std::sin(2 * PI * f * 2.76f * t) +
+                      0.28f * std::sin(2 * PI * f * 4.2f * t);
+            dry[i] += s * e * vol * 0.5f;
         }
     };
+    // a slow, breathing pad/chord that swells and never quite settles - the melody's harmony
     auto pad = [&](float at, float end, float midi, float vol, float rise) {
-        for (int k = -1; k <= 1; k++) {
-            float f = hz(midi + k * 0.07f), low = 0, ph = 0.3f * k;
+        float f = hz(midi), ph = 0, lp = 0;
+        for (int i = (int)(at * sr); i < (int)(end * sr) && i < n; i++) {
+            float t = (float)i / sr;
+            ph += f / sr;
+            float saw = 2 * (ph - std::floor(ph)) - 1;
+            float breathe = 0.75f + 0.25f * std::sin(2 * PI * 0.08f * t);
+            float e = ease((t - at) / rise) * ease((end - t) / 1.6f) * breathe;
+            lp += (saw - lp) * 0.05f;  // dull and spacious, not a bright buzz
+            dry[i] += lp * e * vol;
+        }
+    };
+    // thin, detuned high partials that fade in slowly - the ethereal shimmer on top of the chord
+    auto shimmer = [&](float at, float end, float midi, float vol) {
+        for (int k = -2; k <= 2; k++) {
+            if (k == 0) continue;
+            float f = hz(midi) * std::pow(2.0f, k * 0.015f), ph = k * 0.37f;
             for (int i = (int)(at * sr); i < (int)(end * sr) && i < n; i++) {
                 float t = (float)i / sr;
                 ph += f / sr;
-                float saw = 2 * (ph - std::floor(ph)) - 1;
-                float e = ease((t - at) / rise) * ease((end - t) / 1.3f);
-                low += (saw - low) * (0.02f + 0.1f * e);
-                dry[i] += low * e * vol;
+                float e = ease((t - at) / 2.0f) * ease((end - t) / 1.2f);
+                dry[i] += std::sin(2 * PI * ph) * e * vol;
             }
         }
     };
-    auto thump = [&](float at, float vol) {
-        for (int i = (int)(at * sr); i < n && i < (int)((at + 0.6f) * sr); i++) {
+    // a soft, felt low pulse
+    auto pulse = [&](float at, float vol) {
+        for (int i = (int)(at * sr); i < n && i < (int)((at + 1.0f) * sr); i++) {
             float t = (float)i / sr - at;
-            dry[i] += std::sin(2 * PI * (42 * t + 4.5f * (1 - std::exp(-t * 18)))) * std::exp(-t * 7) * vol;
+            dry[i] += std::sin(2 * PI * 36 * t) * std::exp(-t * 3.2f) * vol;
         }
     };
-    pad(0.05f, NAME + 0.5f, 38, 0.08f, 2.2f);
-    const float notes[3] = {62, 69, 74};
-    for (int i = 0; i < 3; i++) bell(NOTES[i], notes[i], 0.15f, 0.6f);
-    thump(NAME, 0.3f);
-    const float chord[5] = {38, 50, 57, 64, 66};  // D major, add 9
-    for (float c : chord) pad(NAME, LENGTH - 0.05f, c, 0.06f, 0.4f);
-    const float run[4] = {74, 78, 81, 86};
-    for (int i = 0; i < 4; i++) bell(NAME + 0.1f + i * 0.16f, run[i], 0.1f, 0.8f);
+    // a heavily damped low rumble, breathing slowly - weight without the hiss of real wind
+    auto rumble = [&](float at, float end, float vol) {
+        float lp = 0;
+        for (int i = (int)(at * sr); i < (int)(end * sr) && i < n; i++) {
+            float t = (float)i / sr;
+            lp += (noise[i] - lp) * 0.012f;
+            float breathe = 0.7f + 0.3f * std::sin(2 * PI * 0.1f * t);
+            float e = ease((t - at) / 2.5f) * ease((end - t) / 1.6f) * breathe;
+            dry[i] += lp * e * vol;
+        }
+    };
+    // scattered sharp ticks and pops - kept crisp (not just smeared into the reverb below)
+    auto crackle = [&](float at, float spread, float end, float vol) {
+        int i0 = std::max(0, (int)((at - spread) * sr)), i1 = std::min(n, (int)(end * sr));
+        for (int i = i0; i < i1; i++) {
+            float dist = std::fabs((float)i / sr - at);
+            float local = std::max(0.08f, 1.0f - dist / spread);
+            if (((float)rand() / RAND_MAX) < local * local * 11.0f / sr) {
+                float amp = ((float)rand() / RAND_MAX) * vol * (0.5f + local);
+                int len = 2 + rand() % 12;  // short and sharp, a tick not a tone
+                for (int k = 0; k < len && i + k < i1; k++) {
+                    float burst = noise[i + k] * amp * (1.0f - (float)k / len);
+                    dry[i + k] += burst;
+                    crackleDry[i + k] += burst;
+                }
+            }
+        }
+    };
+
+    rumble(0.0f, LENGTH - 0.1f, 1.0f);
+    const float notes[3] = {57, 50, 64};  // A3, D3, E4 - open, unresolved, out of order
+    for (int i = 0; i < 3; i++) clank(NOTES[i], notes[i], 0.16f, 1.1f);
+    crackle(STOP, 1.0f, LENGTH - 0.05f, 0.55f);  // crackle through the spin-down
+    pad(0.05f, NAME + 1.0f, 26, 0.12f, 2.6f);    // sub-bass under everything
+    pulse(NAME, 0.3f);
+    const float chord[5] = {26, 38, 45, 57, 62};  // D, A and octaves/ninth - no third, left open
+    for (float c : chord) pad(NAME, LENGTH - 0.05f, c, 0.05f, 0.9f);
+    shimmer(NAME + 0.2f, LENGTH - 0.05f, 86, 0.05f);
+    crackle(NAME + 0.6f, 2.2f, LENGTH - 0.05f, 0.95f);  // crackle through the chord/shimmer tail
 
     std::vector<float> wet = dry;
-    for (float d : {0.137f, 0.211f, 0.293f}) {  // a little hall
+    for (float d : {0.09f, 0.17f, 0.29f, 0.43f, 0.61f}) {  // a long, diffuse hall
         int k = (int)(d * sr);
         std::vector<float> echo(n, 0.0f);
+        float lp = 0;
         for (int i = k; i < n; i++) {
-            echo[i] = dry[i - k] * 0.5f + echo[i - k] * 0.45f;
-            wet[i] += echo[i] * 0.4f;
+            float in = dry[i - k] * 0.42f + echo[i - k] * 0.52f;
+            lp += (in - lp) * 0.35f;  // soften each repeat so the tail washes out, not pings
+            echo[i] = lp;
+            wet[i] += echo[i] * 0.35f;
         }
     }
+    for (int i = 0; i < n; i++) wet[i] += crackleDry[i] * 0.6f;  // keep some crackle crisp and present
+
     float peak = 0.001f;
     for (int i = 0; i < n; i++) {
         wet[i] *= ease((LENGTH - 0.05f - (float)i / sr) / 0.8f);
@@ -254,22 +335,41 @@ audio::Buffer chime() {
 }
 }  // namespace
 
+void exportBootChime(const std::string& wavPath) {
+    audio::Buffer buf = chime();
+    std::vector<short> pcm(buf->size());
+    for (size_t i = 0; i < buf->size(); i++) pcm[i] = (short)(std::clamp((*buf)[i], -1.0f, 1.0f) * 32767);
+    Wave w{(unsigned)pcm.size(), audio::SAMPLE_RATE, 16, 1, pcm.data()};
+    ExportWave(w, wavPath.c_str());
+}
+
 void BootScreen::makeAssets() {
     if (made) return;
     made = true;
-    // stencil letters, 2 tall, 1.6 wide, on a 2-wide pitch
-    const Poly outlines[4] = {
-        {{0, 0}, {0.44f, 0}, {0.44f, 2}, {0, 2}},
-        {{0.56f, 0.66f}, {1.27f, 0.66f}, {1.62f, 1.01f}, {1.62f, 1.65f}, {1.27f, 2}, {0.56f, 2},
-         {0.56f, 1.58f}, {1.07f, 1.58f}, {1.18f, 1.47f}, {1.18f, 1.19f}, {1.07f, 1.08f}, {0.56f, 1.08f}},
+    // block letters, 2 tall, 1.6 wide, on a 2-wide pitch
+    const Poly pOutline = {{0, 0}, {0.44f, 0}, {0.44f, 0.66f}, {1.27f, 0.66f}, {1.62f, 1.01f}, {1.62f, 1.65f}, {1.27f, 2}, {0, 2}};
+    const Poly pHole = {{0.44f, 1.58f}, {1.07f, 1.58f}, {1.18f, 1.47f}, {1.18f, 1.19f}, {1.07f, 1.08f}, {0.44f, 1.08f}};  // clockwise
+    const Poly pFills[2] = {
+        {{0, 0}, {0.44f, 0}, {0.44f, 2}, {0, 2}},  // stem
+        {{0.2f, 0.66f}, {1.27f, 0.66f}, {1.62f, 1.01f}, {1.62f, 1.65f}, {1.27f, 2}, {0.2f, 2},  // bowl, overlapping the stem
+         {0.2f, 1.58f}, {1.07f, 1.58f}, {1.18f, 1.47f}, {1.18f, 1.19f}, {1.07f, 1.08f}, {0.2f, 1.08f}},
+    };
+    const Poly outlines[3] = {
+        pOutline,
         {{0, 2}, {0.59f, 0.95f}, {0.59f, 0}, {1.03f, 0}, {1.03f, 0.95f}, {1.62f, 2}, {1.12f, 2}, {0.81f, 1.42f}, {0.5f, 2}},
         {{0, 0}, {0.5f, 0}, {0.81f, 0.6f}, {1.12f, 0}, {1.62f, 0}, {1.07f, 1}, {1.62f, 2}, {1.12f, 2}, {0.81f, 1.4f}, {0.5f, 2}, {0, 2}, {0.55f, 1}},
     };
-    const float at[4] = {0, 0, 2, 4};
-    for (int i = 0; i < 4; i++) {
-        Poly p = outlines[i];
-        for (Vector2& q : p) q = {q.x + at[i] - 2.81f, q.y - 1};
-        letters[i].mesh = bevel(p, 0.26f, 0.07f, letters[i].center);
+    for (int i = 0; i < 3; i++) {
+        auto place = [&](Poly p) {
+            for (Vector2& q : p) q = {q.x + i * 2 - 2.81f, q.y - 1};
+            return p;
+        };
+        std::vector<Poly> contours{place(outlines[i])}, fills{place(outlines[i])};
+        if (i == 0) {
+            contours.push_back(place(pHole));
+            fills = {place(pFills[0]), place(pFills[1])};
+        }
+        letters[i].mesh = bevel(contours, fills, 0.26f, 0.07f, letters[i].center);
     }
 
     disc.vertexCount = DISC_VERTS;
@@ -397,7 +497,7 @@ void BootScreen::drawScene() {
     Color hc{(unsigned char)(60 * std::min(g, 1.0f)), (unsigned char)(80 * std::min(g, 1.0f)), (unsigned char)(190 * std::min(g, 1.0f)), 255};
     R->meshTex(&quad, MatrixMultiply(MatrixScale(7.5f, 6.5f, 1), MatrixTranslate(0, EMBLEM_Y * 0.6f, -3)), hc, halo, true);
 
-    // the disc: spins down, its hole narrows into a slit, then it blinks
+    // the disc: spins down, its hole squares up into a pixel pupil, then it blinks
     float left = 1 - Clamp(t / STOP, 0, 1);
     float spin = 900 * left * left * left;
     float slit = ease((t - (STOP - 0.25f)) / 0.55f);
@@ -410,13 +510,15 @@ void BootScreen::drawScene() {
     m = MatrixMultiply(m, MatrixMultiply(MatrixRotateY(sway), MatrixTranslate(0, EMBLEM_Y, 0)));
     R->meshTex(&disc, m, WHITE, shade);
     // darkness behind the hole, so the pupil stays dark
-    float pup = 0.27f + 0.45f * slit;
-    R->meshTex(&quad, MatrixMultiply(MatrixScale(0.28f * EMBLEM_R, std::min(pup, lid) * EMBLEM_R, 1), MatrixMultiply(MatrixTranslate(0, 0, -0.15f), m)), ui::hex(0x06070f), shade);
+    R->meshTex(&quad, MatrixMultiply(MatrixScale(0.28f * EMBLEM_R, std::min(0.28f, lid) * EMBLEM_R, 1), MatrixMultiply(MatrixTranslate(0, 0, -0.15f), m)), ui::hex(0x06070f), shade);
+    // the glint block appears as the pupil forms, and hides behind the lids
+    float gh = GLINT.height / 2 * slit, gy = GLINT.y + GLINT.height / 2;
+    if (gh > 0 && lid > gy + gh)
+        R->meshTex(&quad, MatrixMultiply(MatrixScale(GLINT.width / 2 * slit * EMBLEM_R, gh * EMBLEM_R, 1), MatrixMultiply(MatrixTranslate((GLINT.x + GLINT.width / 2) * EMBLEM_R, gy * EMBLEM_R, -0.1f), m)), ui::hex(0xf5f7ff), shade);
 
     // the name
-    for (int i = 0; i < 4; i++) {
-        int letter = std::max(0, i - 1);
-        float at = after - letter * 0.14f;
+    for (int i = 0; i < 3; i++) {
+        float at = after - i * 0.14f;
         if (at <= 0) continue;
         float k = overshoot(at / 0.5f), s = 0.68f;
         float ang = (1 - ease(at / 0.5f)) * -PI * 0.5f;
@@ -455,4 +557,6 @@ void BootScreen::drawEmblem2D(Vector2 center, float radius) {
         ringPart(pupilAt(a, 1), pupilAt(b, 1), oa, ob, c);
         ringPart(oa * 0.92f, ob * 0.92f, oa, ob, ColorLerp(c, ui::hex(0x2a3050), 0.45f));
     }
+    DrawRectangleRec({center.x + GLINT.x * radius, center.y - (GLINT.y + GLINT.height) * radius, GLINT.width * radius, GLINT.height * radius},
+                     ui::hex(0xf5f7ff));
 }
