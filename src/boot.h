@@ -2,9 +2,13 @@
 // turns out to be an eye, which blinks once as the name appears.
 #pragma once
 #include "raylib.h"
+#include <string>
 #include <vector>
 
 class Renderer;
+
+// Renders the startup chime and writes it to a .wav, for tuning it without the full boot screen.
+void exportBootChime(const std::string& wavPath);
 
 class BootScreen {
 public:
@@ -23,7 +27,7 @@ private:
     bool made = false;
     float time = 0;
     int voice = -1;
-    Piece letters[4];  // P is two pieces
+    Piece letters[3];
     Mesh disc{};       // rebuilt every frame
     Mesh quad{};
     Texture2D shade{}, halo{};
