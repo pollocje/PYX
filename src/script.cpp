@@ -77,6 +77,50 @@ bool f_btnp(int argc, py_StackRef argv) {
     return true;
 }
 
+// ---------- keyboard text input ----------
+// For games that want a real keyboard (an in-game terminal, a name entry screen) rather than the
+// 6-button pad above. `keyChars` is drained from raylib's char queue once per frame (in update(),
+// below) so every call this frame sees the same text, the same way t()/dt() do.
+std::string keyChars;
+
+void captureKeyChars() {
+    keyChars.clear();
+    for (int c = GetCharPressed(); c; c = GetCharPressed())
+        if (c >= 32 && c < 127) keyChars += (char)c;  // ASCII only: the in-game font has no other glyphs
+}
+
+bool keyCode(const std::string& name, int* out) {
+    // "escape" isn't here: the engine reserves Esc to quit back to the editor, so a script would
+    // never see it.
+    static const std::unordered_map<std::string, int> names = {
+        {"enter", KEY_ENTER}, {"return", KEY_ENTER}, {"backspace", KEY_BACKSPACE}, {"delete", KEY_DELETE},
+        {"tab", KEY_TAB},     {"space", KEY_SPACE},  {"left", KEY_LEFT},           {"right", KEY_RIGHT},
+        {"up", KEY_UP},       {"down", KEY_DOWN},    {"home", KEY_HOME},          {"end", KEY_END},
+    };
+    auto it = names.find(name);
+    if (it == names.end()) return false;
+    *out = it->second;
+    return true;
+}
+
+bool f_key(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    int code;
+    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code) && IsKeyDown(code));
+    return true;
+}
+bool f_keyp(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    int code;
+    // auto-repeats while held, like typing - not a single edge-triggered press
+    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code) && (IsKeyPressed(code) || IsKeyPressedRepeat(code)));
+    return true;
+}
+bool f_key_chars(int, py_StackRef) {
+    py_newstr(py_retval(), keyChars.c_str());
+    return true;
+}
+
 // ---------- time / random ----------
 bool f_t(int, py_StackRef) { py_newfloat(py_retval(), GetTime()); return true; }
 bool f_dt(int, py_StackRef) { py_newfloat(py_retval(), GetFrameTime()); return true; }
@@ -694,6 +738,9 @@ void registerApi() {
     py_GlobalRef m = py_newmodule("pyx");
     py_bind(m, "btn(i)", f_btn);
     py_bind(m, "btnp(i)", f_btnp);
+    py_bind(m, "key(name)", f_key);
+    py_bind(m, "keyp(name)", f_keyp);
+    py_bind(m, "key_chars()", f_key_chars);
     py_bind(m, "t()", f_t);
     py_bind(m, "dt()", f_dt);
     py_bind(m, "rnd(n=1)", f_rnd);
@@ -787,6 +834,7 @@ bool load(const std::string& path) {
 }
 
 bool update() {
+    captureKeyChars();
     if (!callGlobal("_update")) return false;
     world.update(GetFrameTime());
     return true;

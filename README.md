@@ -125,6 +125,8 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `box_body(...)` / `ball_body(...)` / `char_body(...)` / `draw_bodies()` | physics bodies (also `joint`, `explode`, `raycast`, `gravity`) |
 | `rect(x,y,w,h, color)` / `text(s, x,y, color)` | 2D overlay (320x240) |
 | `btn(i)` / `btnp(i)` | held / just pressed: 0← 1→ 2↑ 3↓ 4=Z 5=X (also WASD/JK, gamepad) |
+| `key_chars()` | text typed this frame (ASCII), for an in-game keyboard (a terminal, a name entry screen) |
+| `key(name)` / `keyp(name)` | held / just pressed (auto-repeats) for `enter return backspace delete tab space left right up down home end` |
 | `t()` / `dt()` / `rnd(n)` | time, frame delta, random float |
 | `map_draw()` | draw the disc's map (also applies its sky/fog/sun) |
 | `map_things(type=None)` / `map_thing(name_or_type)` | things placed in the map: `.type .name .x .y .z .yaw .pitch` |

@@ -33,7 +33,7 @@ bool StudioSplash::frame() {
             if (show > (BAYER[(y % 4) * 4 + x % 4] + 0.5f) / 16)
                 R->rect(x0 + x * SCALE, y0 + y * SCALE, SCALE, SCALE, ui::hex(SPLASH_PALETTE[SPLASH_ROWS[y][x] - 'a']));
 
-    const std::string name = "notilt studios";
+    const std::string name = "notilt";
     const int step = 10;
     float k = std::clamp(std::min((time - 0.7f) / 0.5f, (LENGTH - 0.2f - time) / FADE), 0.0f, 1.0f);
     unsigned char c = (unsigned char)(225 * k);
