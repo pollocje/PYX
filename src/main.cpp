@@ -251,7 +251,7 @@ struct App {
     void splashFrame() {
         bool done = splash.frame();
         present(renderer.output(), SCREEN_W, SCREEN_H);
-        if (done) mode = Mode::Editor;
+        if (done) openDiscs();  // land on the disc case first, not straight into whatever disc was loaded
     }
 
     void bootFrame() {
@@ -498,7 +498,6 @@ struct App {
             fromDiscs = keep && mode == Mode::Game;
             return;
         }
-        GetCharPressed();  // keep the text queue from filling up
         bool ok = script::update() && script::draw();
         renderer.flush();
         if (!ok) { showError(); return; }
