@@ -22,6 +22,9 @@ struct Draw3D {
     bool hasCustom = false;    // use `custom` instead of `tex` (texture painter preview)
     Texture2D custom{};
     Vector2 uvScale{1, 1};
+    bool cull = false;         // skip it when this bounding sphere is off screen or past the fog
+    Vector3 center{};
+    float radius = 0;
 };
 
 // One particle for this frame (see particles.h for shapes).
@@ -54,8 +57,11 @@ public:
     float ambient = 0.35f;
 
     // Command submission (called from script bindings)
-    void prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex);
-    void mesh(Mesh* m, Color c, int tex);  // world-space mesh (e.g. map brushes)
+    // uvTile: world units per texture repeat on planes (2 = the usual tiling)
+    void prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex, float uvTile = 2);
+    void mesh(Mesh* m, Color c, int tex);
+    // Gives the last queued draw a bounding sphere, so flush() can skip it when it can't be seen.
+    void cullSphere(Vector3 center, float radius);  // world-space mesh (e.g. map brushes)
     void mesh(Mesh* m, Matrix transform, Color c, int tex);
     void meshTex(Mesh* m, Matrix transform, Color c, Texture2D t, bool glow = false);  // any texture
     void shape(int s, Matrix transform, Color c, int tex);  // model part
@@ -86,6 +92,7 @@ private:
     std::vector<Texture2D> textures;  // [0] = checker
     std::vector<std::string> names;
     Mesh meshes[4]{};
+    Mesh planeFine{};  // a much more finely cut plane for big ones (affine warping grows with triangle size)
     Mesh shapeMeshes[SH_COUNT]{};
     std::unordered_map<std::string, Model> models;
     std::vector<Draw3D> q3d;

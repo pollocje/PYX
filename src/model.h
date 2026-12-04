@@ -60,10 +60,17 @@ struct PyxModel {
     Anim* anim(const std::string& name);
     const Anim* anim(const std::string& name) const;
 
+    // Extra turn for one group, on top of its animation (degrees): for aiming, looking around.
+    struct PoseTurn { int group; Vector3 rot; };
+
     // Model-space matrix for each group (index-aligned with `groups`) at time t of `a` (nullptr = rest pose).
-    std::vector<Matrix> groupMatrices(const Anim* a, float t) const;
+    // `layer` (at time `lt`) overrides `a` for the groups it has keys for: legs walk while arms aim.
+    std::vector<Matrix> groupMatrices(const Anim* a, float t, const Anim* layer = nullptr, float lt = 0,
+                                      const std::vector<PoseTurn>* pose = nullptr) const;
     // Model-space matrix for each part.
     std::vector<Matrix> partMatrices(const Anim* a, float t) const;
     void draw(Renderer& r, Matrix base, Color tint, const Anim* a = nullptr, float t = 0) const;
+    // Draw with group matrices already worked out (from groupMatrices).
+    void drawPosed(Renderer& r, Matrix base, Color tint, const std::vector<Matrix>& gm) const;
     void renameGroup(const std::string& from, const std::string& to);
 };

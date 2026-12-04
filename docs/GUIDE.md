@@ -418,6 +418,25 @@ def _draw():
         model("player", px, py, pz, ry=face, anim="idle", t=t())
 ```
 
+### Mixing animations, posing and holding things
+
+Three extras let one model do several things at once:
+
+- **`layer=`** plays a second animation on top of `anim`. It only takes over the groups it has keys for. So
+  make an `aim` animation that keys just the arms, and the legs keep walking underneath it.
+- **`pose=`** turns groups a bit more, on top of whatever the animations do. It takes a dict of
+  `"group": (rx, ry, rz)` in degrees. Use it for things worked out in code, like tipping the body to aim up and down.
+- **`attach=`** draws another model at a group's pivot, so it moves with that group. It takes a dict of
+  `"group": "model"`, such as a gun in a hand. Build the held model around its own origin, which lands on the pivot.
+
+```python
+model("player", px, py, pz, ry=face,
+      anim="walk", t=t(),                  # legs walk...
+      layer="aim", layer_t=t(),            # ...arms aim
+      pose={"spine": (-look_up, 0, 0)},    # bend at the waist to aim up or down
+      attach={"hand_r": "pistol"})         # the pistol model follows the hand
+```
+
 ---
 
 ## 8. Sound editor
@@ -574,6 +593,40 @@ version of Python 3. Normal Python works (functions, classes, lists, dicts, f-st
 | 4 | Z, J or Space | bottom face button (A / ✕) |
 | 5 | X or K | right face button (B / ◯) |
 
+For games that need more keys than the 6 buttons:
+
+| Function | Returns |
+|---|---|
+| `key(name)` | `True` while that key is held |
+| `keyp(name)` | `True` on the frame it was pressed, and again as it auto-repeats while held (like typing) |
+| `key_chars()` | the text typed this frame, for name entry or an in-game terminal |
+
+`name` is a letter (`"e"`), a digit (`"3"`), `"shift"`, `"ctrl"`, `"alt"`, `"space"`, `"enter"`, `"tab"`,
+`"backspace"`, `"delete"`, the arrows `"left"` `"right"` `"up"` `"down"`, `"home"` or `"end"`. Esc always
+quits back to the editor, so games never see it.
+
+### Mouse
+
+| Function | Returns / does |
+|---|---|
+| `mouse_x()`, `mouse_y()` | where the cursor is, in screen pixels (320×240) |
+| `mouse_btn(i=0)` | `True` while a button is held: 0 = left, 1 = right, 2 = middle |
+| `mouse_btnp(i=0)` | `True` only on the frame that button was pressed |
+| `mouse_wheel()` | how far the wheel turned this frame (up is positive) |
+| `mouse_lock(on=True)` | hides the cursor and keeps it in the window, for mouse-look. `mouse_lock(False)` gives it back. |
+| `mouse_locked()` | `True` while the mouse is locked |
+| `mouse_dx()`, `mouse_dy()` | how far the mouse moved this frame, in screen pixels (only while locked) |
+
+A good habit is to lock on a click, so the player chooses when the game grabs the mouse:
+
+```python
+if mouse_btnp(0) and not mouse_locked():
+    mouse_lock()
+yaw -= mouse_dx() * 0.3   # degrees per pixel
+```
+
+The lock is dropped whenever the game stops or restarts, and Esc always gets the cursor back.
+
 ### Time and random
 
 | Function | Returns |
@@ -598,8 +651,8 @@ version of Python 3. Normal Python works (functions, classes, lists, dicts, f-st
 | `cube(x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)` | centered on `(x,y,z)`; size `sx,sy,sz`; rotations in degrees |
 | `sphere(x, y, z, r=0.5, color=0xffffff, tex=False)` | centered |
 | `cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)` | **base** at `y`, height `h` |
-| `plane(x, y, z, w=10, d=10, color=0xffffff, tex=True)` | flat ground, `w` wide and `d` deep |
-| `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0)` | a model from the MODEL tab; `s` = scale; `color` tints it. Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the disc folder). |
+| `plane(x, y, z, w=10, d=10, color=0xffffff, tex=True, uv=2)` | flat ground, `w` wide and `d` deep. `tex` can be a texture name. The texture repeats every `uv` units, so set `uv` to `w` to stretch one picture over the whole plane. |
+| `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)` | a model from the MODEL tab; `s` = scale; `color` tints it. `layer`, `pose` and `attach` are covered in [Animation](#7-animation). Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the disc folder). |
 | `anim_length(model, anim)` | the animation's length in seconds |
 
 `tex=` can be `True` (the built-in checker), `False` (no texture), or a texture name like `tex="brick"`
@@ -609,7 +662,7 @@ version of Python 3. Normal Python works (functions, classes, lists, dicts, f-st
 
 | Function | Notes |
 |---|---|
-| `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240) |
+| `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240). Give the color as `0xAARRGGBB` to make it see-through: `0x80000000` is half-dark, good behind menus. |
 | `text(s, x=0, y=0, color=0xffffff)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`) |
 
 ### Map
@@ -754,8 +807,8 @@ demo/
 - All the files are plain text (except textures), so you can open them in any text editor, copy them
   between discs, or send them to a friend.
 - To copy a model into another disc, copy its `models/<name>.txt` and any textures it uses.
-- **The disc case:** press **F9** or click **DISCS** to open a CD wallet with all your games. Flip pages by dragging,
-  scrolling, or with the arrow keys; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
+- **The disc case:** press **F9** or click **DISCS** to open a CD wallet with all your games, four to a spread (two per page).
+  Flip pages by dragging, scrolling, or with **←/→**; **↑/↓** pick the top or bottom disc; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
   in the editor and **Esc** puts it back. A gamepad works too. Playing a disc shows the
   PYX boot screen first (any button skips it, **Esc** goes back). **Esc** in a game started this way returns to the case.
   Each disc's title is the first line of `main.py` if that's a short comment (24 characters or fewer), else the folder

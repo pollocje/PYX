@@ -15,10 +15,14 @@
 
 namespace {
 constexpr float PAGE_X = 1.34f;   // page center, from the spine
-constexpr float PAGE_R = 1.2f;
+constexpr float PAGE_R = 1.2f;    // half the page's width
+constexpr float PAGE_H = 2.4f;    // half the page's height: two pockets, one above the other
+constexpr float SLOT_Z = 1.15f;   // pocket centers, above and below the page's middle
+constexpr float DISC_S = 0.95f;   // discs in their pockets, a touch smaller than in your hand
 constexpr float BASE_Y = 0.2f;    // where the stack of sleeves starts
 constexpr float LEAF_GAP = 0.03f;
 constexpr int ART = 128;
+constexpr float SHELL_R = 1.36f, SHELL_H = 2.56f;
 
 float ease(float t) { t = Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
@@ -52,19 +56,25 @@ struct Builder {
     }
 };
 
-// A sleeve / shell outline: round, with a straight edge along the spine (x = 0).
-std::vector<Vector2> outline(float r, float spineHalf) {
-    std::vector<Vector2> o{{0.03f, spineHalf}, {0.03f, -spineHalf}};
-    for (int i = 0; i <= 20; i++) {
-        float a = (-118 + 236.0f * i / 20) * DEG2RAD;
-        o.push_back({PAGE_X + std::cos(a) * r, std::sin(a) * r});
-    }
+// A sleeve / shell outline: a tall page with rounded outer corners and a straight edge along the spine (x = 0).
+// `r` is half the width (from PAGE_X), `h` half the height, `cr` the corner radius. Points go round from the
+// spine's +z end, so the shape is a star around (PAGE_X, 0) for fillFace.
+std::vector<Vector2> outline(float r, float h, float cr) {
+    std::vector<Vector2> o{{0.03f, h}, {0.03f, -h}};
+    auto corner = [&](float cx, float cz, float a0) {
+        for (int i = 0; i <= 5; i++) {
+            float a = (a0 + 90.0f * i / 5) * DEG2RAD;
+            o.push_back({cx + std::cos(a) * cr, cz + std::sin(a) * cr});
+        }
+    };
+    corner(PAGE_X + r - cr, -h + cr, -90);  // far outer corner
+    corner(PAGE_X + r - cr, h - cr, 0);     // near outer corner
     return o;
 }
 
 // The outline filled in, in a few rings so textures don't warp much.
-void fillFace(Builder& b, const std::vector<Vector2>& o, float y, float ny, float r) {
-    auto uv = [&](Vector3 p) { return Vector2{0.5f + (p.x - PAGE_X) / (2 * r) * (ny > 0 ? 1.0f : -1.0f), 0.5f + p.z / (2 * r)}; };
+void fillFace(Builder& b, const std::vector<Vector2>& o, float y, float ny, float r, float h) {
+    auto uv = [&](Vector3 p) { return Vector2{0.5f + (p.x - PAGE_X) / (2 * r) * (ny > 0 ? 1.0f : -1.0f), 0.5f + p.z / (2 * h)}; };
     const int rings = 4;
     auto at = [&](size_t i, int k) {
         Vector2 q = o[i % o.size()];
@@ -165,17 +175,17 @@ void DiscCase::makeAssets() {
     }
     {
         Builder b;
-        auto o = outline(PAGE_R, 0.8f);
-        fillFace(b, o, 0.004f, 1, PAGE_R);
-        fillFace(b, o, -0.004f, -1, PAGE_R);
+        auto o = outline(PAGE_R, PAGE_H, 0.45f);
+        fillFace(b, o, 0.004f, 1, PAGE_R, PAGE_H);
+        fillFace(b, o, -0.004f, -1, PAGE_R, PAGE_H);
         leafMesh = b.build();
     }
-    {  // shell: a thick round half with a rim
+    {  // shell: a thick half with a rim
         Builder b;
-        const float r = 1.36f, h = 0.1f;
-        auto o = outline(r, 0.95f);
-        fillFace(b, o, h, 1, r);
-        fillFace(b, o, -h, -1, r);
+        const float r = SHELL_R, h = 0.1f;
+        auto o = outline(r, SHELL_H, 0.6f);
+        fillFace(b, o, h, 1, r, SHELL_H);
+        fillFace(b, o, -h, -1, r, SHELL_H);
         for (size_t i = 0; i < o.size(); i++) {
             Vector2 p = o[i], q = o[(i + 1) % o.size()];
             Vector3 nn = Vector3Normalize({(p.x + q.x) / 2 - PAGE_X, 0, (p.y + q.y) / 2});
@@ -186,25 +196,33 @@ void DiscCase::makeAssets() {
         shellMesh = b.build();
     }
 
-    leafTex = paint(ART, ART, [] {
+    leafTex = paint(ART, 2 * ART, [] {  // a page: two pockets, one above the other
         ClearBackground(ui::hex(0x23242c));
-        for (int y = 0; y < ART; y += 2)
+        for (int y = 0; y < 2 * ART; y += 2)
             for (int x = (y / 2) % 2; x < ART; x += 4) DrawPixel(x, y, ui::hex(0x2b2d37));
-        DrawCircle(ART / 2, ART / 2, 56, ui::hex(0x32343f));  // the pocket
-        for (int i = 0; i < 72; i += 2) {                     // stitching
-            float a = i * 5 * DEG2RAD, c = (i + 1) * 5 * DEG2RAD;
-            DrawLineEx({64 + std::cos(a) * 59, 64 + std::sin(a) * 59}, {64 + std::cos(c) * 59, 64 + std::sin(c) * 59}, 1, ui::hex(0x8b9bb4));
+        float px = ART / (2 * PAGE_R);  // texture pixels per unit, across and down (near enough the same)
+        for (int k = 0; k < 2; k++) {
+            float cy = ART + (k ? 1 : -1) * SLOT_Z * (2 * ART) / (2 * PAGE_H);
+            float pr = DISC_S * px + 4;
+            DrawCircle(ART / 2, (int)cy, pr, ui::hex(0x32343f));  // the pocket
+            for (int i = 0; i < 72; i += 2) {                     // stitching
+                float a = i * 5 * DEG2RAD, c = (i + 1) * 5 * DEG2RAD;
+                DrawLineEx({64 + std::cos(a) * (pr + 3), cy + std::sin(a) * (pr + 3)}, {64 + std::cos(c) * (pr + 3), cy + std::sin(c) * (pr + 3)}, 1, ui::hex(0x8b9bb4));
+            }
         }
     });
-    coverTex = paint(ART, ART, [] {
+    coverTex = paint(ART, 2 * ART, [] {  // the case is taller than wide, and so is this
         ClearBackground(ui::hex(0x17181f));
-        for (int y = 0; y < ART; y++)
+        for (int y = 0; y < 2 * ART; y++)
             for (int x = 0; x < ART; x++)
                 if ((x * 7 + y * 13 + x * y) % 11 == 0) DrawPixel(x, y, ui::hex(0x22242e));  // nylon
-        DrawRectangle(0, 0, ART, 6, ui::hex(0x4a4f5e));  // rim / zipper color
-        DrawRing({64, 64}, 52, 54, 0, 360, 48, ui::hex(0x3a3d4a));
-        BootScreen::drawEmblem2D({64, 55}, 27);
-        ui::mono("P Y X", 64 - 17, 91, ui::hex(0xd8dce6));
+        DrawRectangle(0, 0, ART, 12, ui::hex(0x4a4f5e));  // rim / zipper color
+        DrawRectangleLines(10, 22, ART - 20, 2 * ART - 44, ui::hex(0x3a3d4a));  // stitched panel
+        DrawRectangleLines(12, 24, ART - 24, 2 * ART - 48, ui::hex(0x262833));
+        BootScreen::drawEmblem2D({64, 112}, 46);
+        std::string name = "P Y X";
+        for (int dy = 0; dy < 2; dy++)  // doubled up, so it's bold
+            for (int dx = 0; dx < 2; dx++) ui::mono(name, 64 - ui::monoWidth(name) / 2 + dx, 176 + dy, ui::hex(0xd8dce6));
     });
     tableTex = paint(64, 64, [] {
         ClearBackground(ui::hex(0x6a4630));
@@ -271,21 +289,7 @@ void DiscCase::makeLabel(Disc& d) {
                         DrawTexturePro(art, {0, 0, (float)art.width, (float)art.height}, {(float)x, (float)y, 32, 32}, {0, 0}, 0, ColorLerp(WHITE, main, 0.35f));
             else
                 for (int i = 0; i < 12; i += 2) DrawCircleSector({64, 64}, 90, i * 30.0f, i * 30.0f + 30, 8, dark);
-            // title band below the hole, split over two lines if it needs to be
-            std::string a = d.title, b;
-            if (a.size() > 12) {
-                size_t cut = a.rfind(' ', 12);
-                if (cut == std::string::npos) cut = 12;
-                b = a.substr(cut + (a[cut] == ' ' ? 1 : 0));
-                a = a.substr(0, cut);
-                if (b.size() > 11) b = b.substr(0, 11);
-            }
-            DrawRectangle(0, 80, ART, b.empty() ? 17 : 30, dark);
-            DrawRectangle(0, 80, ART, 1, WHITE);
-            ui::mono(a, 64 - ui::monoWidth(a) / 2, 84, WHITE);
-            if (!b.empty()) ui::mono(b, 64 - ui::monoWidth(b) / 2, 97, WHITE);
-            DrawRectangle(0, 16, ART, 14, dark);
-            ui::mono("PYX", 64 - 10, 18, ui::hex(0xffd040));
+            // no title: it can't be read at this size (the case shows it above the disc)
         }
         DrawRing({64, 64}, 8, 20, 0, 360, 32, ui::hex(0xb8c0d0));  // clear plastic hub
         DrawRing({64, 64}, 14, 15, 0, 360, 32, ui::hex(0x8b93a4));
@@ -310,9 +314,10 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
         if (c == cur) at = (int)discs.size();
         discs.push_back(d);
     }
-    spreads = std::max(3, ((int)discs.size() + 1) / 2);
-    spread = at / 2;
-    side = at % 2;
+    spreads = std::max(3, ((int)discs.size() + 3) / 4);
+    spread = at / 4;
+    side = (at / 2) % 2;
+    row = at % 2;
     angle.assign(spreads - 1, 0);
     for (int i = 0; i < spread; i++) angle[i] = PI;
     lift.assign(slots(), 0);
@@ -369,35 +374,42 @@ Camera3D DiscCase::camera() const {
     float k = ease(lid / PI);
     // closed: look at the lid; open: centered over both pages
     c.target = {(1 - k) * PAGE_X, 0.1f, 0.08f};
-    c.position = {(1 - k) * PAGE_X, 5.35f - (1 - k) * 0.9f, 2.4f};
+    c.position = {(1 - k) * PAGE_X, 7.6f - (1 - k) * 0.9f, 2.7f};  // high enough for two rows of discs
     c.up = {0, 1, 0};
     c.fovy = 45;
     c.projection = CAMERA_PERSPECTIVE;
     return c;
 }
 
-// slot 0 is inside the lid, the last one inside the base; leaf j holds 2j+1 (front) and 2j+2 (back)
-float DiscCase::pageAngle(int slot) const {
-    if (slot == 0) return lid;
-    if (slot == slots() - 1) return 0;
-    return std::min(angle[(slot - 1) / 2], lid);
+// face 0 is inside the lid, the last one inside the base; leaf j holds faces 2j+1 (front) and 2j+2 (back).
+// Slot s sits on face s / 2: the top pocket when s is even, the bottom one when odd.
+float DiscCase::pageAngle(int face) const {
+    if (face == 0) return lid;
+    if (face == faces() - 1) return 0;
+    return std::min(angle[(face - 1) / 2], lid);
 }
 
-Matrix DiscCase::slotMatrix(int slot) const {
-    bool leftFace = slot % 2 == 0;  // faces up when its page lies on the left
-    float a = pageAngle(slot), f = a / PI;
-    int leaf = slot == 0 ? -1 : slot == slots() - 1 ? spreads - 1 : (slot - 1) / 2;
+// A point on a face: `up` off the page, `out` towards its outer edge, `z` down the page.
+Matrix DiscCase::pageMatrix(int face, float up, float out, float z) const {
+    bool leftFace = face % 2 == 0;  // faces up when its page lies on the left
+    float a = pageAngle(face), f = a / PI;
+    int leaf = face == 0 ? -1 : face == faces() - 1 ? spreads - 1 : (face - 1) / 2;
     int n = spreads - 1;
     float right = BASE_Y + (n - 1 - leaf) * LEAF_GAP, left = BASE_Y + (leaf + 1) * LEAF_GAP;
     if (leaf == -1) { right = BASE_Y + n * LEAF_GAP + 0.1f; left = BASE_Y - LEAF_GAP * 0.5f; }
     if (leaf == n) right = BASE_Y - LEAF_GAP * 0.5f;
     float y = right + (left - right) * f + std::sin(a) * 0.06f;
-    float up = 0.014f + lift[slot] * 0.22f;
     Matrix m = MatrixTranslate(0, 0, 0);
     if (leftFace) m = MatrixRotateZ(PI);  // label on the page's underside
-    m = MatrixMultiply(m, MatrixTranslate(PAGE_X + lift[slot] * 0.1f, leftFace ? -up : up, 0));
+    m = MatrixMultiply(m, MatrixTranslate(PAGE_X + out, leftFace ? -up : up, z));
     m = MatrixMultiply(m, MatrixRotateZ(a));
     return MatrixMultiply(m, MatrixTranslate(0, y, 0));
+}
+
+Matrix DiscCase::slotMatrix(int slot) const {
+    float z = slot % 2 ? SLOT_Z : -SLOT_Z;
+    Matrix page = pageMatrix(slot / 2, 0.014f + lift[slot] * 0.22f, lift[slot] * 0.1f, z);
+    return MatrixMultiply(MatrixScale(DISC_S, DISC_S, DISC_S), page);
 }
 
 int DiscCase::slotUnder(Vector2 m) const {
@@ -405,10 +417,11 @@ int DiscCase::slotUnder(Vector2 m) const {
     if (ray.direction.y > -0.01f) return -1;
     float t = (BASE_Y + 0.05f - ray.position.y) / ray.direction.y;
     Vector3 p = Vector3Add(ray.position, Vector3Scale(ray.direction, t));
-    for (int s = 0; s < 2; s++) {
-        float dx = p.x - (s ? PAGE_X : -PAGE_X);
-        if (dx * dx + p.z * p.z < 1.1f) return slotAt(s);
-    }
+    for (int s = 0; s < 2; s++)
+        for (int r = 0; r < 2; r++) {
+            float dx = p.x - (s ? PAGE_X : -PAGE_X), dz = p.z - (r ? SLOT_Z : -SLOT_Z);
+            if (dx * dx + dz * dz < DISC_S * DISC_S * 1.1f) return (spread * 2 + s) * 2 + r;
+        }
     return -1;
 }
 
@@ -424,7 +437,8 @@ void DiscCase::turn(int dir, bool keepSide) {
 void DiscCase::pick(int slot) {
     if (!hasDisc(slot)) return;
     held = slot;
-    side = slot % 2;
+    side = (slot / 2) % 2;
+    row = slot % 2;
     picked = discs[slot].folder;
     sound(1);
     set(LIFT);
@@ -444,6 +458,8 @@ void DiscCase::browseInput() {
         if (side == 1) side = 0;
         else turn(-1, false);
     }
+    if (ui::keyRep(KEY_UP) || ui::keyRep(KEY_W) || pad(GAMEPAD_BUTTON_LEFT_FACE_UP)) row = 0;
+    if (ui::keyRep(KEY_DOWN) || ui::keyRep(KEY_S) || pad(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) row = 1;
     if (ui::keyRep(KEY_PAGE_DOWN) || pad(GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) turn(1, true);
     if (ui::keyRep(KEY_PAGE_UP) || pad(GAMEPAD_BUTTON_LEFT_TRIGGER_1)) turn(-1, true);
     static float wheelAcc = 0;  // trackpads send many tiny steps
@@ -455,7 +471,10 @@ void DiscCase::browseInput() {
 
     // hover selects; drag turns the page; a click without dragging pulls the disc out
     int under = slotUnder(m);
-    if (moved && !pressing && under >= 0) side = under % 2;
+    if (moved && !pressing && under >= 0) {
+        side = (under / 2) % 2;
+        row = under % 2;
+    }
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { pressing = true; dragging = false; dragLeaf = -1; pressX = m.x; }
     if (pressing && !dragging && std::fabs(m.x - pressX) > 7) {
         if (m.x < pressX && pressX > 160 && spread < spreads - 1) dragLeaf = spread;
@@ -598,9 +617,10 @@ void DiscCase::drawScene() {
     // discs on pages that can be seen
     for (int s = 0; s < slots(); s++) {
         if (!hasDisc(s) || s == held) continue;
-        float a = pageAngle(s);
+        int f = s / 2;
+        float a = pageAngle(f);
         bool moving = a > 0.02f && a < PI - 0.02f;
-        bool near = std::abs(s / 2 - spread) <= 1 || std::abs((s + 1) / 2 - spread) <= 1;
+        bool near = std::abs(f / 2 - spread) <= 1 || std::abs((f + 1) / 2 - spread) <= 1;
         if (!near && !moving) continue;
         Matrix m = slotMatrix(s);
         bool peek = lift[s] > 0.02f;
@@ -608,13 +628,10 @@ void DiscCase::drawScene() {
     }
 
     // clear plastic over the sleeves facing you (a disc sliding out is in front of it)
-    for (int s = 0; s < slots(); s++) {
-        bool flat = s / 2 == spread && (s % 2 ? pageAngle(s) < 0.02f : pageAngle(s) > PI - 0.02f);
-        if (!flat || lift[s] > 0.05f) continue;
-        float keep = lift[s];
-        lift[s] = 0;
-        Matrix m = MatrixMultiply(MatrixMultiply(MatrixTranslate(-PAGE_X, 0.03f, 0), MatrixRotateY(s % 2 ? 0 : PI)), slotMatrix(s));
-        lift[s] = keep;
+    for (int f = 0; f < faces(); f++) {
+        bool flat = f / 2 == spread && (f % 2 ? pageAngle(f) < 0.02f : pageAngle(f) > PI - 0.02f);
+        if (!flat) continue;
+        Matrix m = MatrixMultiply(MatrixMultiply(MatrixTranslate(-PAGE_X, 0.03f, 0), MatrixRotateY(f % 2 ? 0 : PI)), pageMatrix(f, 0.014f, 0, 0));
         R->meshTex(&leafMesh, m, WHITE, filmTex, true);
     }
 
@@ -627,7 +644,7 @@ void DiscCase::drawScene() {
         Vector3 p1 = Vector3Add(cam.position, Vector3Add(Vector3Scale(fwd, 3.7f), {0, 0.12f, 0}));
         float t = state == LIFT ? ease(time / 0.75f) : state == BACK ? 1 - ease(time / 0.5f) : 1.0f;
         float slide = std::sin(std::min(t * 1.6f, 1.0f) * PI) * 0.5f;
-        Vector3 p = Vector3Add(Vector3Lerp(p0, p1, t), {(held % 2 ? 1.0f : -1.0f) * slide, 0, 0});
+        Vector3 p = Vector3Add(Vector3Lerp(p0, p1, t), {((held / 2) % 2 ? 1.0f : -1.0f) * slide, 0, 0});
         float tilt = std::atan2(-fwd.z, -fwd.y);  // from lying flat to facing the camera
         Matrix m = MatrixRotateY(state == LIFT || state == BACK ? t * 2 * PI : 0);
         if (state == INSERT) {

@@ -114,6 +114,7 @@ void Renderer::init() {
     meshes[(int)Prim::Cube] = GenMeshCube(1, 1, 1);
     meshes[(int)Prim::Sphere] = GenMeshSphere(0.5f, 8, 10);
     meshes[(int)Prim::Plane] = GenMeshPlane(1, 1, 8, 8);  // subdivided to tame affine warping
+    planeFine = GenMeshPlane(1, 1, 64, 64);
     meshes[(int)Prim::Cylinder] = GenMeshCylinder(0.5f, 1, 8);
     for (int i = 0; i < SH_COUNT; i++) shapeMeshes[i] = buildShape((Shape)i);
 
@@ -132,6 +133,7 @@ void Renderer::shutdown() {
     UnloadMesh(fxMesh);
     for (auto& [_, m] : models) UnloadModel(m);
     for (auto& m : meshes) UnloadMesh(m);
+    UnloadMesh(planeFine);
     for (auto& m : shapeMeshes) UnloadMesh(m);
     for (auto& t : textures) UnloadTexture(t);  // includes checker
     UnloadShader(shader);
@@ -198,6 +200,13 @@ void Renderer::mesh(Mesh* m, Color c, int tex) {
     q3d.push_back(d);
 }
 
+void Renderer::cullSphere(Vector3 center, float radius) {
+    if (q3d.empty()) return;
+    q3d.back().cull = true;
+    q3d.back().center = center;
+    q3d.back().radius = radius;
+}
+
 void Renderer::mesh(Mesh* m, Matrix transform, Color c, int tex) {
     mesh(m, c, tex);
     q3d.back().transform = transform;
@@ -226,14 +235,16 @@ void Renderer::shape(int s, Matrix transform, Color c, int tex) {
     q3d.push_back(d);
 }
 
-void Renderer::prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex) {
+void Renderer::prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex, float uvTile) {
     Draw3D d;
     d.mesh = &meshes[(int)p];
     d.transform = trs(pos, size, rotDeg);
     d.color = c;
     d.tex = tex;
-    // Tile textures roughly once per 2 world units on planes.
-    if (p == Prim::Plane) d.uvScale = {size.x / 2.0f, size.z / 2.0f};
+    // Planes repeat their texture every `uvTile` world units (2 by default).
+    if (p == Prim::Plane) d.uvScale = {size.x / uvTile, size.z / uvTile};
+    // Big planes: keep each triangle within ~0.75 m (for a 48 m plane) so the PSX texture wobble stays subtle.
+    if (p == Prim::Plane && std::max(size.x, size.z) > 12) d.mesh = &planeFine;
     q3d.push_back(d);
 }
 
@@ -368,10 +379,32 @@ void Renderer::flush() {
     SetShaderValue(shader, locAmbient, &ambient, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader, locViewPos, &camera.position, SHADER_UNIFORM_VEC3);
 
+    // What the camera can see, for skipping draws that were given a bounding sphere: a perspective
+    // view's four side planes, and nothing past the far edge of the fog (it's solid fog colour there).
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+    Vector3 rgt = Vector3Normalize(Vector3CrossProduct(fwd, camera.up));
+    Vector3 upv = Vector3CrossProduct(rgt, fwd);
+    float tv = std::tan(camera.fovy * 0.5f * DEG2RAD), th = tv * (float)target.texture.width / target.texture.height;
+    const Vector3 planes[4] = {
+        Vector3Normalize(Vector3Subtract(Vector3Scale(fwd, th), rgt)), Vector3Normalize(Vector3Add(Vector3Scale(fwd, th), rgt)),
+        Vector3Normalize(Vector3Subtract(Vector3Scale(fwd, tv), upv)), Vector3Normalize(Vector3Add(Vector3Scale(fwd, tv), upv)),
+    };
+    bool perspective = camera.projection == CAMERA_PERSPECTIVE;
+    auto visible = [&](const Draw3D& d) {
+        Vector3 v = Vector3Subtract(d.center, camera.position);
+        if (Vector3Length(v) - d.radius > fogFar) return false;
+        if (!perspective) return true;
+        if (Vector3DotProduct(v, fwd) < -d.radius) return false;
+        for (const Vector3& n : planes)
+            if (Vector3DotProduct(v, n) < -d.radius) return false;
+        return true;
+    };
+
     BeginTextureMode(target);
     ClearBackground(clearColor);
     BeginMode3D(camera);
     for (auto& d : q3d) {
+        if (d.cull && !visible(d)) continue;
         SetShaderValue(shader, locUvScale, &d.uvScale, SHADER_UNIFORM_VEC2);
         if (d.mesh) {
             material.maps[MATERIAL_MAP_DIFFUSE].color = d.color;

@@ -646,6 +646,7 @@ int main(int argc, char** argv) {
         app.applyResToggle();
         if (app.wantDiscs) { app.wantDiscs = false; app.openDiscs(); }
         app.pollDisk();
+        if (app.mode != Mode::Game) script::releaseMouse();
         if (app.mode == Mode::Game) app.gameFrame();
         else if (app.mode == Mode::Discs) app.discFrame();
         else if (app.mode == Mode::Boot) app.bootFrame();

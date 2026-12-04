@@ -77,19 +77,28 @@ const Anim* PyxModel::anim(const std::string& name) const {
     return nullptr;
 }
 
-std::vector<Matrix> PyxModel::groupMatrices(const Anim* a, float t) const {
+std::vector<Matrix> PyxModel::groupMatrices(const Anim* a, float t, const Anim* layer, float lt,
+                                            const std::vector<PoseTurn>* pose) const {
     size_t n = groups.size();
     std::vector<Matrix> local(n), world(n);
     std::vector<int> state(n, 0);  // 0 = todo, 1 = in progress, 2 = done
-    float tt = t;
-    if (a && a->length > 0) tt = a->loop ? std::fmod(std::fmod(t, a->length) + a->length, a->length) : std::clamp(t, 0.0f, a->length);
+    auto wrap = [](const Anim* an, float time) {
+        if (!an || an->length <= 0) return time;
+        return an->loop ? std::fmod(std::fmod(time, an->length) + an->length, an->length) : std::clamp(time, 0.0f, an->length);
+    };
+    float tt = wrap(a, t), ltt = wrap(layer, lt);
     for (size_t i = 0; i < n; i++) {
         const Group& g = groups[i];
         Key k;
-        if (a)
+        const Track* lay = layer ? layer->track(g.name) : nullptr;
+        if (lay) k = sampleTrack(*lay, ltt, layer->length, layer->loop);
+        else if (a)
             if (const Track* tr = a->track(g.name)) k = sampleTrack(*tr, tt, a->length, a->loop);
         Matrix m = MatrixTranslate(-g.pivot.x, -g.pivot.y, -g.pivot.z);
         m = MatrixMultiply(m, MatrixRotateXYZ(Vector3Scale(k.rot, DEG2RAD)));
+        if (pose)
+            for (const PoseTurn& pt : *pose)
+                if (pt.group == (int)i) m = MatrixMultiply(m, MatrixRotateXYZ(Vector3Scale(pt.rot, DEG2RAD)));
         m = MatrixMultiply(m, MatrixTranslate(g.pivot.x + k.offset.x, g.pivot.y + k.offset.y, g.pivot.z + k.offset.z));
         local[i] = m;
     }
@@ -119,11 +128,15 @@ std::vector<Matrix> PyxModel::partMatrices(const Anim* a, float t) const {
 }
 
 void PyxModel::draw(Renderer& r, Matrix base, Color tint, const Anim* a, float t) const {
-    std::vector<Matrix> pm = partMatrices(a, t);
-    for (size_t i = 0; i < parts.size(); i++) {
-        const Part& p = parts[i];
+    drawPosed(r, base, tint, groupMatrices(a, t));
+}
+
+void PyxModel::drawPosed(Renderer& r, Matrix base, Color tint, const std::vector<Matrix>& gm) const {
+    for (const Part& p : parts) {
+        int g = groupIndex(p.group);
+        Matrix m = g >= 0 ? MatrixMultiply(partMatrix(p), gm[g]) : partMatrix(p);
         Color c{(unsigned char)(p.color >> 16), (unsigned char)(p.color >> 8), (unsigned char)p.color, 255};
-        r.shape(p.shape, MatrixMultiply(pm[i], base), ColorTint(c, tint), r.texId(p.tex));
+        r.shape(p.shape, MatrixMultiply(m, base), ColorTint(c, tint), r.texId(p.tex));
     }
 }
 

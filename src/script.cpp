@@ -31,7 +31,9 @@ bool F(int i, py_StackRef argv, float* out) { return py_castfloat32(py_arg(i), o
 bool C(int i, py_StackRef argv, Color* out) {
     if (!py_checktype(py_arg(i), tp_int)) return false;
     unsigned v = (unsigned)py_toint(py_arg(i));
-    *out = Color{(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255};
+    // 0xRRGGBB is solid; anything bigger is 0xAARRGGBB, so 0x80000000 is half-see-through black
+    unsigned char a = v > 0xffffff ? (unsigned char)(v >> 24) : 255;
+    *out = Color{(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, a};
     return true;
 }
 
@@ -103,6 +105,45 @@ bool f_mouse_wheel(int, py_StackRef) {
     return true;
 }
 
+// ---------- mouse lock (mouse-look) ----------
+// mouse_lock() hides the cursor and keeps it in the window; mouse_dx()/mouse_dy() then say how far
+// the mouse moved this frame, in screen pixels (320x240), so turning speed doesn't depend on the
+// window size. The lock is dropped whenever the game stops or restarts (and Esc always stops it).
+bool mouseLocked = false;
+int lockSettle = 0;   // frames to ignore after locking: the cursor warp shows up as one big jump
+Vector2 mouseDelta{};
+
+void readMouseDelta() {
+    mouseDelta = {0, 0};
+    if (!mouseLocked) return;
+    if (lockSettle > 0) { lockSettle--; return; }
+    float s = ui::layout(SCREEN_W, SCREEN_H).scale;
+    Vector2 d = GetMouseDelta();
+    mouseDelta = {d.x / s, d.y / s};
+}
+
+bool f_mouse_lock(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_bool);
+    bool on = py_tobool(py_arg(0));
+    if (on && !mouseLocked) { DisableCursor(); lockSettle = 2; }
+    if (!on && mouseLocked) EnableCursor();
+    mouseLocked = on;
+    py_newnone(py_retval());
+    return true;
+}
+bool f_mouse_locked(int, py_StackRef) {
+    py_newbool(py_retval(), mouseLocked);
+    return true;
+}
+bool f_mouse_dx(int, py_StackRef) {
+    py_newfloat(py_retval(), mouseDelta.x);
+    return true;
+}
+bool f_mouse_dy(int, py_StackRef) {
+    py_newfloat(py_retval(), mouseDelta.y);
+    return true;
+}
+
 // ---------- keyboard text input ----------
 // For games that want a real keyboard (an in-game terminal, a name entry screen) rather than the
 // 6-button pad above. `keyChars` is drained from raylib's char queue once per frame (in update(),
@@ -115,7 +156,9 @@ void captureKeyChars() {
         if (c >= 32 && c < 127) keyChars += (char)c;  // ASCII only: the in-game font has no other glyphs
 }
 
-bool keyCode(const std::string& name, int* out) {
+// A key name to raylib key codes: "a".."z", "0".."9", or a named key. Modifiers ("shift", "ctrl",
+// "alt") match either side of the keyboard, so they give two codes.
+bool keyCode(const std::string& name, int* out, int* out2 = nullptr) {
     // "escape" isn't here: the engine reserves Esc to quit back to the editor, so a script would
     // never see it.
     static const std::unordered_map<std::string, int> names = {
@@ -123,6 +166,19 @@ bool keyCode(const std::string& name, int* out) {
         {"tab", KEY_TAB},     {"space", KEY_SPACE},  {"left", KEY_LEFT},           {"right", KEY_RIGHT},
         {"up", KEY_UP},       {"down", KEY_DOWN},    {"home", KEY_HOME},          {"end", KEY_END},
     };
+    static const std::unordered_map<std::string, std::pair<int, int>> mods = {
+        {"shift", {KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT}},
+        {"ctrl", {KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL}},
+        {"alt", {KEY_LEFT_ALT, KEY_RIGHT_ALT}},
+    };
+    if (out2) *out2 = -1;
+    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z') { *out = KEY_A + (name[0] - 'a'); return true; }
+    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') { *out = KEY_ZERO + (name[0] - '0'); return true; }
+    if (auto m = mods.find(name); m != mods.end()) {
+        *out = m->second.first;
+        if (out2) *out2 = m->second.second;
+        return true;
+    }
     auto it = names.find(name);
     if (it == names.end()) return false;
     *out = it->second;
@@ -131,15 +187,16 @@ bool keyCode(const std::string& name, int* out) {
 
 bool f_key(int argc, py_StackRef argv) {
     PY_CHECK_ARG_TYPE(0, tp_str);
-    int code;
-    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code) && IsKeyDown(code));
+    int code, code2;
+    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code, &code2) && (IsKeyDown(code) || (code2 >= 0 && IsKeyDown(code2))));
     return true;
 }
 bool f_keyp(int argc, py_StackRef argv) {
     PY_CHECK_ARG_TYPE(0, tp_str);
-    int code;
+    int code, code2;
     // auto-repeats while held, like typing - not a single edge-triggered press
-    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code) && (IsKeyPressed(code) || IsKeyPressedRepeat(code)));
+    auto pressed = [](int c) { return c >= 0 && (IsKeyPressed(c) || IsKeyPressedRepeat(c)); };
+    py_newbool(py_retval(), keyCode(py_tostr(py_arg(0)), &code, &code2) && (pressed(code) || pressed(code2)));
     return true;
 }
 bool f_key_chars(int, py_StackRef) {
@@ -198,7 +255,8 @@ bool f_sphere(int argc, py_StackRef argv) {
 bool f_plane(int argc, py_StackRef argv) {
     GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, w); GETF(4, d); GETC(5, c);
     GETT(6, tx);
-    R->prim(Prim::Plane, {x, y, z}, {w, 1, d}, {0, 0, 0}, c, tx);
+    GETF(7, uv);
+    R->prim(Prim::Plane, {x, y, z}, {w, 1, d}, {0, 0, 0}, c, tx, uv > 0 ? uv : 2);
     RET_NONE();
 }
 
@@ -570,8 +628,56 @@ bool f_model(int argc, py_StackRef argv) {
             if (!anim) return ValueError("model '%s' has no animation '%s'", name.c_str(), py_tostr(py_arg(7)));
         }
         GETF(8, at);
+        // layer=: a second animation for the groups it has keys for (legs walk, arms aim)
+        const Anim* layer = nullptr;
+        if (!py_isnone(py_arg(9))) {
+            PY_CHECK_ARG_TYPE(9, tp_str);
+            layer = pm->anim(py_tostr(py_arg(9)));
+            if (!layer) return ValueError("model '%s' has no animation '%s'", name.c_str(), py_tostr(py_arg(9)));
+        }
+        GETF(10, lt);
+        // pose={"group": (rx, ry, rz)}: extra turns on top of the animation, in degrees
+        struct PoseCtx { const PyxModel* m; std::vector<PyxModel::PoseTurn> turns; std::string err; } pc{pm, {}, {}};
+        if (!py_isnone(py_arg(11))) {
+            PY_CHECK_ARG_TYPE(11, tp_dict);
+            bool ok = py_dict_apply(py_arg(11), [](py_Ref k, py_Ref v, void* ctx) -> bool {
+                auto* p = (PoseCtx*)ctx;
+                if (!py_isstr(k)) return TypeError("pose keys must be group names");
+                int g = p->m->groupIndex(py_tostr(k));
+                if (g < 0) return ValueError("pose: no group named '%s'", py_tostr(k));
+                if (!py_istuple(v) && !py_islist(v)) return TypeError("pose values must be (rx, ry, rz)");
+                int len = py_istuple(v) ? py_tuple_len(v) : py_list_len(v);
+                float r[3] = {0, 0, 0};
+                for (int i = 0; i < 3 && i < len; i++) {
+                    py_Ref item = py_istuple(v) ? py_tuple_getitem(v, i) : py_list_getitem(v, i);
+                    if (!py_castfloat32(item, &r[i])) return false;
+                }
+                p->turns.push_back({g, {r[0], r[1], r[2]}});
+                return true;
+            }, &pc);
+            if (!ok) return false;
+        }
         Matrix base = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), MatrixRotateY(-ry * DEG2RAD)), MatrixTranslate(x, y, z));
-        pm->draw(*R, base, c, anim, at);
+        std::vector<Matrix> gm = pm->groupMatrices(anim, at, layer, lt, pc.turns.empty() ? nullptr : &pc.turns);
+        pm->drawPosed(*R, base, c, gm);
+        // attach={"group": "model"}: another model drawn at that group's pivot, following it (a gun in a hand)
+        if (!py_isnone(py_arg(12))) {
+            PY_CHECK_ARG_TYPE(12, tp_dict);
+            struct AttachCtx { const PyxModel* m; const std::vector<Matrix>* gm; Matrix base; Color c; } ac{pm, &gm, base, c};
+            bool ok = py_dict_apply(py_arg(12), [](py_Ref k, py_Ref v, void* ctx) -> bool {
+                auto* a = (AttachCtx*)ctx;
+                if (!py_isstr(k) || !py_isstr(v)) return TypeError("attach must map group names to model names");
+                int g = a->m->groupIndex(py_tostr(k));
+                if (g < 0) return ValueError("attach: no group named '%s'", py_tostr(k));
+                const PyxModel* held = getModel(py_tostr(v));
+                if (!held) return ValueError("attach: no model named '%s'", py_tostr(v));
+                Vector3 pv = a->m->groups[g].pivot;
+                Matrix at = MatrixMultiply(MatrixMultiply(MatrixTranslate(pv.x, pv.y, pv.z), (*a->gm)[g]), a->base);
+                held->draw(*R, at, a->c);
+                return true;
+            }, &ac);
+            if (!ok) return false;
+        }
     } else {
         R->model(name, {x, y, z}, s, -ry, c);  // .obj / .gltf / .iqm file
     }
@@ -769,6 +875,10 @@ void registerApi() {
     py_bind(m, "mouse_btn(i=0)", f_mouse_btn);
     py_bind(m, "mouse_btnp(i=0)", f_mouse_btnp);
     py_bind(m, "mouse_wheel()", f_mouse_wheel);
+    py_bind(m, "mouse_lock(on=True)", f_mouse_lock);
+    py_bind(m, "mouse_locked()", f_mouse_locked);
+    py_bind(m, "mouse_dx()", f_mouse_dx);
+    py_bind(m, "mouse_dy()", f_mouse_dy);
     py_bind(m, "key(name)", f_key);
     py_bind(m, "keyp(name)", f_keyp);
     py_bind(m, "key_chars()", f_key_chars);
@@ -781,9 +891,9 @@ void registerApi() {
     py_bind(m, "light(dx, dy, dz, ambient=0.35)", f_light);
     py_bind(m, "cube(x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)", f_cube);
     py_bind(m, "sphere(x, y, z, r=0.5, color=0xffffff, tex=False)", f_sphere);
-    py_bind(m, "plane(x, y, z, w=10, d=10, color=0xffffff, tex=True)", f_plane);
+    py_bind(m, "plane(x, y, z, w=10, d=10, color=0xffffff, tex=True, uv=2)", f_plane);
     py_bind(m, "cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)", f_cyl);
-    py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0)", f_model);
+    py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)", f_model);
     py_bind(m, "anim_length(model, anim)", f_anim_length);
     py_bind(m, "sfx(name, vol=1)", f_sfx);
     py_bind(m, "music(name=None, vol=0.6)", f_music);
@@ -840,8 +950,15 @@ void init(Renderer* r) {
     py_initialize();
 }
 
+void releaseMouse() {
+    if (mouseLocked) EnableCursor();
+    mouseLocked = false;
+    mouseDelta = {0, 0};
+}
+
 bool load(const std::string& path) {
     lastError.clear();
+    releaseMouse();
     py_resetvm();
     registerApi();
     if (!py_exec(PRELUDE, "<pyx prelude>", EXEC_MODE, py_getmodule("pyx"))) { captureError(); return false; }
@@ -866,6 +983,7 @@ bool load(const std::string& path) {
 
 bool update() {
     captureKeyChars();
+    readMouseDelta();
     if (!callGlobal("_update")) return false;
     world.update(GetFrameTime());
     return true;

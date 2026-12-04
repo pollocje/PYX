@@ -171,7 +171,10 @@ void Map::draw(Renderer& r) {
         Color c{(unsigned char)(b.color >> 16), (unsigned char)(b.color >> 8), (unsigned char)b.color, 255};
         if (b.hidden) continue;
         if (b.live) r.mesh(&meshes[i], b.xf, c, r.texId(b.tex));
-        else r.mesh(&meshes[i], c, r.texId(b.tex));
+        else {
+            r.mesh(&meshes[i], c, r.texId(b.tex));
+            r.cullSphere(Vector3Add(b.min, Vector3Scale(b.size, 0.5f)), Vector3Length(b.size) * 0.5f);
+        }
     }
 }
 

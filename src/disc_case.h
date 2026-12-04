@@ -31,7 +31,7 @@ private:
 
     State state = OPENING;
     float time = 0;           // in this state
-    int spreads = 1, spread = 0, side = 0;
+    int spreads = 1, spread = 0, side = 0, row = 0;  // side: left/right page; row: top/bottom pocket
     std::vector<float> angle;  // each leaf: 0 = lying right, PI = turned left
     float lid = 0;             // 0 closed, PI open
     std::vector<float> lift;   // how far each disc peeks out of its sleeve
@@ -49,15 +49,18 @@ private:
 
     void makeAssets();
     void makeLabel(Disc& d);
-    int slots() const { return spreads * 2; }
-    int slotAt(int s) const { return spread * 2 + s; }
+    // A face is one side of a page (face 0 is inside the lid, the last inside the base); each holds two discs.
+    int faces() const { return spreads * 2; }
+    int slots() const { return faces() * 2; }
+    int slotAt(int s) const { return (spread * 2 + s) * 2 + row; }
     bool hasDisc(int slot) const { return slot >= 0 && slot < (int)discs.size(); }
     void turn(int dir, bool keepSide);
     void pick(int slot);
     void set(State s) { state = s; time = 0; }
     void sound(int kind);
     Camera3D camera() const;
-    float pageAngle(int slot) const;
+    float pageAngle(int face) const;
+    Matrix pageMatrix(int face, float up, float out, float z) const;
     Matrix slotMatrix(int slot) const;
     int slotUnder(Vector2 m) const;
     void browseInput();

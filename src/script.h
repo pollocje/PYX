@@ -11,5 +11,7 @@ bool load(const std::string& path);
 bool update();
 bool draw();
 const std::string& error();
+// Gives the cursor back if the game locked it (the game stopped, or the editor is showing).
+void releaseMouse();
 void shutdown();
 }  // namespace script
