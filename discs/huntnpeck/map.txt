@@ -1,0 +1,23 @@
+pyxmap 1
+world 121622 10 34 0.44 28 -54
+brush -10 -1 -5.2 20 1 10.4 7d5436 desk 1
+brush -10 0 -5.2 20 0.16 0.30 563620 desk 1
+brush -10 -4 -5.4 20 11 0.4 283448 wall 1
+brush -10 -4 -5.2 0.4 11 10.6 222c3e wall 1
+brush 9.6 -4 -5.2 0.4 11 10.6 222c3e wall 1
+brush -4.3 0 -2.6 8.6 0.04 5.2 283c36 mat 0
+brush -4.36 0.01 -2.66 8.72 0.03 0.06 4a6b5e mat 0
+brush -4.36 0.01 2.60 8.72 0.03 0.06 4a6b5e mat 0
+brush -4.36 0.01 -2.60 0.06 0.03 5.20 4a6b5e mat 0
+brush 4.30 0.01 -2.60 0.06 0.03 5.20 4a6b5e mat 0
+brush -6.8 2.8 -4.95 13.6 0.18 1.0 603d26 desk 0
+brush -5.4 2.98 -4.85 0.75 0.90 0.60 4e8468 beige 0
+brush -4.5 2.98 -4.85 0.60 0.75 0.58 c49a48 beige 0
+brush 3.6 2.98 -4.85 0.90 0.70 0.62 804848 beige 0
+brush 4.7 2.98 -4.85 0.65 0.88 0.58 4c6484 beige 0
+thing crt - 0 0.04 -1.55 0 0
+thing lamp - -3.35 0.04 -1.45 38 0
+thing mug - 3.30 0.04 -0.92 -28 0
+thing floppies - 3.38 0.04 -1.85 20 0
+thing camera main_cam 0 3.65 5.15 0 -24
+thing camera title_cam 1.95 3.15 5.15 -18 -22

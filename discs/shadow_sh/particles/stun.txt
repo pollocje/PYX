@@ -1,0 +1,20 @@
+# PYX particle effect - CQC stun stars
+count 14
+rate 20
+life 0.80
+vary 0.3
+speed 2.4
+cone 120
+aim 55
+drag 1.8
+gravity 6
+area 0.22
+spin 640
+bounce 0.3
+size 0.14
+size_end 0.04
+shape cube
+collide 0
+glow 1
+fade 1
+colors ffe850 ffb830 ffffff

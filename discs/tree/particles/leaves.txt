@@ -1,0 +1,20 @@
+# PYX particle effect - fluttering shaken leaves
+count 26
+rate 30
+life 2.4
+vary 0.4
+speed 2.2
+cone 140
+aim -20
+drag 1.8
+gravity 2.2
+area 1.6
+spin 280
+bounce 0.1
+size 0.22
+size_end 0.18
+shape square
+collide 1
+glow 0
+fade 1
+colors 64b852 4a963c 86a844

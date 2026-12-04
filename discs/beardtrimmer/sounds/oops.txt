@@ -1,0 +1,5 @@
+pyxsound 1
+synth saw 0.75 0.005 0.08 0.2 0.06 0.15 0.65
+pattern 8 340
+note 0 66 2
+note 2 61 3

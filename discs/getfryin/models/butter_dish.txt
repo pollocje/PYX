@@ -1,0 +1,10 @@
+pyxmodel 1
+part box 0 0.04 0 0.92 0.08 0.62 0 0 0 b8c4d4 steel -
+part box 0 0.09 -0.28 0.92 0.08 0.06 0 0 0 9aa8ba steel -
+part box 0 0.09 0.28 0.92 0.08 0.06 0 0 0 9aa8ba steel -
+part box -0.43 0.09 0 0.06 0.08 0.52 0 0 0 9aa8ba steel -
+part box 0.43 0.09 0 0.06 0.08 0.52 0 0 0 9aa8ba steel -
+part box -0.14 0.18 0.06 0.48 0.20 0.22 0 6 0 fce068 butter -
+part box 0.16 0.17 -0.10 0.32 0.18 0.20 0 -8 0 ffe87c butter -
+part box 0.28 0.12 0.15 0.14 0.08 0.14 0 18 0 ffe46c butter -
+part box 0.34 0.10 0.12 0.06 0.03 0.42 0 -22 0 d8e2ee steel -

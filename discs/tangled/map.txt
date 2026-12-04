@@ -1,0 +1,28 @@
+pyxmap 1
+world 101622 12 36 0.48 42 -36
+brush -12 -1 -6.0 24 1 12.0 5a4a3c desk 1
+brush -12 0 -6.0 24 0.20 0.35 3c3128 desk 1
+brush -12 0 5.65 24 0.16 0.35 3c3128 desk 1
+brush -12 -5 -6.4 24 14 0.5 2b3546 wall 1
+brush -12 -5 -6.0 0.5 14 12.5 222b3a wall 1
+brush 11.5 -5 -6.0 0.5 14 12.5 222b3a wall 1
+brush -3.7 0 -3.0 7.4 0.05 5.6 254a5c mat 0
+brush -3.78 0.01 -3.08 7.56 0.03 0.08 5888a0 metal 0
+brush -3.78 0.01 2.60 7.56 0.03 0.08 5888a0 metal 0
+brush -3.78 0.01 -3.00 0.08 0.03 5.60 5888a0 metal 0
+brush 3.70 0.01 -3.00 0.08 0.03 5.60 5888a0 metal 0
+brush -7.8 2.3 -5.85 15.6 0.20 1.25 464f5e metal 0
+brush -5.6 0 -5.6 0.25 4.8 0.25 606b7c metal 0
+brush 5.35 0 -5.6 0.25 4.8 0.25 606b7c metal 0
+brush -4.2 2.5 -5.65 1.9 0.55 0.90 364860 chassis 0
+brush -1.8 2.5 -5.65 2.4 0.65 0.92 4c545e chassis 0
+brush 1.2 2.5 -5.65 1.8 0.50 0.88 2c5058 chassis 0
+brush 3.5 2.5 -5.65 1.4 0.72 0.85 52404a chassis 0
+brush -5.9 0 -1.5 1.6 0.08 2.4 363d48 patch 0
+brush 4.3 0 -1.5 1.6 0.08 2.4 363d48 patch 0
+thing lamp - -4.8 0.05 -2.8 32 0
+thing mug - 4.9 0.08 1.2 -24 0
+thing spool_l - -5.1 0.08 0.3 18 0
+thing spool_r - 5.1 0.08 -1.8 -36 0
+thing camera main_cam 0.0 5.35 3.65 0 -56
+thing camera title_cam 2.2 3.85 4.05 -28 -44

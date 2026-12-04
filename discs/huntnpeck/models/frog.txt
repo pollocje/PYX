@@ -1,0 +1,90 @@
+pyxmodel 1
+part box 0 0.24 0.02 0.42 0.26 0.44 0 0 0 46a844 frog body
+part box 0 0.16 -0.02 0.36 0.12 0.38 0 0 0 b8e688 - body
+part wedge 0 0.34 0.12 0.38 0.14 0.24 0 0 0 3c943a frog body
+part box 0 0.35 -0.20 0.40 0.22 0.28 0 0 0 52ba4e frog head
+part box 0 0.26 -0.24 0.34 0.08 0.22 0 0 0 c8f09c - head
+part box 0 0.24 -0.35 0.28 0.04 0.03 0 0 0 245a26 - head
+part ball -0.15 0.54 -0.18 0.18 0.18 0.18 0 0 0 56c44e - head
+part ball 0.15 0.54 -0.18 0.18 0.18 0.18 0 0 0 56c44e - head
+part ball -0.15 0.55 -0.24 0.13 0.13 0.11 0 0 0 fff6c4 - head
+part ball 0.15 0.55 -0.24 0.13 0.13 0.11 0 0 0 fff6c4 - head
+part box -0.15 0.55 -0.30 0.06 0.07 0.04 0 0 0 121820 - head
+part box 0.15 0.55 -0.30 0.06 0.07 0.04 0 0 0 121820 - head
+part box -0.21 0.15 -0.16 0.10 0.22 0.10 0 0 14 409c3e - hand_l
+part box -0.24 0.03 -0.22 0.14 0.06 0.16 0 0 0 58c452 - hand_l
+part box 0.21 0.15 -0.16 0.10 0.22 0.10 0 0 -14 409c3e - hand_r
+part box 0.24 0.03 -0.22 0.14 0.06 0.16 0 0 0 58c452 - hand_r
+part box -0.24 0.16 0.14 0.14 0.20 0.24 18 0 0 388a36 - leg_l
+part box -0.26 0.04 0.08 0.18 0.06 0.24 0 -16 0 58c452 - leg_l
+part box 0.24 0.16 0.14 0.14 0.20 0.24 18 0 0 388a36 - leg_r
+part box 0.26 0.04 0.08 0.18 0.06 0.24 0 16 0 58c452 - leg_r
+group body 0 0.18 0 -
+group head 0 0.30 -0.14 body
+group hand_l -0.20 0.24 -0.16 body
+group hand_r 0.20 0.24 -0.16 body
+group leg_l -0.22 0.18 0.14 body
+group leg_r 0.22 0.18 0.14 body
+anim idle 1.4 1
+key idle body 0 0 0 0 0 0 0
+key idle body 0.7 2 0 0 0 0.025 0
+key idle head 0 0 0 0 0 0 0
+key idle head 0.7 -5 0 0 0 0.015 0
+key idle hand_l 0 0 0 0 0 0 0
+key idle hand_l 0.7 0 0 5 0 0 0
+key idle hand_r 0 0 0 0 0 0 0
+key idle hand_r 0.7 0 0 -5 0 0 0
+anim hop 0.14 0
+key hop body 0 -14 0 0 0 0.04 0
+key hop body 0.06 -22 0 0 0 0.12 0
+key hop body 0.14 4 0 0 0 -0.02 0
+key hop leg_l 0 42 0 0 0 -0.04 0.10
+key hop leg_l 0.07 62 0 0 0 -0.08 0.16
+key hop leg_l 0.14 0 0 0 0 0 0
+key hop leg_r 0 42 0 0 0 -0.04 0.10
+key hop leg_r 0.07 62 0 0 0 -0.08 0.16
+key hop leg_r 0.14 0 0 0 0 0 0
+key hop hand_l 0 -35 0 0 0 0.02 -0.04
+key hop hand_l 0.14 0 0 0 0 0 0
+key hop hand_r 0 -35 0 0 0 0.02 -0.04
+key hop hand_r 0.14 0 0 0 0 0 0
+anim peck 0.18 0
+key peck body 0 12 0 0 0 0.06 0
+key peck body 0.05 24 0 0 0 -0.07 0
+key peck body 0.12 8 0 0 0 -0.03 0
+key peck body 0.18 0 0 0 0 0 0
+key peck head 0 16 0 0 0 0 0
+key peck head 0.05 32 0 0 0 -0.03 -0.04
+key peck head 0.18 0 0 0 0 0 0
+key peck hand_l 0 -30 0 20 0 0.02 0
+key peck hand_l 0.05 35 0 -10 0 -0.04 -0.04
+key peck hand_l 0.18 0 0 0 0 0 0
+key peck hand_r 0 -30 0 -20 0 0.02 0
+key peck hand_r 0.05 35 0 10 0 -0.04 -0.04
+key peck hand_r 0.18 0 0 0 0 0 0
+anim celebrate 0.42 0
+key celebrate body 0 0 0 0 0 0 0
+key celebrate body 0.14 -16 0 0 0 0.34 0
+key celebrate body 0.28 -6 0 0 0 0.14 0
+key celebrate body 0.42 0 0 0 0 0 0
+key celebrate hand_l 0 0 0 0 0 0 0
+key celebrate hand_l 0.14 -110 0 35 0 0.08 0
+key celebrate hand_l 0.42 0 0 0 0 0 0
+key celebrate hand_r 0 0 0 0 0 0 0
+key celebrate hand_r 0.14 -110 0 -35 0 0.08 0
+key celebrate hand_r 0.42 0 0 0 0 0 0
+key celebrate leg_l 0 0 0 0 0 0 0
+key celebrate leg_l 0.14 48 0 0 0 -0.06 0.08
+key celebrate leg_l 0.42 0 0 0 0 0 0
+key celebrate leg_r 0 0 0 0 0 0 0
+key celebrate leg_r 0.14 48 0 0 0 -0.06 0.08
+key celebrate leg_r 0.42 0 0 0 0 0 0
+anim panic 0.26 1
+key panic body 0 0 -6 4 0 0.02 0
+key panic body 0.13 0 6 -4 0 0 0
+key panic head 0 -8 10 0 0 0.02 0
+key panic head 0.13 -4 -10 0 0 0 0
+key panic hand_l 0 -20 0 18 0 0.02 0
+key panic hand_l 0.13 10 0 6 0 0 0
+key panic hand_r 0 10 0 -6 0 0 0
+key panic hand_r 0.13 -20 0 -18 0 0.02 0

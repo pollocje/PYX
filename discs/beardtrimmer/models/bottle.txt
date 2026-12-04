@@ -1,0 +1,5 @@
+pyxmodel 1
+part cyl 0 0.22 0 0.26 0.44 0.26 0 0 0 ffffff - body
+part cyl 0 0.50 0 0.10 0.14 0.10 0 0 0 e6eef6 metal body
+part cyl 0 0.60 0 0.14 0.09 0.14 0 0 0 d4a246 - body
+group body 0 0 0 -

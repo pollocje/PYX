@@ -1,0 +1,7 @@
+pyxmodel 1
+part cyl 0 0.04 0 0.62 0.06 0.62 0 0 0 e8ecee - -
+part cyl 0 0.11 0 0.62 0.06 0.62 0 0 0 f4f6f8 - -
+part cyl 0 0.18 0 0.62 0.06 0.62 0 0 0 e4e8ec - -
+part cyl 0 0.25 0 0.62 0.06 0.62 0 0 0 f8fafc - -
+part cyl 0 0.32 0 0.62 0.06 0.62 0 0 0 eaeef2 - -
+part cyl 0 0.38 0 0.56 0.04 0.56 0 0 0 ffffff - -

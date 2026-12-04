@@ -1,0 +1,3 @@
+pyxmodel 1
+part box 0 0.48 0 0.96 0.96 0.96 0 0 0 d4a872 cardboard -
+part box 0 0.97 0 0.98 0.04 0.98 0 0 0 c0945e cardboard -

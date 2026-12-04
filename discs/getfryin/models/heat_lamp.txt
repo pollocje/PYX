@@ -1,0 +1,4 @@
+pyxmodel 1
+part cyl 0 -0.12 0 0.05 0.30 0.05 0 0 0 586270 steel -
+part cone 0 -0.34 0 0.48 0.28 0.48 0 0 0 c87644 copper -
+part ball 0 -0.44 0 0.22 0.16 0.22 0 0 0 ffd868 - -

@@ -1,0 +1,85 @@
+pyxmodel 1
+part box -0.13 0.28 0 0.18 0.50 0.22 0 0 0 26303c - leg_l
+part box 0.13 0.28 0 0.18 0.50 0.22 0 0 0 26303c - leg_r
+part box -0.13 0.05 -0.04 0.20 0.10 0.30 0 0 0 181c24 - leg_l
+part box 0.13 0.05 -0.04 0.20 0.10 0.30 0 0 0 181c24 - leg_r
+part box 0 0.80 0 0.50 0.56 0.30 0 0 0 36485c - body
+part box 0 0.82 0 0.54 0.40 0.34 0 0 0 242c36 - body
+part box 0 0.56 0 0.54 0.10 0.34 0 0 0 181e26 - body
+part box -0.33 0.80 0 0.15 0.48 0.18 0 0 -6 324254 - arm_l
+part box -0.33 0.54 0 0.14 0.12 0.16 0 0 0 22262e - arm_l
+part box 0.33 0.80 0 0.15 0.48 0.18 0 0 6 324254 - arm_r
+part box 0.33 0.54 0 0.14 0.12 0.16 0 0 0 22262e - arm_r
+part box 0 1.28 0 0.38 0.38 0.36 0 0 0 d8b090 - head
+part box 0 1.44 0.02 0.42 0.14 0.40 0 0 0 3a281e - head
+part box 0 1.38 0 0.42 0.09 0.40 0 0 0 2b4c78 - head
+part box -0.07 1.35 0.26 0.07 0.06 0.26 18 -14 0 2b4c78 - tail
+part box 0.07 1.34 0.28 0.07 0.06 0.30 22 14 0 2b4c78 - tail
+part box -0.08 1.28 -0.19 0.07 0.05 0.02 0 0 0 181e28 - head
+part box 0.08 1.28 -0.19 0.07 0.05 0.02 0 0 0 181e28 - head
+group body 0 0.52 0 -
+group leg_l -0.13 0.52 0 -
+group leg_r 0.13 0.52 0 -
+group arm_l -0.33 1.02 0 body
+group arm_r 0.33 1.02 0 body
+group head 0 1.08 0 body
+group tail 0 1.36 0.18 head
+anim idle 2.0 1
+key idle body 0 0 0 0 0 0 0
+key idle body 1.0 0 0 0 0 0.02 0
+key idle head 0 0 -12 0 0 0 0
+key idle head 1.0 0 12 0 0 0 0
+key idle tail 0 -4 0 0 0 0 0
+key idle tail 1.0 8 0 0 0 0 0
+anim walk 0.55 1
+key walk leg_l 0 34 0 0 0 0 0
+key walk leg_l 0.275 -34 0 0 0 0 0
+key walk leg_r 0 -34 0 0 0 0 0
+key walk leg_r 0.275 34 0 0 0 0 0
+key walk arm_l 0 -28 0 0 0 0 0
+key walk arm_l 0.275 28 0 0 0 0 0
+key walk arm_r 0 28 0 0 0 0 0
+key walk arm_r 0.275 -28 0 0 0 0 0
+key walk body 0 -10 0 0 0 0 0
+key walk body 0.1375 -10 0 0 0 0.05 0
+key walk body 0.275 -10 0 0 0 0 0
+key walk body 0.4125 -10 0 0 0 0.05 0
+key walk tail 0 -10 0 0 0 0 0
+key walk tail 0.275 12 0 0 0 0 0
+anim crouch 1.6 1
+key crouch body 0 -26 0 0 0 -0.26 0
+key crouch body 0.8 -26 0 0 0 -0.24 0
+key crouch leg_l 0 42 0 0 0 -0.20 0.08
+key crouch leg_r 0 -36 0 0 0 -0.20 -0.06
+key crouch arm_l 0 38 0 0 0 0 0
+key crouch arm_r 0 38 0 0 0 0 0
+key crouch head 0 22 0 0 0 0 0
+anim crouch_walk 0.65 1
+key crouch_walk body 0 -28 0 0 0 -0.26 0
+key crouch_walk body 0.325 -28 0 0 0 -0.22 0
+key crouch_walk leg_l 0 48 0 0 0 -0.20 0.06
+key crouch_walk leg_l 0.325 -18 0 0 0 -0.20 -0.04
+key crouch_walk leg_r 0 -18 0 0 0 -0.20 -0.04
+key crouch_walk leg_r 0.325 48 0 0 0 -0.20 0.06
+key crouch_walk arm_l 0 22 0 0 0 0 0
+key crouch_walk arm_l 0.325 50 0 0 0 0 0
+key crouch_walk arm_r 0 50 0 0 0 0 0
+key crouch_walk arm_r 0.325 22 0 0 0 0 0
+key crouch_walk head 0 24 0 0 0 0 0
+anim hack 0.4 1
+key hack body 0 -12 0 0 0 0 0
+key hack arm_l 0 72 8 0 0 0 0
+key hack arm_l 0.2 84 8 0 0 0 0
+key hack arm_r 0 84 -8 0 0 0 0
+key hack arm_r 0.2 72 -8 0 0 0 0
+key hack head 0 -10 0 0 0 0 0
+anim cqc 0.35 0
+key cqc body 0 0 0 0 0 0 0
+key cqc body 0.14 -24 -28 0 0 0 -0.12
+key cqc body 0.35 0 0 0 0 0 0
+key cqc arm_r 0 15 0 0 0 0 0
+key cqc arm_r 0.14 95 25 0 0 0 0
+key cqc arm_r 0.35 15 0 0 0 0 0
+key cqc arm_l 0 0 0 0 0 0 0
+key cqc arm_l 0.14 60 -20 0 0 0 0
+key cqc arm_l 0.35 0 0 0 0 0 0

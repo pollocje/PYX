@@ -1,0 +1,20 @@
+# PYX particle effect - red alert burst
+count 16
+rate 30
+life 0.55
+vary 0.25
+speed 3.4
+cone 95
+aim 65
+drag 2.0
+gravity 4
+area 0.12
+spin 360
+bounce 0.2
+size 0.15
+size_end 0.03
+shape cube
+collide 0
+glow 1
+fade 1
+colors ff3838 ff8838 ffe060

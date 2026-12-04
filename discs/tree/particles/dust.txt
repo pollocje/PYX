@@ -1,0 +1,20 @@
+# PYX particle effect - heavy timber ground impact dust
+count 48
+rate 30
+life 1.5
+vary 0.45
+speed 5.2
+cone 145
+aim 35
+drag 2.4
+gravity 2.5
+area 1.4
+spin 140
+bounce 0.15
+size 0.35
+size_end 0.85
+shape round
+collide 0
+glow 0
+fade 1
+colors c8b896 9a8868 685c48

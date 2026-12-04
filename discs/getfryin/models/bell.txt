@@ -1,0 +1,4 @@
+pyxmodel 1
+part cyl 0 0.02 0 0.34 0.04 0.34 0 0 0 282e38 - -
+part ball 0 0.08 0 0.30 0.20 0.30 0 0 0 d8e2ee steel -
+part cyl 0 0.20 0 0.08 0.06 0.08 0 0 0 e8c448 - -

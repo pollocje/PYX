@@ -1,0 +1,56 @@
+pyxmodel 1
+part box -0.14 0.28 0 0.20 0.52 0.24 0 0 0 525c64 - leg_l
+part box 0.14 0.28 0 0.20 0.52 0.24 0 0 0 525c64 - leg_r
+part box -0.14 0.05 -0.04 0.22 0.10 0.32 0 0 0 202428 - leg_l
+part box 0.14 0.05 -0.04 0.22 0.10 0.32 0 0 0 202428 - leg_r
+part box 0 0.82 0 0.56 0.60 0.36 0 0 0 808c94 - body
+part box 0 0.80 0 0.58 0.42 0.38 0 0 0 384048 - body
+part box 0 0.58 0 0.58 0.10 0.38 0 0 0 22262c - body
+part box -0.36 0.82 0 0.16 0.48 0.20 0 0 -4 78848c - arm_l
+part box 0.36 0.82 0 0.16 0.48 0.20 0 0 4 78848c - arm_r
+part box 0.24 0.72 -0.38 0.10 0.14 0.72 0 -10 0 1e2228 - arm_r
+part box 0.22 0.64 -0.28 0.08 0.14 0.12 0 -10 0 2c3238 - arm_r
+part box 0 1.32 0 0.40 0.40 0.40 0 0 0 646e76 - head
+part box 0 1.44 0.02 0.44 0.20 0.44 0 0 0 424a52 - head
+part box 0 1.30 -0.21 0.30 0.11 0.05 0 0 0 e89c38 - head
+group body 0 0.54 0 -
+group leg_l -0.14 0.54 0 -
+group leg_r 0.14 0.54 0 -
+group arm_l -0.36 1.04 0 body
+group arm_r 0.36 1.04 0 body
+group head 0 1.10 0 body
+anim idle 2.6 1
+key idle head 0 0 -28 0 0 0 0
+key idle head 1.3 0 28 0 0 0 0
+key idle body 0 0 0 0 0 0 0
+key idle body 1.3 0 0 0 0 0.02 0
+key idle arm_r 0 24 0 0 0 0 0
+key idle arm_l 0 28 18 0 0 0 0
+anim walk 0.68 1
+key walk leg_l 0 28 0 0 0 0 0
+key walk leg_l 0.34 -28 0 0 0 0 0
+key walk leg_r 0 -28 0 0 0 0 0
+key walk leg_r 0.34 28 0 0 0 0 0
+key walk arm_r 0 22 0 0 0 0 0
+key walk arm_r 0.34 28 0 0 0 0 0
+key walk arm_l 0 26 16 0 0 0 0
+key walk arm_l 0.34 20 16 0 0 0 0
+key walk body 0 -4 0 0 0 0 0
+key walk body 0.17 -4 0 0 0 0.04 0
+key walk body 0.34 -4 0 0 0 0 0
+key walk body 0.51 -4 0 0 0 0.04 0
+anim alert 0.42 1
+key alert leg_l 0 40 0 0 0 0 0
+key alert leg_l 0.21 -40 0 0 0 0 0
+key alert leg_r 0 -40 0 0 0 0 0
+key alert leg_r 0.21 40 0 0 0 0 0
+key alert body 0 -14 0 0 0 0 0
+key alert body 0.105 -14 0 0 0 0.06 0
+key alert body 0.21 -14 0 0 0 0 0
+key alert body 0.315 -14 0 0 0 0.06 0
+key alert arm_r 0 56 0 0 0 0 0
+key alert arm_l 0 50 22 0 0 0 0
+anim stun 1.0 1
+key stun body 0 -86 0 0 0 -0.34 0
+key stun leg_l 0 -86 0 0 0 -0.34 0
+key stun leg_r 0 -86 0 0 0 -0.34 0

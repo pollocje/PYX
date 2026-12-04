@@ -1,0 +1,9 @@
+pyxmap 1
+world 0c1218 10 34 0.38 35 -55
+brush -16 -0.4 -14 32 0.4 28 32404e floor 1
+brush -16 0 -14 32 2.4 0.5 22303c wall 1
+brush -16 0 13.5 32 2.4 0.5 22303c wall 1
+brush -16 0 -14 0.5 2.4 28 22303c wall 1
+brush 15.5 0 -14 0.5 2.4 28 22303c wall 1
+thing player_start - -10 0 8 0 0
+thing camera title_cam -8 7 12 35 -32

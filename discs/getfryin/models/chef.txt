@@ -1,0 +1,90 @@
+pyxmodel 1
+part box 0 0.45 0 0.86 0.90 0.52 0 0 0 262c38 - body
+part box 0 1.28 0 0.98 0.84 0.54 0 0 0 f0f2f6 apron torso
+part box 0 1.12 -0.28 0.84 0.66 0.04 0 0 0 d8dde6 apron torso
+part box 0 1.48 -0.285 0.58 0.08 0.03 0 0 0 c63a30 - torso
+part box -0.14 1.38 -0.29 0.06 0.06 0.03 0 0 0 2c3442 - torso
+part box 0.14 1.38 -0.29 0.06 0.06 0.03 0 0 0 2c3442 - torso
+part box -0.14 1.22 -0.29 0.06 0.06 0.03 0 0 0 2c3442 - torso
+part box 0.14 1.22 -0.29 0.06 0.06 0.03 0 0 0 2c3442 - torso
+part cyl 0 1.72 0 0.24 0.16 0.24 0 0 0 e2a882 - head
+part box 0 1.98 0 0.52 0.50 0.50 0 0 0 f0b890 - head
+part box -0.13 2.02 -0.26 0.09 0.08 0.04 0 0 0 181c26 - head
+part box 0.13 2.02 -0.26 0.09 0.08 0.04 0 0 0 181c26 - head
+part box -0.14 2.11 -0.26 0.15 0.04 0.04 0 0 10 3c261c - head
+part box 0.14 2.11 -0.26 0.15 0.04 0.04 0 0 -10 3c261c - head
+part box 0 1.94 -0.28 0.11 0.10 0.10 0 0 0 e29c74 - head
+part box -0.11 1.85 -0.275 0.20 0.08 0.06 0 0 -12 3a241a - head
+part box 0.11 1.85 -0.275 0.20 0.08 0.06 0 0 12 3a241a - head
+part cyl 0 2.30 0 0.56 0.24 0.56 0 0 0 f6f6f2 - head
+part cyl 0 2.58 0 0.68 0.36 0.68 0 0 0 ffffff - head
+part ball -0.14 2.78 0.05 0.36 0.28 0.36 0 0 0 ffffff - head
+part ball 0.14 2.78 -0.04 0.36 0.28 0.36 0 0 0 ffffff - head
+part ball 0 2.82 -0.06 0.38 0.26 0.38 0 0 0 f8f8f4 - head
+part box -0.60 1.34 -0.06 0.26 0.62 0.26 12 0 10 eef0f6 apron l_arm
+part box -0.64 1.02 -0.18 0.20 0.20 0.22 0 0 0 f0b890 - l_arm
+part box 0.60 1.38 -0.14 0.26 0.60 0.26 32 0 -12 eef0f6 apron r_arm
+part box 0.64 1.12 -0.34 0.20 0.20 0.22 0 0 0 f0b890 - r_arm
+part box 0.64 1.14 -0.62 0.07 0.06 0.44 0 0 0 282e38 - r_arm
+part box 0.64 1.14 -0.94 0.24 0.03 0.28 0 0 0 d2dce8 steel r_arm
+group body 0 0 0 -
+group torso 0 0.90 0 body
+group head 0 1.72 0 torso
+group l_arm -0.52 1.60 0 torso
+group r_arm 0.52 1.60 0 torso
+anim idle 1.8 1
+key idle torso 0 0 0 0 0 0 0
+key idle torso 0.9 2 0 0 0 0.03 0
+key idle head 0 2 -6 0 0 0 0
+key idle head 0.9 -2 6 0 0 0 0
+key idle r_arm 0 0 0 0 0 0 0
+key idle r_arm 0.45 -8 0 0 0 0 0
+key idle r_arm 0.9 4 0 0 0 0 0
+key idle r_arm 1.35 -6 0 0 0 0 0
+anim happy 1.1 0
+key happy torso 0 0 0 0 0 0 0
+key happy torso 0.2 -8 0 0 0 0.14 0
+key happy torso 0.5 4 0 0 0 0.04 0
+key happy torso 0.8 -5 0 0 0 0.10 0
+key happy torso 1.1 0 0 0 0 0 0
+key happy head 0 0 0 0 0 0 0
+key happy head 0.25 -12 0 0 0 0 0
+key happy head 0.55 10 0 0 0 0 0
+key happy head 0.85 -8 0 0 0 0 0
+key happy head 1.1 0 0 0 0 0 0
+key happy r_arm 0 0 0 0 0 0 0
+key happy r_arm 0.22 -72 0 -18 0 0.08 0
+key happy r_arm 0.55 -52 0 -8 0 0.04 0
+key happy r_arm 0.82 -68 0 -16 0 0.06 0
+key happy r_arm 1.1 0 0 0 0 0 0
+key happy l_arm 0 0 0 0 0 0 0
+key happy l_arm 0.25 -55 0 18 0 0.05 0
+key happy l_arm 0.75 -45 0 14 0 0.04 0
+key happy l_arm 1.1 0 0 0 0 0 0
+anim angry 1.2 0
+key angry torso 0 0 0 0 0 0 0
+key angry torso 0.16 14 0 0 0 -0.05 -0.06
+key angry torso 0.45 10 0 0 0 0.03 -0.05
+key angry torso 0.75 15 0 0 0 -0.04 -0.06
+key angry torso 1.2 0 0 0 0 0 0
+key angry head 0 0 0 0 0 0 0
+key angry head 0.18 8 -18 0 0 0 0
+key angry head 0.42 8 18 0 0 0 0
+key angry head 0.68 8 -16 0 0 0 0
+key angry head 0.92 6 12 0 0 0 0
+key angry head 1.2 0 0 0 0 0 0
+key angry r_arm 0 0 0 0 0 0 0
+key angry r_arm 0.14 -45 0 0 0 0 0
+key angry r_arm 0.28 32 0 0 0 0 0
+key angry r_arm 0.48 -40 0 0 0 0 0
+key angry r_arm 0.64 30 0 0 0 0 0
+key angry r_arm 1.2 0 0 0 0 0 0
+anim impatient 0.7 1
+key impatient torso 0 5 0 0 0 0 0
+key impatient torso 0.35 7 0 0 0 0.02 0
+key impatient head 0 4 -10 0 0 0 0
+key impatient head 0.35 4 -4 0 0 0 0
+key impatient r_arm 0 -16 0 0 0 0 0
+key impatient r_arm 0.18 14 0 0 0 0 0
+key impatient r_arm 0.35 -16 0 0 0 0 0
+key impatient r_arm 0.53 14 0 0 0 0 0

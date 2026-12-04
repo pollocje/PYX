@@ -1,0 +1,20 @@
+# PYX particle effect - wall knock sound ripple
+count 14
+rate 20
+life 0.48
+vary 0.18
+speed 2.8
+cone 160
+aim 5
+drag 2.8
+gravity 0
+area 0.18
+spin 180
+bounce 0
+size 0.13
+size_end 0.03
+shape cube
+collide 0
+glow 1
+fade 1
+colors 70e0c0 40b8ff d0f8ff
