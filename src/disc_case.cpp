@@ -373,8 +373,10 @@ Camera3D DiscCase::camera() const {
     Camera3D c{};
     float k = ease(lid / PI);
     // closed: look at the lid; open: centered over both pages
-    c.target = {(1 - k) * PAGE_X, 0.1f, 0.08f};
-    c.position = {(1 - k) * PAGE_X, 7.6f - (1 - k) * 0.9f, 2.7f};  // high enough for two rows of discs
+    // open, the case sits between the title bar and the bottom bar, so aim a little below its middle
+    float dz = k * 0.4f;
+    c.target = {(1 - k) * PAGE_X, 0.1f, 0.08f + dz};
+    c.position = {(1 - k) * PAGE_X, 7.6f + k * 0.4f - (1 - k) * 0.9f, 2.7f + dz};  // high enough for two rows of discs
     c.up = {0, 1, 0};
     c.fovy = 45;
     c.projection = CAMERA_PERSPECTIVE;
