@@ -108,7 +108,7 @@ bool f_mouse_wheel(int, py_StackRef) {
 // ---------- mouse lock (mouse-look) ----------
 // mouse_lock() hides the cursor and keeps it in the window; mouse_dx()/mouse_dy() then say how far
 // the mouse moved this frame, in screen pixels (320x240), so turning speed doesn't depend on the
-// window size. The lock is dropped whenever the game stops or restarts (and Esc always stops it).
+// window size. The lock is dropped whenever the game stops or restarts, and Esc always drops it.
 bool mouseLocked = false;
 int lockSettle = 0;   // frames to ignore after locking: the cursor warp shows up as one big jump
 Vector2 mouseDelta{};
@@ -159,9 +159,8 @@ void captureKeyChars() {
 // A key name to raylib key codes: "a".."z", "0".."9", or a named key. Modifiers ("shift", "ctrl",
 // "alt") match either side of the keyboard, so they give two codes.
 bool keyCode(const std::string& name, int* out, int* out2 = nullptr) {
-    // "escape" isn't here: the engine reserves Esc to quit back to the editor, so a script would
-    // never see it.
     static const std::unordered_map<std::string, int> names = {
+        {"escape", KEY_ESCAPE}, {"esc", KEY_ESCAPE},
         {"enter", KEY_ENTER}, {"return", KEY_ENTER}, {"backspace", KEY_BACKSPACE}, {"delete", KEY_DELETE},
         {"tab", KEY_TAB},     {"space", KEY_SPACE},  {"left", KEY_LEFT},           {"right", KEY_RIGHT},
         {"up", KEY_UP},       {"down", KEY_DOWN},    {"home", KEY_HOME},          {"end", KEY_END},
@@ -205,7 +204,10 @@ bool f_key_chars(int, py_StackRef) {
 }
 
 // ---------- time / random ----------
-bool f_t(int, py_StackRef) { py_newfloat(py_retval(), GetTime()); return true; }
+// Game time stands still while the quit prompt is up (pause()), so cooldowns and timers don't jump.
+double clockOffset = 0, pausedAt = -1;
+double gameTime() { return (pausedAt >= 0 ? pausedAt : GetTime()) - clockOffset; }
+bool f_t(int, py_StackRef) { py_newfloat(py_retval(), gameTime()); return true; }
 bool f_dt(int, py_StackRef) { py_newfloat(py_retval(), GetFrameTime()); return true; }
 bool f_rnd(int argc, py_StackRef argv) {
     GETF(0, n);
@@ -963,6 +965,24 @@ void init(Renderer* r) {
     py_initialize();
 }
 
+bool lockBeforePause = false;
+
+void pause(bool on) {
+    if (on == (pausedAt >= 0)) return;
+    audio::setPaused(on);
+    if (on) {
+        pausedAt = GetTime();
+        lockBeforePause = mouseLocked;
+        if (mouseLocked) { EnableCursor(); mouseLocked = false; }
+    } else {
+        clockOffset += GetTime() - pausedAt;
+        pausedAt = -1;
+        if (lockBeforePause) { DisableCursor(); mouseLocked = true; lockSettle = 2; }
+        lockBeforePause = false;
+    }
+    mouseDelta = {0, 0};
+}
+
 void releaseMouse() {
     if (mouseLocked) EnableCursor();
     mouseLocked = false;
@@ -971,6 +991,7 @@ void releaseMouse() {
 
 bool load(const std::string& path) {
     lastError.clear();
+    pause(false);
     releaseMouse();
     py_resetvm();
     registerApi();
@@ -996,6 +1017,7 @@ bool load(const std::string& path) {
 
 bool update() {
     captureKeyChars();
+    if (IsKeyPressed(KEY_ESCAPE)) releaseMouse();  // never stuck without a cursor; the game sees "escape" too
     readMouseDelta();
     if (!callGlobal("_update")) return false;
     world.update(GetFrameTime());

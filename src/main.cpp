@@ -22,6 +22,8 @@
 #include "script.h"
 #include "ui.h"
 #include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -316,6 +318,7 @@ struct App {
     }
 
     void runGame() {
+        quitAsk = false;
         if (code.dirty()) {
             code.save();
             mtime = GetFileModTime(MAIN_PY);
@@ -333,6 +336,8 @@ struct App {
     }
 
     void stopGame() {
+        quitAsk = false;
+        script::pause(false);
         audio::stopAll();
         mode = Mode::Editor;
         if (fromDiscs) openDiscs();
@@ -490,8 +495,85 @@ struct App {
         present(canvas.texture, EDIT_W, EDIT_H);
     }
 
+    // ---- Ctrl+Q: "Would you like to quit this game?" ----
+    // The game freezes (time, sound, its picture) under the question until you pick YES or NO.
+    bool quitAsk = false;
+    bool quitYes = false;           // which answer is picked; NO to start with
+    RenderTexture2D frozen{};       // the game's last frame, drawn under the question
+
+    Rectangle quitButton(bool yes) const { return {yes ? 104.0f : 172.0f, 128, 44, 16}; }
+
+    void openQuitPrompt() {
+        quitAsk = true;
+        quitYes = false;
+        script::pause(true);
+        if (!frozen.id) frozen = LoadRenderTexture(SCREEN_W, SCREEN_H);
+        BeginTextureMode(frozen);  // render textures are stored upside down: flip on the way in, and on the way out
+        DrawTextureRec(renderer.output(), {0, 0, (float)SCREEN_W, -(float)SCREEN_H}, {0, 0}, WHITE);
+        EndTextureMode();
+    }
+
+    // What was answered this frame: 0 nothing yet, 1 YES, 2 NO.
+    int quitAnswer(Vector2 m) {
+        bool left = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT);
+        bool right = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT);
+        if (left || right || IsKeyPressed(KEY_TAB)) quitYes = left ? true : right ? false : !quitYes;
+        if (IsKeyPressed(KEY_Y)) return 1;
+        if (IsKeyPressed(KEY_N) || IsKeyPressed(KEY_ESCAPE) || IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) ||
+            (modDown() && IsKeyPressed(KEY_Q)))
+            return 2;
+        for (int yes = 0; yes < 2; yes++) {
+            if (!CheckCollisionPointRec(m, quitButton(yes))) continue;
+            if (GetMouseDelta().x || GetMouseDelta().y) quitYes = yes;
+            // on release, so the click doesn't carry on into the game as a held button
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) return yes ? 1 : 2;
+        }
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) ||
+            IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))
+            return quitYes ? 1 : 2;
+        return 0;
+    }
+
+    // One frame of the prompt. Every frame presents, whatever happens: presenting is also what reads the
+    // next input, so skipping it would leave the key that was just pressed "pressed" forever.
+    void quitPromptFrame(bool justOpened) {
+        Vector2 m = mouse(SCREEN_W, SCREEN_H);
+        int answer = justOpened ? 0 : quitAnswer(m);
+        BeginTextureMode(renderer.rt());
+        DrawTextureRec(frozen.texture, {0, 0, (float)SCREEN_W, -(float)SCREEN_H}, {0, 0}, WHITE);
+        if (answer == 0) {  // the frozen game, dimmed, with the question on a panel
+            DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 150});
+            DrawRectangle(36, 82, 248, 76, {20, 22, 28, 255});
+            DrawRectangleLines(36, 82, 248, 76, {200, 196, 170, 255});
+            const char* q = "Would you like to quit this game?";
+            DrawTextEx(font(), q, {(float)(SCREEN_W / 2 - (int)strlen(q) * 7 / 2), 100}, FONT_SIZE, 0, {230, 226, 210, 255});
+            for (int yes = 1; yes >= 0; yes--) {
+                Rectangle b = quitButton(yes);
+                bool on = quitYes == (bool)yes;
+                DrawRectangleRec(b, on ? Color{200, 196, 170, 255} : Color{44, 48, 58, 255});
+                const char* s = yes ? "YES" : "NO";
+                DrawTextEx(font(), s, {b.x + b.width / 2 - (float)strlen(s) * 7 / 2, b.y + 2}, FONT_SIZE, 0,
+                           on ? Color{20, 22, 28, 255} : Color{170, 174, 184, 255});
+            }
+            // a cursor of its own: the game's may have been hidden
+            DrawRectangle((int)m.x, (int)m.y, 1, 7, WHITE);
+            DrawRectangle((int)m.x, (int)m.y, 5, 1, WHITE);
+            DrawRectangle((int)m.x + 1, (int)m.y + 1, 1, 4, WHITE);
+        }
+        EndTextureMode();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (answer == 1) stopGame();
+        if (answer == 2) {
+            quitAsk = false;
+            script::pause(false);
+        }
+    }
+
+    int askQuitAt = 0;  // --ask-quit N: open the prompt by itself on frame N (screenshot tests)
+
     void gameFrame() {
-        if (IsKeyPressed(KEY_ESCAPE)) { stopGame(); return; }
+        if (quitAsk) { quitPromptFrame(false); return; }
+        if ((modDown() && IsKeyPressed(KEY_Q)) || (askQuitAt && --askQuitAt == 0)) { openQuitPrompt(); quitPromptFrame(true); return; }
         if (modDown() && IsKeyPressed(KEY_R)) {  // restart
             bool keep = fromDiscs;
             runGame();
@@ -552,6 +634,7 @@ int main(int argc, char** argv) {
     std::string shotPath;
     int shotFrames = 120;  // --shot out.png : run ~2s, save a screenshot, quit (for testing)
     bool startRunning = false;
+    int askQuit = 0;
     int res = 0;  // 0 = remembered setting; --res 1|2 overrides (testing)
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -559,6 +642,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
+        else if (a == "--ask-quit" && i + 1 < argc) askQuit = std::atoi(argv[++i]);  // open the quit prompt on frame N
         else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
@@ -633,6 +717,7 @@ int main(int argc, char** argv) {
         }
     if (startRunning) app.runGame();
     else if (shotPath.empty()) app.startSplash();  // test runs go straight to the editor
+    app.askQuitAt = askQuit;
 
     int frame = 0;
     while (true) {
@@ -668,6 +753,7 @@ int main(int argc, char** argv) {
     ui::unloadFont();
     script::shutdown();
     UnloadRenderTexture(app.canvas);
+    if (app.frozen.id) UnloadRenderTexture(app.frozen);
     app.discCase.unload();
     app.boot.unload();
     app.renderer.shutdown();

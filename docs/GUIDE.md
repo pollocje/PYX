@@ -40,7 +40,7 @@ you write your game in **Python**, build levels in the **map editor**, make char
 | **Windows** | Unzip `PYX-windows.zip` and double-click **PYX/PYX.exe**. If you see "Windows protected your PC", click **More info**, then **Run anyway**. |
 
 PYX opens the **demo** game in the editor. Press **Cmd+R** (or click the green **RUN** button) to play it:
-arrow keys to move, **Z** to jump, **X** to switch cameras. Press **Esc** to come back to the editor.
+arrow keys to move, **Z** to jump, **X** to switch cameras. Press **Ctrl+Q** and answer **YES** to come back to the editor.
 
 ### Where your work is saved
 
@@ -75,7 +75,7 @@ Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 | Shortcut | What it does |
 |---|---|
 | **Cmd+R** | Save everything and run the game |
-| **Esc** (in game) | Stop the game and return to the editor |
+| **Ctrl+Q** (in game) | Ask "Would you like to quit this game?": **YES** returns to the editor, **NO** carries on. The game is paused (time, sound) while it asks. Pick with the mouse, **←/→** and **Enter**, or **Y**/**N** |
 | **Cmd+R** (in game) | Restart the game |
 | **Cmd+S** | Save everything (code, map, current model, current sound) |
 | **Cmd+1 … Cmd+6** | Switch to Code / Map / Model / Sound / Paint / FX |
@@ -512,7 +512,7 @@ music(None)             # stop the music
 stop_sounds()           # stop everything
 ```
 
-Sounds stop when you leave the game with **Esc**.
+Sounds stop when you quit the game with **Ctrl+Q**.
 
 ---
 
@@ -602,8 +602,8 @@ For games that need more keys than the 6 buttons:
 | `key_chars()` | the text typed this frame, for name entry or an in-game terminal |
 
 `name` is a letter (`"e"`), a digit (`"3"`), `"shift"`, `"ctrl"`, `"alt"`, `"space"`, `"enter"`, `"tab"`,
-`"backspace"`, `"delete"`, the arrows `"left"` `"right"` `"up"` `"down"`, `"home"` or `"end"`. Esc always
-quits back to the editor, so games never see it.
+`"backspace"`, `"delete"`, `"escape"`, the arrows `"left"` `"right"` `"up"` `"down"`, `"home"` or `"end"`.
+Esc is the game's to use (closing a menu, say); quitting is **Ctrl+Q**, which games never see.
 
 ### Mouse
 
@@ -625,7 +625,7 @@ if mouse_btnp(0) and not mouse_locked():
 yaw -= mouse_dx() * 0.3   # degrees per pixel
 ```
 
-The lock is dropped whenever the game stops or restarts, and Esc always gets the cursor back.
+The lock is dropped whenever the game stops or restarts, and Esc always gets the cursor back (the game still sees the key).
 
 ### Time and random
 
@@ -811,7 +811,7 @@ demo/
 - **The disc case:** press **F9** or click **DISCS** to open a CD wallet with all your games, four to a spread (two per page).
   Flip pages by dragging, scrolling, or with **←/→**; **↑/↓** pick the top or bottom disc; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
   in the editor and **Esc** puts it back. A gamepad works too. Playing a disc shows the
-  PYX boot screen first (any button skips it, **Esc** goes back). **Esc** in a game started this way returns to the case.
+  PYX boot screen first (any button skips it, **Esc** goes back). Quitting a game started this way (**Ctrl+Q**, **YES**) returns to the case.
   Each disc's title is the first line of `main.py` if that's a short comment (24 characters or fewer), else the folder
   name. To make your own label, paint a texture named `disc` (save it before opening the case).
 - **Switching discs:** click **DRIVE** at the bottom of the sidebar (or press **Cmd+O**) to see every disc

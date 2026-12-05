@@ -72,7 +72,7 @@ PYX opens in the editor. `--run` starts the game directly.
 **Editor** (Cmd or Ctrl): `R` save + run · `S` save all · `1-6` switch tab (Code / Map / Model / Sound / Paint / FX) · `O` open another disc
 **Code**: `Z` undo · `Shift+Z`/`Y` redo · `C X V` clipboard · `A` select all · `/` toggle comment ·
 `Tab`/`Shift+Tab` indent · `Alt+←→` word jump · `Cmd+←→↑↓` line/file ends · double-click selects a word
-**Game**: `Esc` back to the editor · `Cmd+R` restart. Errors jump to the failing line.
+**Game**: `Ctrl+Q` quit (asks first) · `Cmd+R` restart. Errors jump to the failing line.
 `F11` fullscreen anywhere. `F10` (or **RES** in the sidebar) switches the editor between 480x360 and 1280x960 (with a bigger window). `F9` (or **DISCS**) opens the disc case: pick a disc by flipping through a CD wallet. Editing `main.py` in an external editor also works (hot reload).
 
 ## Sharing discs

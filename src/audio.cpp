@@ -20,12 +20,14 @@ int nextId = 1;
 AudioStream stream{};
 bool ready = false;
 std::atomic<bool> muted{false};
+std::atomic<bool> paused{false};
 constexpr float MASTER = 0.8f;
 
 // Runs on the audio thread: mix every playing instance into the output.
 void mixCallback(void* out, unsigned int frames) {
     float* o = (float*)out;
     std::fill(o, o + frames, 0.0f);
+    if (paused) return;  // silence, and nothing moves on
     std::lock_guard<std::mutex> lock(mtx);
     for (Instance& in : instances) {
         const std::vector<float>& b = *in.buf;
@@ -65,6 +67,7 @@ void shutdown() {
 }
 
 void setMuted(bool m) { muted = m; }
+void setPaused(bool p) { paused = p; }
 
 int play(Buffer buf, bool loop, bool music, float vol, double startSeconds) {
     if (!ready || !buf || buf->empty()) return 0;

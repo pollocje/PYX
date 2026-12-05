@@ -16,6 +16,7 @@ int play(Buffer buf, bool loop, bool music = false, float vol = 1.0f, double sta
 void stop(int id);
 void stopMusic();
 void stopAll();
+void setPaused(bool p);  // hold every sound where it is (the quit prompt), then carry on
 bool isPlaying(int id);
 double position(int id);  // seconds into the buffer, -1 if not playing
 }  // namespace audio
