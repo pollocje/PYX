@@ -133,6 +133,15 @@ std::string discTitle(const std::string& disc) {
     return t;
 }
 
+// The stitching round each pocket says who made the disc in it.
+Color stitchColor(const std::string& creator) {
+    std::string c = creator;
+    for (char& ch : c) ch = (char)std::tolower((unsigned char)ch);
+    if (c == "venty") return ui::hex(0xff78c8);   // pink
+    if (c == "dingle") return ui::hex(0x4a9cff);  // blue
+    return ui::hex(0x8b9bb4);                     // anyone else, or an empty pocket
+}
+
 // Optional creator metadata stored in disc.txt (`creator <name>` or `author <name>`).
 std::string discCreator(const std::string& disc) {
     std::ifstream in("../" + disc + "/disc.txt");
@@ -173,6 +182,19 @@ void DiscCase::makeAssets() {
             }
         discMesh = b.build();
     }
+    {  // stitching round a pocket: 36 short dashes (drawn per pocket, so each can have its creator's colour)
+        Builder b;
+        float px = ART / (2 * PAGE_R);  // page texture pixels per unit
+        float r = (DISC_S * px + 7) / px, w = 0.022f;
+        auto uv = [](Vector3) { return Vector2{0.5f, 0.5f}; };
+        for (int i = 0; i < 36; i++) {
+            float a0 = (i * 10 - 2.5f) * DEG2RAD, a1 = (i * 10 + 2.5f) * DEG2RAD;
+            auto p = [&](float a, float rr) { return Vector3{std::cos(a) * rr, 0, std::sin(a) * rr}; };
+            b.tri(p(a0, r - w), p(a1, r - w), p(a1, r + w), {0, 1, 0}, uv);
+            b.tri(p(a0, r - w), p(a1, r + w), p(a0, r + w), {0, 1, 0}, uv);
+        }
+        stitchMesh = b.build();
+    }
     {
         Builder b;
         auto o = outline(PAGE_R, PAGE_H, 0.45f);
@@ -204,11 +226,7 @@ void DiscCase::makeAssets() {
         for (int k = 0; k < 2; k++) {
             float cy = ART + (k ? 1 : -1) * SLOT_Z * (2 * ART) / (2 * PAGE_H);
             float pr = DISC_S * px + 4;
-            DrawCircle(ART / 2, (int)cy, pr, ui::hex(0x32343f));  // the pocket
-            for (int i = 0; i < 72; i += 2) {                     // stitching
-                float a = i * 5 * DEG2RAD, c = (i + 1) * 5 * DEG2RAD;
-                DrawLineEx({64 + std::cos(a) * (pr + 3), cy + std::sin(a) * (pr + 3)}, {64 + std::cos(c) * (pr + 3), cy + std::sin(c) * (pr + 3)}, 1, ui::hex(0x8b9bb4));
-            }
+            DrawCircle(ART / 2, (int)cy, pr, ui::hex(0x32343f));  // the pocket (its stitching is stitchMesh)
         }
     });
     coverTex = paint(ART, 2 * ART, [] {  // the case is taller than wide, and so is this
@@ -336,7 +354,7 @@ void DiscCase::unload() {
     discs.clear();
     if (!made) return;
     made = false;
-    for (Mesh* m : {&discMesh, &leafMesh, &shellMesh}) UnloadMesh(*m);
+    for (Mesh* m : {&discMesh, &leafMesh, &shellMesh, &stitchMesh}) UnloadMesh(*m);
     for (Texture2D* t : {&leafTex, &coverTex, &sheenTex, &dataTex, &tableTex, &filmTex}) UnloadTexture(*t);
 }
 
@@ -616,6 +634,16 @@ void DiscCase::drawScene() {
         R->meshTex(&leafMesh, m, WHITE, leafTex);
     }
 
+    // stitching round every pocket on pages that can be seen, in the colour of whoever made the disc in it
+    for (int s = 0; s < slots(); s++) {
+        int f = s / 2;
+        float a = pageAngle(f);
+        bool moving = a > 0.02f && a < PI - 0.02f;
+        bool near = std::abs(f / 2 - spread) <= 1 || std::abs((f + 1) / 2 - spread) <= 1;
+        if (!near && !moving) continue;
+        Color c = stitchColor(hasDisc(s) ? discs[s].creator : "");
+        R->mesh(&stitchMesh, pageMatrix(f, 0.009f, 0, s % 2 ? SLOT_Z : -SLOT_Z), c, 0);
+    }
     // discs on pages that can be seen
     for (int s = 0; s < slots(); s++) {
         if (!hasDisc(s) || s == held) continue;

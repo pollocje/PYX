@@ -25,7 +25,7 @@ private:
     Renderer* R = nullptr;
     std::vector<Disc> discs;
     std::string current, picked;
-    Mesh discMesh{}, leafMesh{}, shellMesh{};
+    Mesh discMesh{}, leafMesh{}, shellMesh{}, stitchMesh{};
     Texture2D leafTex{}, coverTex{}, sheenTex{}, dataTex{}, tableTex{}, filmTex{};
     bool made = false;
 
