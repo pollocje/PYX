@@ -42,7 +42,8 @@ struct Draw2D {
     Color color;
     std::string text;
     int tex = 0;
-    Rectangle src{};  // Image: the part of the texture to draw (w or h < 0 flips it)
+    Rectangle src{};
+    bool small = false;  // Text: the tiny 3x5 capitals instead of ProggyClean  // Image: the part of the texture to draw (w or h < 0 flips it)
 };
 
 class Renderer {
@@ -73,7 +74,7 @@ public:
     void particle(const Particle3D& p) { qfx.push_back(p); }
     void rect(int x, int y, int w, int h, Color c);
     void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
-    void text(const std::string& s, int x, int y, Color c);
+    void text(const std::string& s, int x, int y, Color c, bool small = false);
 
     void resetFrameState();
     // Executes queued commands into the low-res target.

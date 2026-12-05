@@ -103,8 +103,30 @@ def jeans(d):  # folded jeans, 2x2
     d.line((21, 35, 34, 35), fill=dark)
 
 
-ICONS = [None, None, beans, chips, water, bandage, pills, tshirt, hoodie, jeans]  # 0, 1: magazines
-SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2)]
+def rounds(d, n, h, tip, x0=2, y0=1):
+    """A row of loose cartridges in the top half of the cell (the stack's count goes bottom right):
+    brass cases, copper tips."""
+    brass, light, dark, copper = (212, 166, 64), (240, 210, 120), (150, 110, 40), (186, 110, 60)
+    for i in range(n):
+        x = x0 + i * 4
+        d.rectangle((x, y0 + tip, x + 2, y0 + h), fill=brass)
+        d.line((x, y0 + tip, x, y0 + h), fill=light)
+        d.line((x, y0 + h, x + 2, y0 + h), fill=dark)
+        d.rectangle((x, y0 + 1, x + 2, y0 + tip - 1), fill=copper)
+        d.point((x + 1, y0), fill=copper)
+
+
+def ammo_pistol(d):  # short, round-nosed, two rows
+    rounds(d, 3, 5, 2, 3, 0)
+    rounds(d, 4, 5, 2, 1, 5)
+
+
+def ammo_rifle(d):  # long and pointed
+    rounds(d, 4, 11, 4, 1, 0)
+
+
+ICONS = [None, None, beans, chips, water, bandage, pills, tshirt, hoodie, jeans, ammo_pistol, ammo_rifle]  # 0, 1: mags
+SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2), (1, 1), (1, 1)]
 
 
 def main():

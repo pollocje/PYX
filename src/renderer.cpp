@@ -266,7 +266,49 @@ void Renderer::model(const std::string& path, Vector3 pos, float scale, float ro
 }
 
 void Renderer::rect(int x, int y, int w, int h, Color c) { q2d.push_back({Draw2D::Rect, x, y, w, h, c, {}}); }
-void Renderer::text(const std::string& s, int x, int y, Color c) { q2d.push_back({Draw2D::Text, x, y, 0, 0, c, s}); }
+void Renderer::text(const std::string& s, int x, int y, Color c, bool small) {
+    Draw2D d{Draw2D::Text, x, y, 0, 0, c, s};
+    d.small = small;
+    q2d.push_back(d);
+}
+
+// A tiny pixel font for HUD labels: 3x5 capitals, digits and common punctuation, 4 px a character.
+// Each glyph is 5 rows of 3 pixels, top to bottom. Lower case is drawn as capitals; anything else as '?'.
+namespace {
+const char* smallGlyph(char ch) {
+    static const std::unordered_map<char, const char*> g = {
+        {'A', "010101111101101"}, {'B', "110101110101110"}, {'C', "011100100100011"}, {'D', "110101101101110"},
+        {'E', "111100110100111"}, {'F', "111100110100100"}, {'G', "011100101101011"}, {'H', "101101111101101"},
+        {'I', "111010010010111"}, {'J', "001001001101010"}, {'K', "101101110101101"}, {'L', "100100100100111"},
+        {'M', "101111111101101"}, {'N', "101111111111101"}, {'O', "010101101101010"}, {'P', "110101110100100"},
+        {'Q', "010101101110011"}, {'R', "110101110101101"}, {'S', "011100010001110"}, {'T', "111010010010010"},
+        {'U', "101101101101111"}, {'V', "101101101101010"}, {'W', "101101111111101"}, {'X', "101101010101101"},
+        {'Y', "101101010010010"}, {'Z', "111001010100111"}, {'0', "111101101101111"}, {'1', "010110010010111"},
+        {'2', "110001010100111"}, {'3', "110001010001110"}, {'4', "101101111001001"}, {'5', "111100110001110"},
+        {'6', "011100111101111"}, {'7', "111001010010010"}, {'8', "111101111101111"}, {'9', "111101111001110"},
+        {' ', "000000000000000"}, {'.', "000000000000010"}, {',', "000000000010100"}, {'-', "000000111000000"},
+        {'/', "001001010100100"}, {':', "000010000010000"}, {'\'', "010010000000000"}, {'!', "010010010000010"},
+        {'?', "110001010000010"}, {'+', "000010111010000"}, {'(', "001010010010001"}, {')', "100010010010100"},
+        {'%', "101001010100101"}, {'&', "010101010101011"}, {'#', "101111101111101"}, {'=', "000111000111000"},
+        {'_', "000000000000111"}, {'"', "101101000000000"}, {'<', "001010100010001"}, {'>', "100010001010100"},
+        {'*', "101010101000000"},
+    };
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    auto it = g.find(ch);
+    return it != g.end() ? it->second : g.at('?');
+}
+
+void drawSmallText(const std::string& s, int x, int y, Color c) {
+    int cx = x;
+    for (char ch : s) {
+        if (ch == '\n') { cx = x; y += 6; continue; }
+        const char* g = smallGlyph(ch);
+        for (int i = 0; i < 15; i++)
+            if (g[i] == '1') DrawRectangle(cx + i % 3, y + i / 3, 1, 1, c);
+        cx += 4;
+    }
+}
+}  // namespace
 void Renderer::image(int tex, Rectangle src, int x, int y, int w, int h, Color c) {
     Draw2D d{Draw2D::Image, x, y, w, h, c, {}};
     d.tex = tex;
@@ -449,6 +491,7 @@ void Renderer::flush() {
         if (d.kind == Draw2D::Rect) DrawRectangle(d.x, d.y, d.w, d.h, d.color);
         else if (d.kind == Draw2D::Image)
             DrawTexturePro(textureFor(d.tex), d.src, {(float)d.x, (float)d.y, (float)d.w, (float)d.h}, {0, 0}, 0, d.color);
+        else if (d.small) drawSmallText(d.text, d.x, d.y, d.color);
         else DrawTextEx(ui::font(), d.text.c_str(), {(float)d.x, (float)d.y}, ui::FONT_SIZE, 0, d.color);
     }
     EndBlendMode();

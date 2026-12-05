@@ -716,6 +716,51 @@ NAV_REACH = 13.0    # longest straight link
 NAV_KEEP = 10       # links kept per spot (the nearest), besides door/doorway links
 
 
+PLACE_KINDS = ("place_of_worship", "brownfield", "construction", "park", "school", "library")
+
+
+def map_places(out, ways):
+    """For the HUD's "where am I": points along every named street every 6 m, as
+    thing road <NAME> x <reach> z (reach: how far either side still counts as being on it, sidewalks included),
+    and points over the few public named places (church, parks, the building sites), thing place <NAME> x 0 z.
+    Private businesses aren't named, the same as on the paper map."""
+    n = 0
+    for tags, pts in ways:
+        if tags.get("highway") not in ROADS or not tags.get("name") or len(pts) < 2:
+            continue
+        w, side = road_width(tags)
+        reach = round(w / 2 + (4.5 if side else 1.5), 1)
+        name = short_name(tags["name"]).upper().replace(" ", "_")
+        t = 0.0
+        for a, b in zip(pts, pts[1:]):
+            L = math.dist(a, b)
+            while t < L:
+                x, z = a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L
+                if X0 - 5 < x < X1 + 5 and Z0 - 5 < z < Z1 + 5:
+                    out.thing("road", name, round(x, 1), reach, round(z, 1), 0)
+                    n += 1
+                t += 6
+            t -= L
+    m = 0
+    for tags, pts in ways:
+        nm = tags.get("name", "")
+        kind = tags.get("amenity") or tags.get("landuse") or tags.get("leisure")
+        if not nm or kind not in PLACE_KINDS or len(pts) < 3 or "highway" in tags or nm.startswith("Planned"):
+            continue
+        poly = pts[:-1] if pts[0] == pts[-1] else pts
+        xs, zs = [p[0] for p in poly], [p[1] for p in poly]
+        x = math.floor(min(xs) / 4) * 4
+        while x <= max(xs):
+            z = math.floor(min(zs) / 4) * 4
+            while z <= max(zs):
+                if X0 < x < X1 and Z0 < z < Z1 and inside(x, z, poly):
+                    out.thing("place", nm.upper().replace(" ", "_").replace(".", ""), x, 0, z, 0)
+                    m += 1
+                z += 4
+            x += 4
+    print(f"places: {n} street points, {m} place points")
+
+
 def make_nav(out, taken):
     from PIL import ImageFilter
     W, H = int((X1 - X0) / NAV_RES), int((Z1 - Z0) / NAV_RES)
@@ -870,6 +915,7 @@ def main():
     out.box(X1 - 0.2, 0, Z0, X1, fy, Z1, 0x9aa0a4, "fence")
     out.thing("player_start", "-", 9, 0, -40, 180)
     map_labels(out, ways, fps)
+    map_places(out, ways)
     make_nav(out, taken)
     nx, nz = (X1 - X0) // CHUNK, (Z1 - Z0) // CHUNK
     out.thing("ground", "ground", X0, 0, Z0, nx, nz)

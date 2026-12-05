@@ -24,6 +24,7 @@ struct Body {
     Vector3 ii{0, 0, 0};     // inverse inertia (local diagonal)
     float bounce = 0.2f, friction = 0.6f;
     bool asleep = false, ground = false, following = false;
+    int nocollide = 0;  // bodies sharing a nonzero tag pass through each other (the parts of one ragdoll)
     float still = 0;  // seconds without moving
     std::vector<Hit> hits;
     // looks (used by draw_bodies)

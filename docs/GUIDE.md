@@ -663,7 +663,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | Function | Notes |
 |---|---|
 | `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240). Give the color as `0xAARRGGBB` to make it see-through: `0x80000000` is half-dark, good behind menus. |
-| `text(s, x=0, y=0, color=0xffffff)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`) |
+| `text(s, x=0, y=0, color=0xffffff, small=False)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`). `small=True` uses a tiny 3x5 pixel font instead (4 px a character, 6 px lines, capitals only: lower case comes out as capitals), for HUD labels |
 | `image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)` | draws a picture from `textures/` (by name, like `"map"`) on screen at `x, y`. On its own it draws the whole picture at its own size; `w, h` stretch it to that size on screen, and `sx, sy, sw, sh` pick just a part of it (in the picture's pixels), which is how you zoom in on a big picture or cut sprites out of a sheet. A negative `sw` or `sh` flips it. `color` tints it, and `0xAARRGGBB` fades it. |
 
 ### Map
@@ -948,6 +948,15 @@ push and stand on them.
 
 You can also store your own values on a body: `b.health = 3`.
 
+A ragdoll `r` has `r.x r.y r.z` (its root group's box), `r.asleep`, `r.alive`, `r.bodies`, `r.push(x, y, z, at=None)`
+(on the part nearest `at`), `r.draw(color=0xffffff)` (call it every frame, like `model()`) and `r.remove()`.
+
+```python
+# a character dies: it goes limp from its current pose, knocked back the way the shot went
+r = ragdoll("guard", g.x, g.y, g.z, ry=g.yaw, anim="walk", t=g.walk_t, stiff=["shin_l", "shin_r"])
+r.push(dx * 40, 10, dz * 40, at=(g.x, g.y + 1.2, g.z))
+```
+
 ### The world
 
 | Function | Does |
@@ -955,6 +964,8 @@ You can also store your own values on a body: `b.health = 3`.
 | `gravity(g=20)` | how strongly things fall |
 | `explode(x, y, z, radius=5, power=10)` | throws bodies outward |
 | `joint(a, b, x, y, z)` / `unjoint(j)` | pins two bodies together at a point (`b=None` pins to the world): chains, doors, pendulums |
+| `ragdoll(model, x, y, z, s=1, ry=0, anim=None, t=0, mass=70, vx=0, vy=0, vz=0, stiff=None)` | turns a MODEL tab model, posed like `model()` would draw it, into a limp body: one box per group, pinned to its parent at the pivot (hands and other small groups ride on their parent). `stiff=["shin_l", ...]` names groups that stay rigid on their parent, so knees and elbows don't fold. Its boxes don't collide with each other |
+| `ragdoll_of(body)` | the ragdoll a body (from a `raycast`, say) belongs to, or `0` |
 | `raycast(x, y, z, dx, dy, dz, dist=100, skip=None)` | the first thing a line hits, or `None`. Has `.body` (`None` = map) `.x .y .z .dist` and the surface direction `.nx .ny .nz` |
 
 ```python

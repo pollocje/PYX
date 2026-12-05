@@ -48,6 +48,9 @@ ITEMS = {
     "tshirt": {"name": "T-SHIRT", "w": 2, "h": 2, "icon": 7},
     "hoodie": {"name": "HOODIE", "w": 2, "h": 2, "icon": 8},
     "jeans": {"name": "JEANS", "w": 2, "h": 2, "icon": 9},
+    # loose rounds: a stack of up to 30 in one cell; "rounds" is how many. Drop them on a magazine to load it.
+    "ammo_pistol": {"name": "9MM ROUNDS", "w": 1, "h": 1, "icon": 10, "stack": 30, "ammo": "pistol"},
+    "ammo_rifle": {"name": "5.56 ROUNDS", "w": 1, "h": 1, "icon": 11, "stack": 30, "ammo": "rifle"},
 }
 PACK_W, PACK_H = 7, 5
 CELL = 20                               # pixels per grid cell on screen
@@ -85,6 +88,7 @@ DEBUG_FIRE = 0      # seconds to hold the trigger by itself, starting at 1 s (te
 DEBUG_INV = False   # start with the inventory open (testing)
 DEBUG_MAP = False   # start with the map open (testing)
 DEBUG_LOOT = None   # ("fridge", True): start in front of the first one of these, searching it if True (testing)
+DEBUG_RAGDOLL = None  # ("walk" or "idle", head shot?): a zombie dies 5 m in front at the start (testing)
 DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, already after you (testing)
 
 
@@ -106,6 +110,7 @@ def _init():
     load_nav()
     load_map_labels()
     load_containers()
+    load_places()
     populate(True)
     if DEBUG_MAP:
         toggle_map()
@@ -118,6 +123,14 @@ def _init():
                 if DEBUG_LOOT[1]:
                     open_search(c)
                 break
+    if DEBUG_RAGDOLL:  # a zombie dying right in front, to watch it fall
+        fx, fz = forward()
+        spawn_zombie(nav_near(px, pz, 30)[0][1])
+        zb = zombies[-1]
+        zb["x"], zb["y"], zb["z"] = px + fx * 5 - fz * 1.6, 0.0, pz + fz * 5 + fx * 1.6
+        zb["yaw"], zb["moving"] = (yaw + 180) % 360, 1.0 if DEBUG_RAGDOLL[0] == "walk" else 0.0
+        zb["hp"] = 1
+        hurt_zombie(zb, 40, DEBUG_RAGDOLL[1], fx, fz)
     if DEBUG_ZOMBIES:  # a few right in front, to test with
         fx, fz = forward()
         for d, k in nav_near(px + fx * DEBUG_ZOMBIES, pz + fz * DEBUG_ZOMBIES, 6)[:3]:
@@ -129,7 +142,8 @@ def starting_kit():
     """A magazine in each gun and a few spares."""
     loaded["pistol"] = new_item("mag_pistol")
     loaded["rifle"] = new_item("mag_rifle")
-    for kind, rounds in (("mag_pistol", 12), ("mag_pistol", 12), ("mag_pistol", 7), ("mag_rifle", 30), ("mag_rifle", 18)):
+    for kind, rounds in (("mag_pistol", 12), ("mag_pistol", 12), ("mag_pistol", 7), ("mag_rifle", 30), ("mag_rifle", 18),
+                         ("ammo_pistol", 20)):
         it = new_item(kind, rounds)
         spot = find_spot(item_size(it))
         if spot:
@@ -147,7 +161,8 @@ def forward():
 # A grid is {"name", "items", "w", "h", "x", "y"} (x, y: where it's drawn).
 def new_item(kind, rounds=None):
     d = ITEMS[kind]
-    return {"kind": kind, "x": 0, "y": 0, "rot": False, "rounds": d.get("cap", 0) if rounds is None else rounds}
+    full = d.get("cap", d.get("stack", 0))
+    return {"kind": kind, "x": 0, "y": 0, "rot": False, "rounds": full if rounds is None else rounds}
 
 
 def item_size(it):
@@ -265,6 +280,12 @@ def use_item(it, g):
     """Right click outside a search: use what can be used."""
     global hp
     d = ITEMS[it["kind"]]
+    if "gun" in d:
+        empty_mag(it)
+        return
+    if "ammo" in d:
+        say("DROP THEM ON A MAG TO LOAD IT")
+        return
     if "heal" not in d:
         say("CAN'T USE THAT YET")
         return
@@ -275,6 +296,48 @@ def use_item(it, g):
     g["items"].remove(it)
     sfx(d.get("sound", "paper"), vol=0.6)
     say(d["verb"] + " " + d["name"])
+
+
+# ---- rounds: loading magazines, emptying them, stacking ----
+def gun_of(it):
+    """Which gun's rounds this holds (magazines and loose rounds), or None."""
+    d = ITEMS[it["kind"]]
+    return d.get("gun") or d.get("ammo")
+
+
+def room_in(it):
+    d = ITEMS[it["kind"]]
+    return d.get("cap", d.get("stack", 0)) - it["rounds"]
+
+
+def combine(src, dst):
+    """Move rounds from src into dst (a magazine or a stack, the same calibre). Returns how many moved,
+    or -1 if they don't go together. A magazine dropped on rounds empties into them."""
+    if src is dst or gun_of(src) is None or gun_of(src) != gun_of(dst):
+        return -1
+    n = min(src["rounds"], room_in(dst))
+    src["rounds"] -= n
+    dst["rounds"] += n
+    return n
+
+
+def empty_mag(mag):
+    """Right click on a magazine: its rounds go into stacks in the bag (topping up ones there first)."""
+    if not mag["rounds"]:
+        say("ALREADY EMPTY")
+        return
+    kind = "ammo_" + ITEMS[mag["kind"]]["gun"]
+    for it in pack:
+        if it["kind"] == kind and mag["rounds"]:
+            combine(mag, it)
+    while mag["rounds"]:
+        stack = new_item(kind, 0)
+        combine(mag, stack)
+        if not put_in(stack, pack_grid()):
+            mag["rounds"] += stack["rounds"]
+            say("NO ROOM FOR THE ROUNDS")
+            break
+    sfx("shell", vol=0.5)
 
 
 # ---- searching furniture and bodies ----
@@ -288,12 +351,13 @@ LOOT = {
     "cupboard": [("beans", 0.5, 3), ("chips", 0.35, 2), ("water", 0.25, 2), ("pills", 0.08, 1), ("bandage", 0.06, 1)],
     "fridge": [("water", 0.55, 3), ("beans", 0.2, 1), ("chips", 0.15, 1)],
     "drawers": [("tshirt", 0.45, 2), ("hoodie", 0.3, 1), ("jeans", 0.35, 1), ("bandage", 0.12, 1), ("pills", 0.08, 1),
-                ("mag_pistol", 0.04, 1)],
-    "gun_locker": [("mag_pistol", 0.7, 3), ("mag_rifle", 0.55, 2), ("bandage", 0.25, 1)],
+                ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1)],
+    "gun_locker": [("mag_pistol", 0.6, 2), ("mag_rifle", 0.45, 2), ("ammo_pistol", 0.6, 3), ("ammo_rifle", 0.5, 3),
+                   ("bandage", 0.25, 1)],
     "shelf": [("beans", 0.4, 4), ("chips", 0.4, 4), ("water", 0.35, 3), ("bandage", 0.15, 2), ("pills", 0.12, 2)],
-    "desk": [("chips", 0.3, 1), ("water", 0.3, 1), ("pills", 0.15, 1), ("bandage", 0.05, 1)],
+    "desk": [("chips", 0.3, 1), ("water", 0.3, 1), ("pills", 0.15, 1), ("bandage", 0.05, 1), ("ammo_pistol", 0.03, 1)],
     "body": [("chips", 0.12, 1), ("beans", 0.08, 1), ("water", 0.1, 1), ("pills", 0.08, 1), ("bandage", 0.08, 1),
-             ("mag_pistol", 0.04, 1)],
+             ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1)],
 }
 containers = []             # {"kind", "x", "y", "z", "yaw", "items" (None until opened)}
 looting = None              # the container or body being searched
@@ -312,8 +376,14 @@ def roll_loot(kind):
     for name, chance, tries in LOOT[kind]:
         for _ in range(tries):
             if rnd() < chance:
-                cap = ITEMS[name].get("cap", 0)
-                it = new_item(name, int(cap * (0.2 + rnd() * 0.8)) if cap else None)
+                d = ITEMS[name]
+                if "cap" in d:      # magazines: often empty, else part full
+                    n = 0 if rnd() < 0.35 else int(d["cap"] * (0.2 + rnd() * 0.8)) + 1
+                elif "stack" in d:  # a handful to a full stack
+                    n = int(d["stack"] * (0.2 + rnd() * 0.8)) + 1
+                else:
+                    n = None
+                it = new_item(name, min(n, d.get("cap", d.get("stack", 0))) if n is not None else None)
                 put_in(it, g)
     return items
 
@@ -438,6 +508,23 @@ def inventory_update():
         it = held["item"]
         gun = ITEMS[it["kind"]].get("gun")
         g = grid_under(mx, my)
+        # dropped on rounds or a magazine of the same calibre (in a grid, or loaded in a gun): move rounds across
+        _, target = item_under(mx, my)
+        if target is None and not looting:
+            for gn, _, _ in GUN_SLOTS:
+                if loaded.get(gn) and inside(mx, my, mag_cell(gn)) and "ammo" in ITEMS[it["kind"]]:
+                    target = loaded[gn]
+        if target is not None:
+            n = combine(it, target)
+            if n >= 0:
+                if n == 0:
+                    say("FULL" if room_in(target) == 0 else "EMPTY")
+                else:
+                    sfx("shell", vol=0.5)
+                if it["rounds"] or "ammo" not in ITEMS[it["kind"]]:
+                    put_back(held)   # what's left goes back where it came from (an emptied stack is used up)
+                held = None
+                return
         placed = False
         if g:
             cx, cy = cell_at(mx, my, g)
@@ -473,6 +560,10 @@ def draw_item(it, x, y, w, h):
     d = ITEMS[kind]
     if "icon" in d:  # from the sheet (tools/outbreak/make_items.py)
         image("items", x, y, w, h, d["icon"] * 40, 40 if rot else 0, w, h)
+        if "stack" in d:  # how many, in the corner
+            s = str(it["rounds"])
+            rect(x + w - len(s) * 4 - 1, y + h - 7, len(s) * 4 + 1, 7, 0xd0101214)
+            text(s, x + w - len(s) * 4, y + h - 6, 0xffffff, True)
         return
     lw, lh = (h, w) if rot else (w, h)  # the box as if it weren't rotated
 
@@ -590,6 +681,8 @@ def draw_inventory():
         s = d["name"]
         if "cap" in d:
             s += "  " + str(hover["rounds"]) + "/" + str(d["cap"])
+        elif "stack" in d:
+            s += "  x" + str(hover["rounds"])
         text(s, 14, 176, 0xe0dccc)
     if t() < note_t:
         text_mid(note, 192, 0xe06050)
@@ -597,8 +690,8 @@ def draw_inventory():
         text("DRAG or RIGHT CLICK to take   R turn", 4, 212, 0x6a7078)
         text("TAB / E close", 4, 226, 0x6a7078)
     else:
-        text("DRAG move   R turn   RIGHT CLICK use", 4, 212, 0x6a7078)
-        text("drop a mag on a gun to load it   TAB close", 4, 226, 0x6a7078)
+        text("DRAG move  R turn  RIGHT CLICK use / empty", 4, 212, 0x6a7078)
+        text("drop rounds on a mag, a mag on a gun  TAB", 4, 226, 0x6a7078)
     # cursor
     rect(mx, my, 1, 7, 0xffffff)
     rect(mx, my, 5, 1, 0xffffff)
@@ -669,19 +762,27 @@ def fire(g):
     dist = math.sqrt(vx * vx + vy_ * vy_ + vz * vz)
     hx, hy, hz, n = tx, ty, tz, None
     h = raycast(mx, my, mz, vx, vy_, vz, dist + 0.05)  # anything between the gun and the target?
+    corpse_hit = None
     if h:
         hx, hy, hz, n = h.x, h.y, h.z, (h.nx, h.ny, h.nz)
+        if h.body is not None and ragdoll_of(h.body):
+            corpse_hit, n = h.body, None
     if vy_ < 0 and my > 0:  # the street picture at y = 0
         k = -my / vy_
         if k <= 1.001 and (not h or k * dist < h.dist):
             hx, hy, hz, n = mx + vx * k, 0.0, mz + vz * k, (0, 1, 0)
+            corpse_hit = None
     # a zombie in the way?
-    flesh = False
+    flesh = corpse_hit is not None
+    if corpse_hit is not None and dist > 0:  # a body on the ground: it jerks with the hit
+        corpse_hit.push(vx / dist * 12, 0, vz / dist * 12, (hx, hy, hz))
+        sfx("flesh", vol=0.6)
     hd = math.sqrt((hx - mx) ** 2 + (hy - my) ** 2 + (hz - mz) ** 2)
     zh = zombie_hit(mx, my, mz, vx / dist, vy_ / dist, vz / dist, hd) if dist > 0 else None
     if zh:
         s, zb, head = zh
         hx, hy, hz, n, flesh = mx + vx / dist * s, my + vy_ / dist * s, mz + vz / dist * s, None, True
+        corpse_hit = None
         hurt_zombie(zb, DAMAGE[weapon], head, vx, vz)
     hear(weapon)
     sfx(g["sound"])
@@ -760,6 +861,7 @@ BITE = 15                   # damage to you per hit
 zombies = []                # dicts, see spawn_zombie
 corpses = []                # {"x", "y", "z", "yaw", "model", "t" (died), "kind": "body", "items"}
 MAX_CORPSES = 24
+RAG_STIFF = ("shin_l", "shin_r", "forearm_l", "forearm_r")  # knees and elbows don't bend when they go down
 NAVX, NAVZ, NAVL = [], [], []   # nav spots and their links
 nav_cells = {}              # (cell x, cell z) -> spot indexes, 8 m cells
 nav_dist = {}               # spot -> walking distance to the player (only spots within reach)
@@ -1067,12 +1169,27 @@ def hurt_zombie(zb, dmg, head, dx, dz):
         zb["x"], zb["z"] = nx, nz
     if zb["hp"] <= 0:
         zombies.remove(zb)
+        # it goes limp from whatever it was doing, knocked the way the bullet went
+        a, at = zombie_anim(zb)
+        L3 = max(0.01, math.sqrt(dx * dx + dz * dz))
+        rag = ragdoll(zb["model"], zb["x"], zb["y"], zb["z"], ry=zb["yaw"], anim=a, t=at, mass=70, stiff=RAG_STIFF)
+        j = 45 + dmg * (1.5 if head else 0.8)
+        rag.push(dx / L3 * j, 8, dz / L3 * j, (zb["x"], zb["y"] + (1.65 if head else 1.25), zb["z"]))
         corpses.append({"x": zb["x"], "y": zb["y"], "z": zb["z"], "yaw": zb["yaw"], "model": zb["model"], "t": t(),
-                        "kind": "body", "items": zb["items"]})
+                        "kind": "body", "items": zb["items"], "rag": rag})
         if len(corpses) > MAX_CORPSES:
-            corpses.pop(0)
+            corpses.pop(0)["rag"].remove()
         sfx("zdie", vol=0.9)
         kills += 1
+
+
+def zombie_anim(zb):
+    now = t()
+    if now - zb["attack"] < 1.0:
+        return "attack", now - zb["attack"]
+    if zb["moving"] > 0.15:
+        return "walk", zb["walk_t"]
+    return "idle", now + zb["phase"]
 
 
 def draw_zombies():
@@ -1080,22 +1197,20 @@ def draw_zombies():
     for zb in zombies:
         if (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 > 70 * 70:
             continue
-        if now - zb["attack"] < 1.0:
-            a, at = "attack", now - zb["attack"]
-        elif zb["moving"] > 0.15:
-            a, at = "walk", zb["walk_t"]
-        else:
-            a, at = "idle", now + zb["phase"]
+        a, at = zombie_anim(zb)
         pose = {"torso": (zb["flinch"], 0, 0)} if zb["flinch"] > 0.5 else None
         model(zb["model"], zb["x"], zb["y"], zb["z"], ry=zb["yaw"], anim=a, t=at, pose=pose)
     for c in corpses:
-        x, y, z, yw, m, t0 = c["x"], c["y"], c["z"], c["yaw"], c["model"], c["t"]
+        rag = c["rag"]
+        if not rag.asleep:  # it follows the body (searching goes by where it ended up)
+            c["x"], c["z"] = rag.x, rag.z
+        x, y, z, yw, t0 = c["x"], c["y"], c["z"], c["yaw"], c["t"]
         if (x - px) ** 2 + (z - pz) ** 2 > 70 * 70:
             continue
-        k = min(1.0, (now - t0) / 4)  # the blood spreads out underneath
-        r = math.radians(yw)
-        cube(x - math.sin(r) * 0.55, y + 0.006, z + math.cos(r) * 0.55, 0.3 + 0.7 * k, 0.01, 0.3 + 1.0 * k, 0x3a0808, 0, yw, 0)
-        model(m, x, y, z, ry=yw, anim="die", t=min(now - t0, 1.1))
+        if now - t0 > 0.8:  # the blood spreads out underneath once it's down
+            k = min(1.0, (now - t0 - 0.8) / 4)
+            cube(x, y + 0.006, z, 0.3 + 0.9 * k, 0.01, 0.3 + 1.1 * k, 0x3a0808, 0, yw, 0)
+        rag.draw()
 
 
 def die():
@@ -1117,6 +1232,8 @@ def restart():
     py, vy, pitch = (f if f is not None else 0.0), 0.0, -8.0
     hp, dead_t, kills, map_open = 100.0, 0.0, 0, False
     inv_open, looting, held = False, None, None
+    for c in corpses:
+        c["rag"].remove()
     zombies, corpses = [], []
     for c in containers:
         c["items"] = None
@@ -1336,6 +1453,81 @@ def draw_map():
     rect(mx + 1, my + 1, 1, 4, 0x302010)
 
 
+# ---------------------------------------------------------------- compass and "where am I"
+# A strip across the top that slides as you turn, with the heading under it and, under that, the street
+# you're on (or the place you're in). Indoors it names the street the building is on. Off the streets and
+# nowhere in particular, it says nothing.
+places = {}                 # (cell x, cell z) -> [(name, x, z, reach)], 16 m cells
+PLACE_CELL = 16.0
+where, where_t = "", 0.0
+COMPASS_X, COMPASS_W = 110, 100
+COMPASS_SPAN = 90.0         # degrees across the strip
+POINTS = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+
+
+def load_places():
+    for kind in ("place", "road"):
+        for th in map_things(kind):
+            nm = th.name.replace("_", " ")
+            reach = 3.0 if kind == "place" else th.y   # places: a 4 m grid of points over the area
+            k = (int(th.x // PLACE_CELL), int(th.z // PLACE_CELL))
+            if k not in places:
+                places[k] = []
+            places[k].append((nm, th.x, th.z, reach, kind == "place"))
+
+
+def find_where():
+    """The place you're in, else the street you're on; "" if neither."""
+    indoors = raycast(px, py + 1.0, pz, 0, 1, 0, 6) is not None
+    cx, cz = int(px // PLACE_CELL), int(pz // PLACE_CELL)
+    best, bd, street, sd = "", 1e9, "", 1e9
+    for i in range(cx - 2, cx + 3):
+        for j in range(cz - 2, cz + 3):
+            for nm, x, z, reach, is_place in places.get((i, j), ()):
+                d = math.sqrt((x - px) ** 2 + (z - pz) ** 2)
+                if is_place:
+                    if d < reach and d < bd:
+                        best, bd = nm, d
+                elif d < (28 if indoors else reach) and d - reach < sd:
+                    street, sd = nm, d - reach   # the one you're furthest inside, for corners
+    return best or street
+
+
+def bearing():
+    return (yaw - NORTH) % 360  # clockwise from true north
+
+
+def draw_compass():
+    b = bearing()
+    x0, w = COMPASS_X, COMPASS_W
+    ppd = w / COMPASS_SPAN
+    mid = x0 + w // 2
+    rect(x0, 2, w, 10, 0x70000000)
+    d = int((b - COMPASS_SPAN / 2) // 5) * 5
+    while d <= b + COMPASS_SPAN / 2:
+        x = int(mid + (d - b) * ppd)
+        a = d % 360
+        if x0 + 1 <= x < x0 + w - 1:
+            big = a % 15 == 0
+            rect(x, 12 - (3 if big else 1), 1, 3 if big else 1, 0xffffff if big else 0xa0a8b0)
+        label = POINTS.get(a) or (str(a) if a % 30 == 0 else "")
+        if label:
+            lx = x - len(label) * 2 + 1
+            if x0 + 1 <= lx and lx + len(label) * 4 <= x0 + w - 1:
+                c = 0xff5a40 if a == 0 else (0xffffff if a in POINTS else 0xa0a8b0)
+                text(label, lx, 3, c, True)
+        d += 5
+    # where you're facing: a notch, and the heading under it
+    rect(mid, 2, 1, 10, 0xf0d040)
+    hs = str(int(round(b)) % 360)
+    rect(mid - len(hs) * 2 - 1, 13, len(hs) * 4 + 2, 7, 0x70000000)
+    text(hs, mid - len(hs) * 2 + 1, 14, 0xf0d040, True)
+    if where:
+        lx = mid - len(where) * 2 + 1
+        rect(lx - 2, 21, len(where) * 4 + 3, 7, 0x70000000)
+        text(where, lx, 22, 0xe0dccc, True)
+
+
 def turn_towards(a, b, step):
     """How far to turn from angle a towards b (degrees), at most `step`."""
     diff = (b - a + 180) % 360 - 180
@@ -1348,7 +1540,7 @@ def blocked(x, y, z):
 
 def _update():
     global px, py, pz, yaw, pitch, vy, fps_avg, body_yaw, speed, anim_t, moving_back, weapon, aiming
-    global reload_end, aim_hold, kick_back, gun_pitch, populate_t, nearby, nearby_t
+    global reload_end, aim_hold, kick_back, gun_pitch, populate_t, nearby, nearby_t, where, where_t
     d = dt()
     if d > 0:
         fps_avg += (1 / d - fps_avg) * 0.05
@@ -1366,6 +1558,9 @@ def _update():
 
     if keyp("m") and not inv_open:
         toggle_map()
+    if t() >= where_t:
+        where_t = t() + 0.3
+        where = find_where()
     if t() >= nearby_t and not inv_open and not map_open:
         nearby_t = t() + 0.15
         nearby = find_nearby()
@@ -1411,7 +1606,11 @@ def _update():
             reload_end = t() + g["reload"]
             sfx("reload")
         else:
-            say("NO " + ("PISTOL" if weapon == "pistol" else "RIFLE") + " MAGS")
+            loose = 0
+            for it in pack:
+                if ITEMS[it["kind"]].get("ammo") == weapon:
+                    loose += it["rounds"]
+            say("LOAD A MAG IN YOUR BAG (TAB)" if loose else "NO " + ("PISTOL" if weapon == "pistol" else "RIFLE") + " MAGS")
 
     debug_fire = DEBUG_FIRE and 1 < t() < 1 + DEBUG_FIRE
     trigger = (was_locked and (mouse_btn(0) if g["auto"] else mouse_btnp(0))) or debug_fire
@@ -1559,6 +1758,7 @@ def _draw():
     w = int(60 * max(0, hp) / 100)
     rect(5, 220, w, 4, 0x60b050 if hp > 50 else (0xd0b040 if hp > 25 else 0xd04030))
     text("KILLS " + str(kills), 260, 228, 0xb0a8a0)
+    draw_compass()
     if t() < reload_end:
         text_mid("RELOADING", 150, 0xd0c8a0)
     elif in_gun == 0 and best_mag(weapon):

@@ -552,6 +552,7 @@ void World::step(float dt) {
         for (size_t k = i + 1; k < bs.size(); k++) {
             Body& b = bs[k];
             if (!b.used || (a.im == 0 && b.im == 0)) continue;
+            if (a.nocollide && a.nocollide == b.nocollide) continue;
             bool activeA = !a.asleep && (a.im > 0 || dot(a.vel, a.vel) > 0), activeB = !b.asleep && (b.im > 0 || dot(b.vel, b.vel) > 0);
             if (!activeA && !activeB) continue;
             if (!overlap(boxes[i].lo, boxes[i].hi, boxes[k].lo, boxes[k].hi)) continue;

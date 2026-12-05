@@ -548,8 +548,10 @@ bool f_draw_bodies(int, py_StackRef) {
     RET_NONE();
 }
 
+void clearRagdolls();
 bool f_clear_bodies(int, py_StackRef) {
     float g = world.gravity;
+    clearRagdolls();
     loadPhysics();
     world.gravity = g;
     RET_NONE();
@@ -560,6 +562,222 @@ bool f_gravity(int, py_StackRef argv) {
     world.gravity = g;
     for (phys::Body& b : const_cast<std::vector<phys::Body>&>(world.bodies()))
         if (b.used) world.wake(b);
+    RET_NONE();
+}
+
+// ---------- ragdolls ----------
+// A posed PYX model turned into loose bodies: one box per group that has parts, pinned to its parent's box at
+// the group's pivot. Small groups (hands) and empty ones ride along rigidly on their parent's box. Boxes of
+// the same ragdoll don't collide with each other (they start overlapping at the joints), only with the map
+// and other bodies. Drawing puts every part back on its group's box.
+struct RagGroup {
+    int owner;      // the group whose body carries this one
+    Matrix rel;     // this group's matrix relative to the owner's (identity for owners)
+    Vector3 center; // owners: the box center in the model's rest space
+    int body = 0;   // owners: the body id
+};
+struct Ragdoll {
+    std::string model;
+    float scale = 1;
+    std::vector<RagGroup> groups;
+    std::vector<int> bodies;  // ids, the root's first
+};
+std::unordered_map<int, Ragdoll> ragdolls;
+int nextRagdoll = 1;
+void clearRagdolls() { ragdolls.clear(); }  // their bodies go with the world
+
+// rotation part of a matrix with uniform scale s
+Matrix rotationOf(Matrix m, float s) {
+    Matrix r = MatrixIdentity();
+    r.m0 = m.m0 / s; r.m1 = m.m1 / s; r.m2 = m.m2 / s;
+    r.m4 = m.m4 / s; r.m5 = m.m5 / s; r.m6 = m.m6 / s;
+    r.m8 = m.m8 / s; r.m9 = m.m9 / s; r.m10 = m.m10 / s;
+    return r;
+}
+
+// _ragdoll_new(model, x, y, z, s, ry, anim, t, mass, vx, vy, vz, stiff) -> id
+bool f_ragdoll_new(int, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    GETF(1, x); GETF(2, y); GETF(3, z); GETF(4, s); GETF(5, ry);
+    GETF(7, at); GETF(8, mass); GETF(9, vx); GETF(10, vy); GETF(11, vz);
+    CHECK_FINITE(x, y, z, s, ry, at, mass, vx, vy, vz);
+    if (s <= 0 || mass <= 0) return ValueError("a ragdoll needs a size and a mass above 0");
+    std::string name = py_tostr(py_arg(0));
+    const PyxModel* pm = getModel(name);
+    if (!pm) return ValueError("no model named '%s' (models/%s.txt)", name.c_str(), name.c_str());
+    if (pm->groups.empty()) return ValueError("model '%s' has no groups to make a ragdoll from", name.c_str());
+    const Anim* anim = nullptr;
+    if (!py_isnone(py_arg(6))) {
+        PY_CHECK_ARG_TYPE(6, tp_str);
+        anim = pm->anim(py_tostr(py_arg(6)));
+        if (!anim) return ValueError("model '%s' has no animation '%s'", name.c_str(), py_tostr(py_arg(6)));
+    }
+    Matrix base = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), MatrixRotateY(-ry * DEG2RAD)), MatrixTranslate(x, y, z));
+    std::vector<Matrix> gm = pm->groupMatrices(anim, at);
+    size_t n = pm->groups.size();
+    int root = -1;
+    for (size_t i = 0; i < n; i++)
+        if (pm->groupIndex(pm->groups[i].parent) < 0) { root = (int)i; break; }
+    if (root < 0) root = 0;
+
+    // stiff=[group names]: joints that don't bend (knees, elbows); those groups ride rigidly on their parent
+    std::vector<bool> stiff(n, false);
+    if (!py_isnone(py_arg(12))) {
+        if (!py_islist(py_arg(12)) && !py_istuple(py_arg(12))) return TypeError("stiff must be a list of group names");
+        bool tup = py_istuple(py_arg(12));
+        int len = tup ? py_tuple_len(py_arg(12)) : py_list_len(py_arg(12));
+        for (int i = 0; i < len; i++) {
+            py_Ref v = tup ? py_tuple_getitem(py_arg(12), i) : py_list_getitem(py_arg(12), i);
+            if (!py_isstr(v)) return TypeError("stiff must be a list of group names");
+            int g = pm->groupIndex(py_tostr(v));
+            if (g < 0) return ValueError("stiff: model '%s' has no group '%s'", name.c_str(), py_tostr(v));
+            stiff[g] = true;
+        }
+    }
+    // each group's parts in the rest pose: a box around them
+    auto corners = [&](int g, Matrix extra, Vector3& l, Vector3& h) {
+        for (const Part& p : pm->parts) {
+            int pg = pm->groupIndex(p.group);
+            if ((pg < 0 ? root : pg) != g) continue;  // loose parts ride on the root
+            Matrix m = MatrixMultiply(partMatrix(p), extra);
+            for (int c = 0; c < 8; c++) {
+                Vector3 v = Vector3Transform({c & 1 ? 0.5f : -0.5f, c & 2 ? 0.5f : -0.5f, c & 4 ? 0.5f : -0.5f}, m);
+                l = Vector3Min(l, v);
+                h = Vector3Max(h, v);
+            }
+        }
+    };
+    std::vector<Vector3> lo(n, {1e9f, 1e9f, 1e9f}), hi(n, {-1e9f, -1e9f, -1e9f});
+    for (size_t i = 0; i < n; i++) corners((int)i, MatrixIdentity(), lo[i], hi[i]);
+    std::vector<bool> owns(n, false);
+    for (size_t i = 0; i < n; i++) {
+        if (lo[i].x > hi[i].x) continue;
+        Vector3 d = Vector3Scale(Vector3Subtract(hi[i], lo[i]), s);
+        // too small to be worth a body of its own (a hand), or stiff: it rides on its parent
+        owns[i] = (int)i == root || (d.x * d.y * d.z > 0.0025f && !stiff[i]);
+    }
+    Ragdoll rd;
+    rd.model = name;
+    rd.scale = s;
+    rd.groups.resize(n);
+    for (size_t i = 0; i < n; i++) {
+        rd.groups[i].owner = (int)i;
+        rd.groups[i].rel = MatrixIdentity();
+    }
+    // riders: on the nearest owner above them, as they are in this pose; their parts widen the owner's box
+    for (size_t i = 0; i < n; i++) {
+        if (owns[i]) continue;
+        int o = pm->groupIndex(pm->groups[i].parent);
+        for (int guard = 0; o >= 0 && !owns[o] && guard < (int)n; guard++) o = pm->groupIndex(pm->groups[o].parent);
+        if (o < 0) o = root;
+        rd.groups[i].owner = o;
+        rd.groups[i].rel = MatrixMultiply(gm[i], MatrixInvert(gm[o]));
+    }
+    for (size_t i = 0; i < n; i++)
+        if (!owns[i]) corners((int)i, rd.groups[i].rel, lo[rd.groups[i].owner], hi[rd.groups[i].owner]);
+    float vol = 0;
+    for (size_t i = 0; i < n; i++)
+        if (owns[i]) {
+            Vector3 d = Vector3Scale(Vector3Subtract(hi[i], lo[i]), s);
+            vol += d.x * d.y * d.z;
+        }
+    int tag = nextRagdoll;  // the bodies of one ragdoll don't collide with each other
+    // owners first: make their bodies
+    for (size_t i = 0; i < n; i++) {
+        RagGroup& g = rd.groups[i];
+        if (!owns[i]) continue;
+        g.center = Vector3Scale(Vector3Add(lo[i], hi[i]), 0.5f);
+        Vector3 half = Vector3Scale(Vector3Subtract(hi[i], lo[i]), 0.5f * s);
+        half = Vector3Max(half, {0.03f, 0.03f, 0.03f});
+        Matrix w = MatrixMultiply(gm[i], base);  // rest-space part -> world
+        Vector3 pos = Vector3Transform(g.center, w);
+        Vector3 d = Vector3Scale(Vector3Subtract(hi[i], lo[i]), s);
+        int id = world.spawn(phys::BOX, pos, half, std::max(0.5f, mass * d.x * d.y * d.z / vol));
+        if (!id) {
+            for (int b : rd.bodies) world.remove(b);
+            return ValueError("too many bodies for a ragdoll (the most is %d)", phys::World::MAX);
+        }
+        phys::Body* b = world.get(id);
+        b->q = QuaternionNormalize(QuaternionFromMatrix(rotationOf(w, s)));
+        b->vel = {vx, vy, vz};
+        b->nocollide = tag;
+        b->friction = 0.8f;
+        b->bounce = 0.05f;
+        g.body = id;
+        if ((int)i == root) rd.bodies.insert(rd.bodies.begin(), id);
+        else rd.bodies.push_back(id);
+    }
+    // pins: each owner to its parent's owner, at its pivot
+    for (size_t i = 0; i < n; i++) {
+        if (!owns[i] || (int)i == root) continue;
+        int p = pm->groupIndex(pm->groups[i].parent);
+        if (p < 0) continue;
+        int o = rd.groups[p].owner;
+        Vector3 pv = Vector3Transform(pm->groups[i].pivot, MatrixMultiply(gm[i], base));
+        world.joint(rd.groups[i].body, rd.groups[o].body, pv);
+    }
+    int id = nextRagdoll++;
+    ragdolls[id] = std::move(rd);
+    py_newint(py_retval(), id);
+    return true;
+}
+
+Ragdoll* ragdollArg(py_StackRef argv) {
+    if (!py_checktype(py_arg(0), tp_int)) return nullptr;
+    auto it = ragdolls.find((int)py_toint(py_arg(0)));
+    if (it == ragdolls.end()) { ValueError("that ragdoll was removed"); return nullptr; }
+    return &it->second;
+}
+#define GETRAG(name) Ragdoll* name = ragdollArg(argv); if (!name) return false
+
+bool f_ragdoll_draw(int, py_StackRef argv) {
+    GETRAG(rd); GETC(1, c);
+    const PyxModel* pm = getModel(rd->model);
+    if (!pm) RET_NONE();
+    float s = rd->scale;
+    std::vector<Matrix> gm(rd->groups.size());
+    for (size_t i = 0; i < rd->groups.size(); i++) {  // owners: rest space -> their box, wherever it is now
+        const RagGroup& g = rd->groups[i];
+        if (g.owner != (int)i) continue;
+        const phys::Body* b = world.get(g.body);
+        if (!b) RET_NONE();
+        gm[i] = MatrixMultiply(MatrixMultiply(MatrixTranslate(-g.center.x, -g.center.y, -g.center.z), MatrixScale(s, s, s)),
+                               b->transform());
+    }
+    for (size_t i = 0; i < rd->groups.size(); i++) {
+        const RagGroup& g = rd->groups[i];
+        if (g.owner != (int)i) gm[i] = MatrixMultiply(g.rel, gm[g.owner]);
+    }
+    pm->drawPosed(*R, MatrixIdentity(), c, gm);
+    RET_NONE();
+}
+
+bool f_ragdoll_bodies(int, py_StackRef argv) {  // [ids], the root's first
+    GETRAG(rd);
+    py_newlist(py_retval());
+    for (int b : rd->bodies) {
+        py_newint(py_r0(), b);
+        py_list_append(py_retval(), py_r0());
+    }
+    return true;
+}
+
+bool f_ragdoll_of(int, py_StackRef argv) {  // the ragdoll a body belongs to, or 0
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    int b = (int)py_toint(py_arg(0));
+    for (auto& [id, rd] : ragdolls)
+        for (int x : rd.bodies)
+            if (x == b) { py_newint(py_retval(), id); return true; }
+    py_newint(py_retval(), 0);
+    return true;
+}
+
+bool f_ragdoll_remove(int, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    auto it = ragdolls.find((int)py_toint(py_arg(0)));
+    if (it == ragdolls.end()) RET_NONE();
+    for (int b : it->second.bodies) world.remove(b);
+    ragdolls.erase(it);
     RET_NONE();
 }
 
@@ -710,7 +928,8 @@ bool f_text(int argc, py_StackRef argv) {
     if (!py_str(py_arg(0))) return false;
     std::string s = py_tostr(py_retval());
     GETF(1, x); GETF(2, y); GETC(3, c);
-    R->text(s, (int)x, (int)y, c);
+    PY_CHECK_ARG_TYPE(4, tp_bool);
+    R->text(s, (int)x, (int)y, c, py_tobool(py_arg(4)));
     RET_NONE();
 }
 
@@ -866,6 +1085,60 @@ def clear_bodies():
     _bodies.clear()
     _clear_bodies()
 
+class Ragdoll:
+    """A model gone limp: one box per group, pinned at the pivots. See ragdoll()."""
+    def __init__(self, id):
+        self._id = id
+        self._alive = True
+    @property
+    def bodies(self):
+        return [_wrap(i) for i in _ragdoll_bodies(self._id)] if self._alive else []
+    @property
+    def x(self):
+        return _body_get(_ragdoll_bodies(self._id)[0], 0)
+    @property
+    def y(self):
+        return _body_get(_ragdoll_bodies(self._id)[0], 1)
+    @property
+    def z(self):
+        return _body_get(_ragdoll_bodies(self._id)[0], 2)
+    @property
+    def asleep(self):
+        for i in _ragdoll_bodies(self._id):
+            if not _body_flag(i, 2):
+                return False
+        return True
+    alive = property(lambda self: self._alive)
+    def push(self, x, y, z, at=None):
+        """A shove on the part nearest `at` (the root part if None)."""
+        ids = _ragdoll_bodies(self._id)
+        best = ids[0]
+        if at is not None:
+            bd = 1e18
+            for i in ids:
+                d = (_body_get(i, 0) - at[0]) ** 2 + (_body_get(i, 1) - at[1]) ** 2 + (_body_get(i, 2) - at[2]) ** 2
+                if d < bd:
+                    best, bd = i, d
+            _body_push(best, x, y, z, at[0], at[1], at[2])
+        else:
+            _body_push(best, x, y, z, None, 0, 0)
+    def draw(self, color=0xffffff):
+        _ragdoll_draw(self._id, color)
+    def remove(self):
+        if self._alive:
+            for i in _ragdoll_bodies(self._id):
+                if i in _bodies:
+                    del _bodies[i]
+            _ragdoll_remove(self._id)
+            self._alive = False
+
+def ragdoll(model, x=0, y=0, z=0, s=1, ry=0, anim=None, t=0, mass=70, vx=0, vy=0, vz=0, stiff=None):
+    return Ragdoll(_ragdoll_new(model, x, y, z, s, ry, anim, t, mass, vx, vy, vz, stiff))
+
+def ragdoll_of(body):
+    """The ragdoll a body belongs to (a raycast hit, say), as its id, or 0."""
+    return _ragdoll_of(body._id) if body is not None else 0
+
 def joint(a, b, x, y, z):
     return _joint(a._id, 0 if b is None else b._id, x, y, z)
 
@@ -930,12 +1203,17 @@ void registerApi() {
     py_bind(m, "_clear_bodies()", f_clear_bodies);
     py_bind(m, "gravity(g=20)", f_gravity);
     py_bind(m, "_joint(a, b, x, y, z)", f_joint);
+    py_bind(m, "_ragdoll_new(model, x, y, z, s, ry, anim, t, mass, vx, vy, vz, stiff)", f_ragdoll_new);
+    py_bind(m, "_ragdoll_draw(r, color)", f_ragdoll_draw);
+    py_bind(m, "_ragdoll_bodies(r)", f_ragdoll_bodies);
+    py_bind(m, "_ragdoll_of(b)", f_ragdoll_of);
+    py_bind(m, "_ragdoll_remove(r)", f_ragdoll_remove);
     py_bind(m, "unjoint(j)", f_unjoint);
     py_bind(m, "explode(x, y, z, radius=5, power=10)", f_explode);
     py_bind(m, "_raycast(x, y, z, dx, dy, dz, dist, skip)", f_raycast);
     py_bind(m, "rect(x, y, w, h, color=0xffffff)", f_rect);
     py_bind(m, "image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)", f_image);
-    py_bind(m, "text(s, x=0, y=0, color=0xffffff)", f_text);
+    py_bind(m, "text(s, x=0, y=0, color=0xffffff, small=False)", f_text);
     py_bind(m, "map_draw()", f_map_draw);
     py_bind(m, "_map_things_raw()", f_map_things_raw);
     py_bind(m, "map_floor(x, z, y=1000)", f_map_floor);
@@ -999,6 +1277,7 @@ bool load(const std::string& path) {
     R->resetFrameState();
     R->loadTextures();
     gameMap.load("map.txt");
+    clearRagdolls();
     loadPhysics();
     pyxModels.clear();
     soundCache.clear();
