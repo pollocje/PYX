@@ -340,7 +340,7 @@ void loadPhysics() {
         Brush& b = gameMap.brushes[i];
         b.live = b.hidden = false;
         if (b.mass <= 0) {
-            if (b.solid) world.addStatic(b.min, b.max());
+            if (b.solid) world.addStatic(b.min, b.max(), (int)i);
             continue;
         }
         Vector3 half = Vector3Scale(b.size, 0.5f);
@@ -966,6 +966,19 @@ bool f_map_floor(int argc, py_StackRef argv) {
     return true;
 }
 
+bool f_map_show(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    int i = (int)py_toint(py_arg(0));
+    if (i < 0 || i >= (int)gameMap.brushes.size()) return ValueError("no brush %d", i);
+    Brush& b = gameMap.brushes[i];
+    bool on = py_tobool(py_arg(1));
+    if (!b.live) {  // a loose physics brush belongs to its body
+        b.hidden = !on;
+        world.setBrushOff(i, !on);
+    }
+    RET_NONE();
+}
+
 bool f_map_blocked(int argc, py_StackRef argv) {
     GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, r); GETF(4, h);
     py_newbool(py_retval(), gameMap.blocked(x, y, z, r, h));
@@ -1224,6 +1237,7 @@ void registerApi() {
     py_bind(m, "_map_things_raw()", f_map_things_raw);
     py_bind(m, "map_floor(x, z, y=1000)", f_map_floor);
     py_bind(m, "map_blocked(x, y, z, r=0.4, h=1.6)", f_map_blocked);
+    py_bind(m, "map_show(i, on=True)", f_map_show);
 }
 
 void captureError() {

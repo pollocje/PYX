@@ -19,7 +19,7 @@ public:
     void debugState(const std::string& s);  // "open", "browse", "flip", "held", "play" for --discs screenshots
 
 private:
-    enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING };
+    enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING, MOVE };
     struct Disc { std::string folder, title, creator; Texture2D tex{}; };
 
     Renderer* R = nullptr;
@@ -46,6 +46,14 @@ private:
     Vector2 lastMouse{};
 
     ParticleSystem sparkle;
+
+    // moving a disc to another pocket: it hovers over where it would go and the others shift along
+    std::vector<Disc> before;  // the order when the move started (ESC puts it back)
+    Vector3 movePos{};         // where the hovering disc is drawn (glides after the pocket it's over)
+    void moveTo(int slot);
+    void moveInput();
+    void endMove(bool keep);
+    Matrix liftedMatrix(int slot, float l) const;
 
     void makeAssets();
     void makeLabel(Disc& d);

@@ -288,11 +288,14 @@ STYLES = {  # building type: (wall colours, wall texture, floor texture, levels 
 class Out:
     def __init__(self):
         self.brushes, self.things = [], []
+        self.no_nav = set()  # brushes walking routes ignore: door leaves (they open) and window glass
 
     def box(self, x0, y0, z0, x1, y1, z1, color, tex="-", solid=1):
+        """Adds a box; returns its brush number (the game switches doors and glass by number)."""
         if x1 - x0 < 1e-3 or y1 - y0 < 1e-3 or z1 - z0 < 1e-3:
-            return
+            return None
         self.brushes.append(f"brush {x0:g} {y0:g} {z0:g} {x1 - x0:g} {y1 - y0:g} {z1 - z0:g} {color:06x} {tex} {solid}")
+        return len(self.brushes) - 1
 
     def thing(self, kind, name, x, y, z, yaw=0, pitch=0):
         self.things.append(f"thing {kind} {name} {x:g} {y:g} {z:g} {yaw:g} {pitch:g}")
@@ -524,8 +527,15 @@ def build(out, b, ways, index, taken):
         out.box(a * G, 0, c * G, (d + 1) * G, y_ceil, (e + 1) * G, color, wall_tex)
     for (a, c, d, e) in rects(window_cells):
         out.box(a * G, 0, c * G, (d + 1) * G, y_floor + 0.9, (e + 1) * G, color, wall_tex)
-        out.box(a * G, y_floor + 0.9, c * G, (d + 1) * G, y_floor + 2.1, (e + 1) * G, 0x6f8fa8, "glass")
+        # the glass is a thin pane in the middle of the wall, so a broken window leaves a sill to climb over
+        along_x = d > a or (e == c and ((a - 1, c) in wall or (a + 1, c) in wall))
+        gx0, gx1 = (a * G, (d + 1) * G) if along_x else ((a + 0.5) * G - 0.03, (a + 0.5) * G + 0.03)
+        gz0, gz1 = ((c + 0.5) * G - 0.03, (c + 0.5) * G + 0.03) if along_x else (c * G, (e + 1) * G)
+        glass = out.box(gx0, y_floor + 0.9, gz0, gx1, y_floor + 2.1, gz1, 0x6f8fa8, "glass")
         out.box(a * G, y_floor + 2.1, c * G, (d + 1) * G, y_ceil, (e + 1) * G, color, wall_tex)
+        # thing window <glass brush>,<width> at the middle of the pane; yaw 0 = the pane runs along x
+        out.no_nav.add(glass)
+        out.thing("window", f"{glass},{max(gx1 - gx0, gz1 - gz0):g}", (gx0 + gx1) / 2, y_floor + 0.9, (gz0 + gz1) / 2, 0 if along_x else 90)
     for n, (gap, side) in enumerate(doors):
         xs_ = [g[0] for g in gap]
         zs_ = [g[1] for g in gap]
@@ -534,7 +544,30 @@ def build(out, b, ways, index, taken):
         out.box(x0, y_floor + 2.2, z0, x1, y_ceil, z1, color, wall_tex)  # lintel
         out.box(x0, 0, z0, x1, y_floor, z1, 0x6a6460)                    # threshold
         yaw = {(1, 0): 90, (-1, 0): 270, (0, 1): 0, (0, -1): 180}[side]
-        out.thing("door", f"b{index}_d{n}", (x0 + x1) / 2, y_floor, (z0 + z1) / 2, yaw)
+        # a pair of leaves, shut across the middle of the wall, and the same two swung open into the
+        # building (hinged at the jambs). The game shows one pair or the other:
+        # thing door <shut>,<shut>,<open>,<open>,<width>, its yaw facing out
+        T, H = 0.07, 2.15
+        mx_, mz_ = (x0 + x1) / 2, (z0 + z1) / 2
+        dc = 0x6e4a30 if index % 3 else 0x4a5a6a
+        if side[0] == 0:  # the wall runs along x; outside is +-z
+            half = (x1 - x0) / 2
+            shut = [out.box(x0, y_floor, mz_ - T / 2, mx_ - 0.01, y_floor + H, mz_ + T / 2, dc, "-"),
+                    out.box(mx_ + 0.01, y_floor, mz_ - T / 2, x1, y_floor + H, mz_ + T / 2, dc, "-")]
+            zin = mz_ - side[1] * half  # how far into the building the open leaves reach
+            za, zb = min(mz_, zin), max(mz_, zin)
+            opened = [out.box(x0 + 0.02, y_floor, za, x0 + 0.02 + T, y_floor + H, zb, dc, "-"),
+                      out.box(x1 - 0.02 - T, y_floor, za, x1 - 0.02, y_floor + H, zb, dc, "-")]
+        else:
+            half = (z1 - z0) / 2
+            shut = [out.box(mx_ - T / 2, y_floor, z0, mx_ + T / 2, y_floor + H, mz_ - 0.01, dc, "-"),
+                    out.box(mx_ - T / 2, y_floor, mz_ + 0.01, mx_ + T / 2, y_floor + H, z1, dc, "-")]
+            xin = mx_ - side[0] * half
+            xa, xb = min(mx_, xin), max(mx_, xin)
+            opened = [out.box(xa, y_floor, z0 + 0.02, xb, y_floor + H, z0 + 0.02 + T, dc, "-"),
+                      out.box(xa, y_floor, z1 - 0.02 - T, xb, y_floor + H, z1 - 0.02, dc, "-")]
+        out.no_nav.update(shut + opened)
+        out.thing("door", ",".join(str(i) for i in shut + opened) + f",{max(x1 - x0, z1 - z0):g}", mx_, y_floor, mz_, yaw)
         NAV_LINKS.append(((x0 + x1) / 2, (z0 + z1) / 2, side, 1.4))  # a step out and a step in
 
     # floor and whatever is above the ground storey
@@ -782,7 +815,9 @@ def make_nav(out, taken):
     W, H = int((X1 - X0) / NAV_RES), int((Z1 - Z0) / NAV_RES)
     img = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(img)
-    for b in out.brushes:
+    for n_, b in enumerate(out.brushes):
+        if n_ in out.no_nav:
+            continue
         f = b.split()
         x, y, z, w, h, dd = map(float, f[1:7])
         if f[9] != "1" or y >= 1.6 or y + h <= 0.45:  # floors, thresholds and anything overhead don't block

@@ -59,6 +59,7 @@ set(PYX_SOURCES
   src/fx_editor.cpp
   src/physics.cpp
   src/disc_case.cpp
+  src/profile.cpp
   src/boot.cpp
   src/splash.cpp
 )

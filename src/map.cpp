@@ -19,6 +19,7 @@ void Map::reset() {
     brushes.clear();
     things.clear();
     meshesDirty = true;
+    grid.dirty = true;
 }
 
 // ---------- file format (plain text, one object per line) ----------
@@ -145,6 +146,7 @@ void Map::unloadMeshes() {
     for (Mesh& m : meshes) UnloadMesh(m);
     meshes.clear();
     meshesDirty = true;
+    grid.dirty = true;
 }
 
 void Map::rebuild() {
@@ -179,27 +181,44 @@ void Map::draw(Renderer& r) {
 }
 
 // ---------- collision ----------
+void Map::gridBrushes() const {
+    if (!grid.dirty) return;
+    grid.clear();
+    for (size_t i = 0; i < brushes.size(); i++) {
+        const Brush& b = brushes[i];
+        if (!b.solid) continue;  // mass brushes are filed where they were built; once loose they're skipped
+        Vector3 mx = b.max();
+        grid.add((int)i, b.min.x, b.min.z, mx.x, mx.z);
+    }
+}
+
 bool Map::floorAt(float x, float z, float y, float* out) const {
+    gridBrushes();
     bool found = false;
     float best = -1e30f;
-    for (const Brush& b : brushes) {
-        if (!b.solid || b.live || b.hidden) continue;
+    grid.query(x, z, x, z, [&](int i) {
+        const Brush& b = brushes[i];
+        if (!b.solid || b.live || b.hidden) return;
         Vector3 mx = b.max();
-        if (x < b.min.x || x > mx.x || z < b.min.z || z > mx.z) continue;
+        if (x < b.min.x || x > mx.x || z < b.min.z || z > mx.z) return;
         if (mx.y <= y + STEP_HEIGHT && mx.y > best) { best = mx.y; found = true; }
-    }
+    });
     if (found) *out = best;
     return found;
 }
 
 bool Map::blocked(float x, float y, float z, float radius, float height) const {
-    for (const Brush& b : brushes) {
-        if (!b.solid || b.live || b.hidden) continue;
+    gridBrushes();
+    bool hit = false;
+    grid.query(x - radius, z - radius, x + radius, z + radius, [&](int i) {
+        if (hit) return;
+        const Brush& b = brushes[i];
+        if (!b.solid || b.live || b.hidden) return;
         Vector3 mx = b.max();
-        if (mx.y <= y + STEP_HEIGHT || b.min.y >= y + height) continue;  // steppable or overhead
+        if (mx.y <= y + STEP_HEIGHT || b.min.y >= y + height) return;  // steppable or overhead
         float cx = std::clamp(x, b.min.x, mx.x), cz = std::clamp(z, b.min.z, mx.z);
         float dx = x - cx, dz = z - cz;
-        if (dx * dx + dz * dz < radius * radius) return true;
-    }
-    return false;
+        if (dx * dx + dz * dz < radius * radius) hit = true;
+    });
+    return hit;
 }

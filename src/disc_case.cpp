@@ -1,4 +1,5 @@
 #include "disc_case.h"
+#include "profile.h"
 #include "audio.h"
 #include "boot.h"
 #include "raymath.h"
@@ -322,8 +323,15 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     for (Disc& d : discs) UnloadTexture(d.tex);
     discs.clear();
     current = cur;
+    // in the order your profile remembers; discs it doesn't know yet go after those, A to Z
+    std::vector<std::string> order;
+    for (const std::string& f : profile::discOrder())
+        if (std::find(names.begin(), names.end(), f) != names.end() && std::find(order.begin(), order.end(), f) == order.end())
+            order.push_back(f);
+    for (const std::string& f : names)
+        if (std::find(order.begin(), order.end(), f) == order.end()) order.push_back(f);
     int at = 0;
-    for (const std::string& c : names) {
+    for (const std::string& c : order) {
         Disc d;
         d.folder = c;
         d.title = discTitle(c);
@@ -371,6 +379,15 @@ void DiscCase::debugState(const std::string& s) {
     }
     if (s == "held" || s == "play") pick(slotAt(side));
     if (s == "play") { after = PLAY; set(INSERT); }
+    if (s == "move") {  // moved one pocket on, so the shuffle shows
+        pick(slotAt(side));
+        set(MOVE);
+        before = discs;
+        Matrix h = liftedMatrix(held, 2.2f);
+        movePos = {h.m12, h.m13, h.m14};
+        if (hasDisc(held + 1)) moveTo(held + 1);
+        time = 10;
+    }
 }
 
 // 0 page flip, 1 disc slides out, 2 spin up, 3 zipper
@@ -424,6 +441,12 @@ Matrix DiscCase::pageMatrix(int face, float up, float out, float z) const {
     m = MatrixMultiply(m, MatrixTranslate(PAGE_X + out, leftFace ? -up : up, z));
     m = MatrixMultiply(m, MatrixRotateZ(a));
     return MatrixMultiply(m, MatrixTranslate(0, y, 0));
+}
+
+Matrix DiscCase::liftedMatrix(int slot, float l) const {
+    float z = slot % 2 ? SLOT_Z : -SLOT_Z;
+    Matrix page = pageMatrix(slot / 2, 0.014f + l * 0.22f, l * 0.1f, z);
+    return MatrixMultiply(MatrixScale(DISC_S, DISC_S, DISC_S), page);
 }
 
 Matrix DiscCase::slotMatrix(int slot) const {
@@ -522,6 +545,74 @@ void DiscCase::browseInput() {
     }
 }
 
+// ---------- moving a disc ----------
+// The order runs top left, bottom left, top right, bottom right, then on to the next pages. Taking a disc
+// out of its place and putting it in at another shifts the ones between along by one.
+void DiscCase::moveTo(int slot) {
+    slot = std::max(0, std::min(slot, (int)discs.size() - 1));  // no gaps: the last disc is as far as it goes
+    if (slot != held) {
+        Disc d = discs[held];
+        discs.erase(discs.begin() + held);
+        discs.insert(discs.begin() + slot, d);
+        held = slot;
+        sound(0);
+    }
+    spread = slot / 4;
+    side = (slot / 2) % 2;
+    row = slot % 2;
+}
+
+void DiscCase::moveInput() {
+    Vector2 m = ui::mouse(SCREEN_W, SCREEN_H);
+    bool moved = Vector2Distance(GetMousePosition(), lastMouse) > 1;
+    lastMouse = GetMousePosition();
+    auto pad = [](int b) { return IsGamepadAvailable(0) && IsGamepadButtonPressed(0, b); };
+    int to = held;
+    if (ui::keyRep(KEY_RIGHT) || ui::keyRep(KEY_D) || pad(GAMEPAD_BUTTON_LEFT_FACE_RIGHT)) to = held + 2;
+    if (ui::keyRep(KEY_LEFT) || ui::keyRep(KEY_A) || pad(GAMEPAD_BUTTON_LEFT_FACE_LEFT)) to = held - 2;
+    if (ui::keyRep(KEY_UP) || ui::keyRep(KEY_W) || pad(GAMEPAD_BUTTON_LEFT_FACE_UP)) to = held % 2 ? held - 1 : held;
+    if (ui::keyRep(KEY_DOWN) || ui::keyRep(KEY_S) || pad(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) to = held % 2 ? held : held + 1;
+    if (ui::keyRep(KEY_PAGE_DOWN) || pad(GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) to = held + 4;
+    if (ui::keyRep(KEY_PAGE_UP) || pad(GAMEPAD_BUTTON_LEFT_TRIGGER_1)) to = held - 4;
+    static float wheelAcc = 0;
+    wheelAcc += GetMouseWheelMove();
+    if (std::fabs(wheelAcc) >= 1) {
+        to = held + (wheelAcc > 0 ? -4 : 4);
+        wheelAcc = 0;
+    }
+    int under = slotUnder(m);
+    if (moved && under >= 0) to = under;  // point at a pocket to move it there
+    if (to < 0) to = 0;
+    if (to != held) moveTo(to);
+
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) ||
+        pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))
+        endMove(true);
+    else if (IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))
+        endMove(false);
+}
+
+// Put it down: keep the new order (and remember it in your profile), or put everything back how it was.
+void DiscCase::endMove(bool keep) {
+    if (!keep) {
+        std::string f = discs[held].folder;
+        discs = before;
+        for (int i = 0; i < (int)discs.size(); i++)
+            if (discs[i].folder == f) held = i;
+        moveTo(held);
+    } else {
+        std::vector<std::string> order;
+        for (const Disc& d : discs) order.push_back(d.folder);
+        profile::saveDiscOrder(order);
+    }
+    before.clear();
+    for (float& l : lift) l = 0;
+    lift[held] = 2.2f;  // it settles from where it was hovering
+    held = -1;
+    sound(keep ? 2 : 1);
+    set(BROWSE);
+}
+
 // ---------- frame ----------
 DiscCase::Result DiscCase::frame() {
     while (GetCharPressed()) {}
@@ -546,7 +637,7 @@ DiscCase::Result DiscCase::frame() {
         case HELD: {
             Vector2 m = ui::mouse(SCREEN_W, SCREEN_H);
             bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && m.y >= 210;
-            int which = click ? (m.x < 107 ? 0 : m.x < 213 ? 1 : 2) : -1;
+            int which = click ? std::min(3, (int)m.x / 80) : -1;
             if (which == 0 || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) {
                 after = PLAY;
                 sound(2);
@@ -555,7 +646,12 @@ DiscCase::Result DiscCase::frame() {
                 after = EDIT;
                 sound(2);
                 set(INSERT);
-            } else if (which == 2 || IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+            } else if (which == 2 || IsKeyPressed(KEY_M) || pad(GAMEPAD_BUTTON_RIGHT_FACE_UP)) {
+                before = discs;
+                movePos = {};  // glides down from in front of you
+                sound(1);
+                set(MOVE);
+            } else if (which == 3 || IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
                 sound(1);
                 set(BACK);
             }
@@ -564,6 +660,7 @@ DiscCase::Result DiscCase::frame() {
         case BACK:
             if (time > 0.5f) { held = -1; set(BROWSE); }
             break;
+        case MOVE: moveInput(); break;
         case INSERT:
             if (time > 1.1f) result = after;
             break;
@@ -581,6 +678,7 @@ DiscCase::Result DiscCase::frame() {
     }
     for (int i = 0; i < slots(); i++) {
         float want = state == BROWSE && i == slotAt(side) && hasDisc(i) && !dragging ? 1.0f : 0.0f;
+        if (state == MOVE) want = 0;
         lift[i] += (want - lift[i]) * std::min(1.0f, dt * 12);
     }
     spin += dt * (state == INSERT ? 60 + time * 1500 : 60);
@@ -665,8 +763,23 @@ void DiscCase::drawScene() {
         R->meshTex(&leafMesh, m, WHITE, filmTex, true);
     }
 
+    // moving: it hovers over the pocket it would go in, gliding after it
+    if (held >= 0 && state == MOVE) {
+        Matrix h = liftedMatrix(held, 2.2f);
+        Vector3 want{h.m12, h.m13, h.m14};
+        if (movePos.x == 0 && movePos.y == 0 && movePos.z == 0) {  // just started: from in front of you
+            Camera3D cam = camera();
+            Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+            movePos = Vector3Add(cam.position, Vector3Add(Vector3Scale(fwd, 3.7f), {0, 0.12f, 0}));
+        }
+        movePos = Vector3Lerp(movePos, want, std::min(1.0f, GetFrameTime() * 12));
+        h.m12 = movePos.x;
+        h.m13 = movePos.y + 0.04f * (float)std::sin(GetTime() * 3);
+        h.m14 = movePos.z;
+        drawDisc(held, MatrixMultiply(MatrixRotateY(0.15f * (float)std::sin(GetTime() * 2)), h), 1);
+    }
     // the disc in your hand: slides out of the sleeve, then floats up to face you
-    if (held >= 0) {
+    if (held >= 0 && state != MOVE) {
         Matrix from = slotMatrix(held);
         Vector3 p0{from.m12, from.m13, from.m14};
         Camera3D cam = camera();
@@ -714,12 +827,22 @@ void DiscCase::drawHud() {
     } else if (state == HELD) {
         R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
         label(discs[held].title, 3, ui::hex(0xffd040));
-        const char* opt[3] = {"PLAY", "EDIT", "PUT BACK"};
-        for (int i = 0; i < 3; i++) {
-            bool hov = m.y >= 210 && m.x >= i * 107 && m.x < (i + 1) * 107;
-            R->rect(i * 107 + 2, 212, 102, 22, hov ? ui::hex(i == 0 ? 0x2f8f57 : 0x34446a) : Color{0, 0, 0, 190});
-            R->text(opt[i], i * 107 + 53 - ui::monoWidth(opt[i]) / 2, 217, hov || i == 0 ? WHITE : ui::hex(0xc0cbdc));
+        const char* opt[4] = {"PLAY", "EDIT", "MOVE", "PUT BACK"};
+        for (int i = 0; i < 4; i++) {
+            bool hov = m.y >= 210 && m.x >= i * 80 && m.x < (i + 1) * 80;
+            R->rect(i * 80 + 2, 212, 76, 22, hov ? ui::hex(i == 0 ? 0x2f8f57 : 0x34446a) : Color{0, 0, 0, 190});
+            R->text(opt[i], i * 80 + 40 - ui::monoWidth(opt[i]) / 2, 217, hov || i == 0 ? WHITE : ui::hex(0xc0cbdc));
         }
+    } else if (state == MOVE) {
+        R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
+        label("MOVE " + discs[held].title, 3, ui::hex(0xffd040));
+        std::string page = std::to_string(spread + 1) + "/" + std::to_string(spreads);
+        R->text(page, 316 - ui::monoWidth(page), 3, ui::hex(0x8b9bb4));
+        R->rect(0, 206, 320, 34, Color{0, 0, 0, 170});
+        label("arrows / point to move it", 209, WHITE);
+        label("SPACE or click: put it here   ESC cancel", 223, ui::hex(0x8b9bb4));
+        if (spread > 0) R->text("<", 6, 112, ui::hex(0xffd040));
+        if (spread < spreads - 1) R->text(">", 307, 112, ui::hex(0xffd040));
     } else if (state == INSERT) {
         float k = Clamp((time - 0.55f) / 0.5f, 0, 1);
         R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * k)});

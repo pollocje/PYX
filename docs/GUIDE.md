@@ -677,6 +677,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `map_thing(key)` | the first thing whose **name** is `key`, or else whose **type** is `key`; `None` if none |
 | `map_floor(x, z, y=1000)` | the height of the highest solid floor under `(x, z)` that's no more than a small step above `y`; `None` if there's nothing below |
 | `map_blocked(x, y, z, r=0.4, h=1.6)` | `True` if a body of radius `r` and height `h` standing at `(x,y,z)` would hit a solid box. Ledges up to 0.35 high don't block, so you can walk up small steps. |
+| `map_show(i, on=True)` | shows or hides brush number `i` (its line among the `brush` lines of `map.txt`, counting from 0). A hidden brush isn't drawn and nothing collides with it: not `map_blocked()`, `map_floor()`, `raycast()` or physics bodies. Use it for doors that open, glass that breaks, walls that get knocked through. Every brush is shown again each time the game starts. |
 | `cam_thing(thing, fov=60)` | puts the camera at a `camera` thing, looking where it points |
 
 A **thing** has these fields: `.type`, `.name`, `.x`, `.y`, `.z`, `.yaw`, `.pitch`.
@@ -812,10 +813,16 @@ demo/
 - To copy a model into another disc, copy its `models/<name>.txt` and any textures it uses.
 - **The disc case:** press **F9** or click **DISCS** to open a CD wallet with all your games, four to a spread (two per page).
   Flip pages by dragging, scrolling, or with **←/→**; **↑/↓** pick the top or bottom disc; **Space** (or a click) takes a disc out, then **Space** plays it, **E** opens it
-  in the editor and **Esc** puts it back. A gamepad works too. Playing a disc shows the
+  in the editor, **M** moves it and **Esc** puts it back. A gamepad works too. Playing a disc shows the
   PYX boot screen first (any button skips it, **Esc** goes back). Quitting a game started this way (**Ctrl+Q**, **YES**) returns to the case.
   Each disc's title is the first line of `main.py` if that's a short comment (24 characters or fewer), else the folder
   name. To make your own label, paint a texture named `disc` (save it before opening the case).
+- **Putting discs in your own order:** take a disc out and choose **MOVE** (or press **M**). It hovers over the pockets;
+  move it with the arrow keys, **Page Up/Down**, the wheel or by pointing, and the other discs shift along to make room
+  (the order runs top left, bottom left, top right, bottom right, then on to the next pages). **Space**, **Enter** or a
+  click puts it there; **Esc** puts everything back. The order is saved in your profile,
+  `Documents/PYX/profiles/default/discs.txt`, on your computer only: it isn't part of any disc or the project. New
+  discs go after the ones you've placed, in A–Z order.
 - **Switching discs:** click **DRIVE** at the bottom of the sidebar (or press **Cmd+O**) to see every disc
   in the same `discs` folder and open one. Your current work is saved first.
 - **Exporting a disc:** open the disc menu and click **EXPORT**. The whole disc (code, map, models,

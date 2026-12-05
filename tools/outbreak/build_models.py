@@ -452,6 +452,60 @@ def rifle():
     m.save("rifle")
 
 
+def revolver():  # a .357: round barrel, the cylinder over the trigger, wooden grip
+    m = Model()
+    STEEL, DARK, WOOD = 0x3a3c42, 0x1e1f22, 0x5a3a24
+    m.box(0, -0.105, -0.025, 0.024, 0.15, 0.024, STEEL)       # barrel
+    m.box(0, -0.105, -0.008, 0.016, 0.15, 0.012, STEEL)       # ejector rod housing under it
+    m.box(0, -0.005, -0.02, 0.042, 0.055, 0.045, STEEL)       # cylinder
+    m.box(0, 0.025, -0.02, 0.03, 0.03, 0.05, DARK)            # frame behind it
+    m.box(0, 0.035, -0.05, 0.012, 0.025, 0.015, DARK, rot=(30, 0, 0))  # hammer
+    m.box(0, 0.02, 0.06, 0.032, 0.05, 0.1, WOOD, rot=(-18, 0, 0))     # grip
+    m.box(0, -0.178, -0.04, 0.008, 0.008, 0.012, DARK)        # front sight
+    m.save("revolver")
+
+
+def shotgun():  # double barrel, side by side: wooden stock and fore-end
+    m = Model()
+    STEEL, DARK, WOOD, WOOD_D = 0x34363c, 0x1c1d20, 0x7a5434, 0x5c3e26
+    for x in (-0.013, 0.013):
+        m.box(x, -0.46, -0.035, 0.024, 0.6, 0.024, STEEL)     # the barrels
+    m.box(0, -0.3, -0.008, 0.05, 0.24, 0.035, WOOD)           # fore-end
+    m.box(0, -0.09, -0.02, 0.048, 0.16, 0.06, STEEL)          # action
+    m.box(0, 0.03, 0.04, 0.04, 0.1, 0.06, WOOD_D, rot=(-15, 0, 0))  # wrist
+    m.box(0, 0.2, 0.03, 0.045, 0.28, 0.09, WOOD)              # stock
+    m.box(0, 0.345, 0.03, 0.047, 0.02, 0.095, DARK)           # butt pad
+    m.save("shotgun")
+
+
+def carbine():  # an M1 carbine: short, all wood, a 15-round magazine under it
+    m = Model()
+    STEEL, DARK, WOOD = 0x3a3c40, 0x1c1d20, 0x8a5c36
+    m.box(0, -0.2, 0.0, 0.05, 0.4, 0.055, WOOD)               # stock forward of the grip
+    m.box(0, 0.17, 0.025, 0.045, 0.3, 0.08, WOOD)             # butt
+    m.box(0, -0.05, -0.04, 0.034, 0.2, 0.03, STEEL)           # receiver
+    m.box(0, -0.25, -0.035, 0.03, 0.08, 0.03, WOOD)           # handguard over the barrel
+    m.box(0, -0.48, -0.033, 0.02, 0.22, 0.02, STEEL)          # barrel
+    m.box(0, -0.25, -0.012, 0.055, 0.02, 0.06, STEEL)         # barrel band
+    m.box(0, -0.08, 0.06, 0.032, 0.05, 0.07, DARK)            # magazine
+    m.box(0, -0.58, -0.05, 0.01, 0.012, 0.012, DARK)          # front sight
+    m.save("carbine")
+
+
+def hunting_rifle():  # bolt action .308 with a scope
+    m = Model()
+    STEEL, DARK, WOOD, WOOD_L = 0x34363a, 0x18191c, 0x6e4628, 0x8a5c36
+    m.box(0, -0.24, 0.0, 0.05, 0.44, 0.055, WOOD)             # fore-stock
+    m.box(0, 0.19, 0.025, 0.048, 0.32, 0.09, WOOD_L)          # butt
+    m.box(0, -0.04, -0.035, 0.04, 0.22, 0.04, STEEL)          # receiver
+    m.box(0, -0.6, -0.033, 0.022, 0.44, 0.022, STEEL)         # long barrel
+    m.box(0, -0.07, -0.085, 0.032, 0.26, 0.032, DARK)         # scope tube
+    m.box(0, -0.19, -0.085, 0.042, 0.04, 0.042, DARK)         # objective bell
+    m.box(0, -0.07, -0.058, 0.02, 0.1, 0.02, DARK)            # mounts
+    m.box(0.035, 0.03, -0.03, 0.04, 0.014, 0.014, STEEL)      # bolt handle
+    m.save("hunting")
+
+
 # ------------------------------------------------------------------------------------- clothes
 # Each piece of clothing is a few models, one per body group it covers, named <kind>_<group> (tshirt_torso,
 # tshirt_arm_r, ...). The game attaches them to the survivor's groups, so they bend with the body. They're
@@ -562,6 +616,10 @@ if __name__ == "__main__":
         zombie(z)
     pistol()
     rifle()
+    revolver()
+    shotgun()
+    carbine()
+    hunting_rifle()
     clothes()
     bat()
     axe()
