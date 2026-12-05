@@ -1,0 +1,68 @@
+pyxmodel 1
+part box 0.0 0.45 -0.02 0.62 0.56 1.05 0 0 0 ffffff scales body
+part box 0.0 0.24 -0.02 0.48 0.22 0.90 0 0 0 ffe6be - body
+part wedge 0.0 0.46 -0.66 0.46 0.42 0.34 0 180 0 f08c32 scales body
+part box 0.0 0.35 -0.78 0.34 0.14 0.14 0 0 0 d85a38 - body
+part wedge 0.0 0.80 0.08 0.10 0.26 0.56 0 0 0 e26228 - body
+part ball -0.26 0.58 -0.44 0.16 0.16 0.16 0 0 0 ffffff - body
+part ball 0.26 0.58 -0.44 0.16 0.16 0.16 0 0 0 ffffff - body
+part ball -0.31 0.58 -0.49 0.08 0.08 0.08 0 0 0 181e2c - body
+part ball 0.31 0.58 -0.49 0.08 0.08 0.08 0 0 0 181e2c - body
+part cyl 0.0 0.77 -0.18 0.46 0.06 0.46 0 0 0 d8ca94 - body
+part cyl 0.0 0.88 -0.18 0.30 0.20 0.30 0 0 0 c6b67e - body
+part cyl 0.0 0.81 -0.18 0.32 0.05 0.32 0 0 0 c84232 - body
+part wedge 0.0 0.46 0.68 0.12 0.52 0.42 0 180 0 e8682c - tail
+part box 0.0 0.62 0.86 0.09 0.28 0.32 24 0 0 f28638 - tail
+part box 0.0 0.30 0.86 0.09 0.28 0.32 -24 0 0 f28638 - tail
+part box -0.42 0.34 0.02 0.32 0.08 0.28 0 18 -18 f28a38 - fin_l
+part box 0.42 0.34 0.02 0.32 0.08 0.28 0 -18 18 f28a38 - fin_r
+part cyl 0.36 0.46 -0.26 0.08 0.42 0.08 52 0 0 c89458 wood rod
+part box 0.36 0.42 -0.38 0.12 0.14 0.14 0 0 0 c4ccd8 - rod
+part cyl 0.36 0.82 -0.68 0.055 0.88 0.055 52 0 0 6a482c wood rod
+part cyl 0.36 1.24 -1.20 0.036 0.92 0.036 48 0 0 8a623c wood rod
+part cyl 0.36 1.62 -1.66 0.024 0.74 0.024 44 0 0 d8b262 - rod
+part box 0.36 1.88 -1.94 0.06 0.06 0.06 0 0 0 f0f4fa - rod
+group body 0 0.45 0 -
+group tail 0 0.45 0.54 body
+group fin_l -0.30 0.36 -0.02 body
+group fin_r 0.30 0.36 -0.02 body
+group rod 0.36 0.44 -0.22 body
+anim swim 0.6 1
+key swim body 0 0 0 -4 0 0 0
+key swim body 0.3 0 0 4 0 0.04 0
+key swim tail 0 0 -22 0 0 0 0
+key swim tail 0.3 0 22 0 0 0 0
+key swim fin_l 0 0 0 -18 0 0 0
+key swim fin_l 0.3 0 0 18 0 0 0
+key swim fin_r 0 0 0 18 0 0 0
+key swim fin_r 0.3 0 0 -18 0 0 0
+anim charge 0.5 0
+key charge body 0 8 0 0 0 0 0
+key charge body 0.5 18 0 0 0 0 0
+key charge rod 0 -8 0 0 0 0 0
+key charge rod 0.5 -44 0 0 0 0 0
+anim thrash 0.30 1
+key thrash body 0 0 -10 -14 0 0 0
+key thrash body 0.15 0 10 14 0 0.06 0
+key thrash tail 0 0 -44 0 0 0 0
+key thrash tail 0.15 0 44 0 0 0 0
+key thrash fin_l 0 0 0 -32 0 0 0
+key thrash fin_l 0.15 0 0 32 0 0 0
+key thrash fin_r 0 0 0 32 0 0 0
+key thrash fin_r 0.15 0 0 -32 0 0 0
+key thrash rod 0 -32 -8 0 0 0 0
+key thrash rod 0.15 -24 8 0 0 0 0
+anim dive 0.30 1
+key dive body 0 24 -8 -10 0 0 0
+key dive body 0.15 30 8 10 0 -0.05 0
+key dive tail 0 0 -44 0 0 0 0
+key dive tail 0.15 0 44 0 0 0 0
+key dive rod 0 -40 0 0 0 0 0
+key dive rod 0.15 -34 0 0 0 0 0
+anim breach 0.30 1
+key breach body 0 -24 -8 -12 0 0 0
+key breach body 0.15 -30 8 12 0 0.08 0
+key breach tail 0 0 -44 0 0 0 0
+key breach tail 0.15 0 44 0 0 0 0
+key breach rod 0 -14 0 0 0 0 0
+key breach rod 0.15 -6 0 0 0 0 0

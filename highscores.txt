@@ -1,0 +1,3 @@
+# PYX High Score Leaderboard (source of truth)
+# type	seed	player_name	total_score	date	game1	title1	score1	game2	title2	score2	game3	title3	score3	detail1	detail2	detail3
+1	STANDARD	DINGLE	10356	2026-12-05	baseball	HOME RUN DERBY	0	beardtrimmer	BEARD TRIMMER	3733	spotodd	SPOT WHAT DOESN'T BELONG	6623			

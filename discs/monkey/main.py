@@ -301,7 +301,11 @@ def _update():
     if g.state in ("title", "win", "lose"):
         if btnp(4) and t() - g.msg_t > 1.0:
             if g.state != "title":
+                if challenge_mode():
+                    return
                 _init()
+            if challenge_mode():
+                seed_rnd(challenge_seed())
             g.state = "play"
             g.msg_t = t()
         return
@@ -323,11 +327,16 @@ def _update():
         g.clear_time = TIME_LIMIT - g.time
         g.msg_t = t()
         sfx("win")
+        if challenge_mode():
+            sc = int(round(min(6000.0, 1800.0 + g.time * 32.0)))
+            challenge_submit(sc, str(int(g.clear_time)) + "S CLEAR")
     elif g.time <= 0:
         g.time = 0
         g.state = "lose"
         g.msg_t = t()
         sfx("lose")
+        if challenge_mode():
+            challenge_submit(g.caught * 260, str(g.caught) + "/" + str(g.total) + " CAUGHT")
 
 
 # ---------------------------------------------------------------- draw

@@ -1,11 +1,11 @@
 pyxmap 1
 world 8bb4e0 70 190 0.5 30 -55
-brush -110 -1 -120 220 1 140 ffffff turf 1
-brush -1 -0.98 -44.4 2 1 2 ffffff dirt 1
+brush -100 -1 -109 220 1 140 ffffff turf 1
+brush -14 -0.98 -68 31 1 28 ffffff dirt 1
 brush -3 -0.98 -42.4 6 1 2 ffffff dirt 1
 brush -5 -0.98 -40.4 10 1 2 ffffff dirt 1
 brush -7 -0.98 -38.4 14 1 2 ffffff dirt 1
-brush -9 -0.98 -36.4 18 1 2 ffffff dirt 1
+brush -9 -0.98 -36 18 1 2 ffffff dirt 1
 brush -11 -0.98 -34.4 22 1 2 ffffff dirt 1
 brush -13 -0.98 -32.4 26 1 2 ffffff dirt 1
 brush -15 -0.98 -30.4 30 1 2 ffffff dirt 1
@@ -28,7 +28,7 @@ brush -3 -0.98 1.6 6 1 2 ffffff dirt 1
 brush -1 -0.98 3.6 2 1 2 ffffff dirt 1
 brush -1 -0.96 -34.4 2 1 2 ffffff turf 1
 brush -3 -0.96 -32.4 6 1 2 ffffff turf 1
-brush -5 -0.96 -30.4 10 1 2 ffffff turf 1
+brush -5 -0.96 -31 10 1 3 ffffff turf 1
 brush -7 -0.96 -28.4 14 1 2 ffffff turf 1
 brush -9 -0.96 -26.4 18 1 2 ffffff turf 1
 brush -11 -0.96 -24.4 22 1 2 ffffff turf 1
@@ -54,7 +54,7 @@ brush 1.54 0 -0.9 0.06 0.045 1.86 ffffff - 1
 brush -2 -0.7 -20.4 4 1 4 ffffff dirt 1
 brush -0.4 0.3 -18.5 0.8 0.05 0.2 ffffff - 1
 brush 19.05 0 -19.75 0.7 0.15 0.7 ffffff - 1
-brush -0.35 0 -39.15 0.7 0.15 0.7 ffffff - 1
+brush -0 0 -39 0.7 0.25 0.7 ffffff - 1
 brush -19.75 0 -19.75 0.7 0.15 0.7 ffffff - 1
 brush -2.32 0 -2.32 0.4 0.05 0.4 ffffff - 1
 brush 1.92 0 -2.32 0.4 0.05 0.4 ffffff - 1

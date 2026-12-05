@@ -1,0 +1,67 @@
+pyxmodel 1
+part box 0.0 0.78 0.0 0.64 0.22 0.38 0 0 0 262c3a - torso
+part box 0.0 1.18 0.0 0.82 0.60 0.44 0 0 0 b8e842 - torso
+part box 0.0 1.66 0.0 0.42 0.40 0.40 0 0 0 e8b082 - head
+part box 0.0 1.70 -0.21 0.36 0.11 0.05 0 0 0 161a24 - head
+part box 0.0 1.88 0.0 0.42 0.14 0.40 0 0 0 e2c248 - head
+part box -0.54 1.12 0.0 0.26 0.62 0.26 0 0 0 e8b082 - arm_l
+part box 0.54 1.12 0.0 0.26 0.62 0.26 0 0 0 e8b082 - arm_r
+part box -0.20 0.42 0.0 0.26 0.62 0.28 0 0 0 262c3a - leg_l
+part box -0.20 0.07 -0.06 0.27 0.13 0.36 0 0 0 e8e8ee - leg_l
+part box 0.20 0.42 0.0 0.26 0.62 0.28 0 0 0 262c3a - leg_r
+part box 0.20 0.07 -0.06 0.27 0.13 0.36 0 0 0 e8e8ee - leg_r
+group root 0 0.76 0 -
+group torso 0 0.76 0 root
+group head 0 1.46 0 torso
+group arm_l -0.48 1.40 0 torso
+group arm_r 0.48 1.40 0 torso
+group leg_l -0.20 0.72 0 root
+group leg_r 0.20 0.72 0 root
+anim idle 1.2 1
+key idle torso 0 0 0 -2 0 0 0
+key idle torso 0.6 0 0 2 0 0.02 0
+anim walk 0.6 1
+key walk arm_l 0 -30 0 0 0 0 0
+key walk arm_l 0.3 30 0 0 0 0 0
+key walk arm_r 0 30 0 0 0 0 0
+key walk arm_r 0.3 -30 0 0 0 0 0
+key walk leg_l 0 32 0 0 0 0 0
+key walk leg_l 0.3 -32 0 0 0 0 0
+key walk leg_r 0 -32 0 0 0 0 0
+key walk leg_r 0.3 32 0 0 0 0 0
+anim approach 0.5 1
+key approach torso 0 12 0 0 0 0 0
+key approach arm_l 0 -75 0 -10 0 0 0
+key approach arm_l 0.25 -55 0 -10 0 0 0
+key approach arm_r 0 -55 0 10 0 0 0
+key approach arm_r 0.25 -75 0 10 0 0 0
+key approach leg_l 0 34 0 0 0 0 0
+key approach leg_l 0.25 -34 0 0 0 0 0
+key approach leg_r 0 -34 0 0 0 0 0
+key approach leg_r 0.25 34 0 0 0 0 0
+anim bite 0.28 1
+key bite root 0 26 0 0 0 0 0
+key bite head 0 12 0 0 0 0 0
+key bite head 0.14 34 0 0 0 0 0
+key bite arm_l 0 -92 0 -18 0 0 0
+key bite arm_r 0 -92 0 18 0 0 0
+anim dragged 0.36 1
+key dragged root 0 85 0 -18 0 -0.44 0
+key dragged root 0.18 85 0 18 0 -0.40 0
+key dragged head 0 -28 -16 0 0 0 0
+key dragged head 0.18 -24 16 0 0 0 0
+key dragged arm_l 0 -150 0 -26 0 0 0
+key dragged arm_l 0.18 -95 0 -14 0 0 0
+key dragged arm_r 0 -95 0 14 0 0 0
+key dragged arm_r 0.18 -150 0 26 0 0 0
+key dragged leg_l 0 -36 0 -12 0 0 0
+key dragged leg_l 0.18 36 0 -12 0 0 0
+key dragged leg_r 0 36 0 12 0 0 0
+key dragged leg_r 0.18 -36 0 12 0 0 0
+anim splash 0.40 1
+key splash root 0 0 0 -12 0 0 0
+key splash root 0.20 0 0 12 0 0.08 0
+key splash arm_l 0 -165 0 -25 0 0 0
+key splash arm_l 0.20 -110 0 -25 0 0 0
+key splash arm_r 0 -110 0 25 0 0 0
+key splash arm_r 0.20 -165 0 25 0 0 0

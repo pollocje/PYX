@@ -330,6 +330,8 @@ def _init():
 
 
 def start_game():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     clear_fx()
     g.state = "play"
     g.words_done = 0
@@ -622,7 +624,7 @@ def _update():
     # ---------------- GAME OVER STATE ----------------
     if g.state == "over":
         g.fill = 1.0
-        if t() - g.over_t > 0.55 and (btnp(4) or keyp("enter")):
+        if not challenge_mode() and t() - g.over_t > 0.55 and (btnp(4) or keyp("enter")):
             start_game()
         return
 
@@ -669,6 +671,9 @@ def _update():
             music(None)
             sfx("gameover", 0.90)
             burst("key_bad", 0.0, CRT_GL_BOT + 0.9, CRT_GL_Z + 0.2, 1.5)
+            if challenge_mode():
+                sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 6200.0))))
+                challenge_submit(sc, str(g.words_done) + " WORDS")
 
 
 # ------------------------------------------------------------------ 3D draw helpers

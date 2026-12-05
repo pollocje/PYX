@@ -1,5 +1,6 @@
 // Python (pocketpy) scripting: binds the `pyx` API and runs disc callbacks.
 #pragma once
+#include <cstdint>
 #include <string>
 
 class Renderer;
@@ -16,4 +17,11 @@ void releaseMouse();
 // The quit prompt: stops game time and sound and frees the cursor; pause(false) puts it all back.
 void pause(bool on);
 void shutdown();
+
+// High Score Challenge mode state shared with the running disc script.
+void setChallenge(bool active, uint32_t seed);
+bool challengeActive();
+bool challengeSubmitted();
+int challengeScore();
+const std::string& challengeDetail();
 }  // namespace script

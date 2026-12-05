@@ -18,15 +18,16 @@ SCISSOR_Z = 0.96
 BLADE_HALF_LEN = 0.255
 BLADE_HALF_THICK = 0.072
 
-CAM_X = 0.42
-CAM_Y = 2.40
+CAM_X = 0.30
+CAM_Y = 2.42
 CAM_Z = 4.05
 CAM_FOV = 46.0
 
-DONE_BX = 230
-DONE_BY = 186
-DONE_BW = 84
-DONE_BH = 22
+DONE_BX = 238
+DONE_BY = 216
+DONE_BW = 78
+DONE_BH = 20
+SPIN_DUR = 0.68
 
 # Unified Warm Vintage Barbershop Palette
 UI_BG = 0x241915
@@ -53,19 +54,112 @@ BASE_MASK = [
     "...#######...",
 ]
 
-# 3 Clients & exact requested beard styles (all subsets of BASE_MASK)
-ROUNDS = [
+# 8 Distinct Barbershop Clients with high-contrast hair & Polaroid studio backdrops
+CLIENTS = [
     {
         "name": "LOU",
-        "style": "THE GOATEE",
-        "quote": "GIVE ME A CLEAN GOATEE!",
         "skin": 0xe4b28a,
         "skin_dark": 0xc28a62,
-        "hair": 0x4d2c1b,
-        "hair_hi": 0x6b4028,
-        "hair_top": 0x422416,
+        "hair": 0x54311d,
+        "hair_hi": 0x6e432a,
+        "hair_top": 0x452616,
         "collar": 0xb83a36,
+        "hair_style": "part",
         "accessory": "none",
+        "photo_bg": 0xb4c0b4,
+    },
+    {
+        "name": "BARNABY",
+        "skin": 0xefc3a2,
+        "skin_dark": 0xcc9774,
+        "hair": 0xa84820,
+        "hair_hi": 0xc75e2e,
+        "hair_top": 0x943c18,
+        "collar": 0x346b54,
+        "hair_style": "part",
+        "accessory": "monocle",
+        "photo_bg": 0xb4c0b4,
+    },
+    {
+        "name": "DUKE",
+        "skin": 0xb67b54,
+        "skin_dark": 0x905b38,
+        "hair": 0x3a261c,
+        "hair_hi": 0x56392a,
+        "hair_top": 0x2e1e16,
+        "collar": 0x6e3d78,
+        "hair_style": "pompadour",
+        "accessory": "none",
+        "photo_bg": 0xbbc4b8,
+    },
+    {
+        "name": "OTTO",
+        "skin": 0xf0c29c,
+        "skin_dark": 0xcf9972,
+        "hair": 0xd8a846,
+        "hair_hi": 0xecc064,
+        "hair_top": 0xc49436,
+        "collar": 0x385884,
+        "hair_style": "part",
+        "accessory": "glasses",
+        "photo_bg": 0x362b28,
+    },
+    {
+        "name": "RICO",
+        "skin": 0xd69f76,
+        "skin_dark": 0xb37c54,
+        "hair": 0x2a201c,
+        "hair_hi": 0x42332d,
+        "hair_top": 0x221a16,
+        "collar": 0x2f756e,
+        "hair_style": "flattop",
+        "accessory": "none",
+        "photo_bg": 0xbfc8bc,
+    },
+    {
+        "name": "GUS",
+        "skin": 0xf2c5a8,
+        "skin_dark": 0xd19b7a,
+        "hair": 0xc25b28,
+        "hair_hi": 0xdc733a,
+        "hair_top": 0xad4c1e,
+        "collar": 0xb58832,
+        "hair_style": "curly",
+        "accessory": "none",
+        "photo_bg": 0xb2beb2,
+    },
+    {
+        "name": "WALTER",
+        "skin": 0xc78d66,
+        "skin_dark": 0xa16a46,
+        "hair": 0xe2dac8,
+        "hair_hi": 0xf2ece0,
+        "hair_top": 0xd2c9b6,
+        "collar": 0x8f3438,
+        "hair_style": "part",
+        "accessory": "glasses",
+        "photo_bg": 0x352b28,
+    },
+    {
+        "name": "MARCO",
+        "skin": 0xe2ae86,
+        "skin_dark": 0xbe875e,
+        "hair": 0x6e4528,
+        "hair_hi": 0x8a5b38,
+        "hair_top": 0x5c381f,
+        "collar": 0x486e46,
+        "hair_style": "pompadour",
+        "accessory": "monocle",
+        "photo_bg": 0xb6c2b4,
+    },
+]
+
+# 14 Distinct Beard Styles across 3 escalating tiers (4 + 5 + 5 = 14 styles!)
+STYLES_TIER_1 = [
+    {
+        "style": "THE GOATEE",
+        "quote": "GIVE ME A CLEAN GOATEE!",
+        "mirrorable": False,
         "pattern": [
             ".............",
             ".............",
@@ -81,16 +175,66 @@ ROUNDS = [
         ],
     },
     {
-        "name": "BARNABY",
+        "style": "HANDLEBAR",
+        "quote": "JUST A BIG HANDLEBAR!",
+        "mirrorable": False,
+        "pattern": [
+            ".............",
+            ".............",
+            ".....###.....",
+            ".###########.",
+            ".##.......##.",
+            ".............",
+            ".............",
+            ".............",
+            ".............",
+            ".............",
+            ".............",
+        ],
+    },
+    {
+        "style": "CHIN STRAP",
+        "quote": "A CRISP CHIN STRAP!",
+        "mirrorable": False,
+        "pattern": [
+            "##.........##",
+            "##.........##",
+            "##.........##",
+            "##.........##",
+            "##.........##",
+            "###.......###",
+            "#############",
+            "..#########..",
+            ".............",
+            ".............",
+            ".............",
+        ],
+    },
+    {
+        "style": "SHORT BOXED",
+        "quote": "KEEP IT NEAT & BOXED!",
+        "mirrorable": False,
+        "pattern": [
+            "##.........##",
+            "###.......###",
+            "###..###..###",
+            "#############",
+            "#####...#####",
+            "#############",
+            ".###########.",
+            "...#######...",
+            ".............",
+            ".............",
+            ".............",
+        ],
+    },
+]
+
+STYLES_TIER_2 = [
+    {
         "style": "MUTTON CHOPS",
         "quote": "BIG CHOPS! CLEAN CHIN!",
-        "skin": 0xefc3a2,
-        "skin_dark": 0xcc9774,
-        "hair": 0xa84820,
-        "hair_hi": 0xca6230,
-        "hair_top": 0x943c18,
-        "collar": 0x346b54,
-        "accessory": "monocle",
+        "mirrorable": False,
         "pattern": [
             "##.........##",
             "###.......###",
@@ -106,16 +250,84 @@ ROUNDS = [
         ],
     },
     {
-        "name": "DUKE",
+        "style": "THE ANCHOR",
+        "quote": "SCULPT ME THE ANCHOR!",
+        "mirrorable": False,
+        "pattern": [
+            ".............",
+            ".............",
+            ".....###.....",
+            "...#######...",
+            ".............",
+            "......#......",
+            "...#######...",
+            "....#####....",
+            ".....###.....",
+            "......#......",
+            ".............",
+        ],
+    },
+    {
+        "style": "DUCKTAIL",
+        "quote": "TAPER IT TO A POINT!",
+        "mirrorable": False,
+        "pattern": [
+            "##.........##",
+            "##.........##",
+            "##...###...##",
+            "#############",
+            "####.....####",
+            ".###########.",
+            "..#########..",
+            "...#######...",
+            "....#####....",
+            ".....###.....",
+            "......#......",
+        ],
+    },
+    {
+        "style": "VAN DYKE",
+        "quote": "A DAPPER VAN DYKE!",
+        "mirrorable": False,
+        "pattern": [
+            ".............",
+            ".............",
+            ".....###.....",
+            "..#########..",
+            ".............",
+            ".....###.....",
+            "....#####....",
+            "....#####....",
+            ".....###.....",
+            "......#......",
+            ".............",
+        ],
+    },
+    {
+        "style": "SIDE CHOPS",
+        "quote": "GIANT CHOPS, NO STACHE!",
+        "mirrorable": False,
+        "pattern": [
+            "##.........##",
+            "###.......###",
+            "###.......###",
+            "####.....####",
+            "#####...#####",
+            "#####...#####",
+            "####.....####",
+            ".##.......##.",
+            ".............",
+            ".............",
+            ".............",
+        ],
+    },
+]
+
+STYLES_TIER_3 = [
+    {
         "style": "ROYAL FORK",
-        "quote": "CARVE ME THE ROYAL FORK!",
-        "skin": 0xb67b54,
-        "skin_dark": 0x905b38,
-        "hair": 0x323640,
-        "hair_hi": 0x7c8494,
-        "hair_top": 0x262a32,
-        "collar": 0x6e3d78,
-        "accessory": "pompadour",
+        "quote": "CARVE THE ROYAL FORK!",
+        "mirrorable": False,
         "pattern": [
             ".............",
             ".............",
@@ -128,6 +340,78 @@ ROUNDS = [
             "...##...##...",
             "...##...##...",
             "....#...#....",
+        ],
+    },
+    {
+        "style": "THE PHARAOH",
+        "quote": "A ROYAL PHARAOH CUT!",
+        "mirrorable": False,
+        "pattern": [
+            ".............",
+            ".............",
+            ".....###.....",
+            "...#######...",
+            ".............",
+            ".....###.....",
+            ".....###.....",
+            ".....###.....",
+            ".....###.....",
+            ".....###.....",
+            ".....###.....",
+        ],
+    },
+    {
+        "style": "THE TRIDENT",
+        "quote": "GIVE ME THREE PRONGS!",
+        "mirrorable": False,
+        "pattern": [
+            ".............",
+            ".............",
+            ".....###.....",
+            "..#########..",
+            "...##...##...",
+            "..#########..",
+            "..#########..",
+            "..##.###.##..",
+            "..##.###.##..",
+            "..##..#..##..",
+            "...#..#..#...",
+        ],
+    },
+    {
+        "style": "THE SLANT",
+        "quote": "A BOLD DIAGONAL CUT!",
+        "mirrorable": True,
+        "pattern": [
+            "##...........",
+            "###..........",
+            "###..##......",
+            "########.....",
+            "#####........",
+            "#########....",
+            "##########...",
+            ".##########..",
+            "..#########..",
+            "...########..",
+            "....######...",
+        ],
+    },
+    {
+        "style": "HALF-N-HALF",
+        "quote": "SHAVE JUST ONE HALF!",
+        "mirrorable": True,
+        "pattern": [
+            "##...........",
+            "###..........",
+            "###..##......",
+            "#######......",
+            "#####........",
+            "#######......",
+            "#######......",
+            ".######......",
+            ".######......",
+            "..#####......",
+            "...####......",
         ],
     },
 ]
@@ -161,6 +445,58 @@ def fmt_sec(sec):
     return str(tenths // 10) + "." + str(tenths % 10) + "s"
 
 
+def pick_one(items):
+    return items[int(rnd(len(items)))]
+
+
+def mirror_pattern(pat):
+    out = []
+    for row in pat:
+        rev = ""
+        for i in range(len(row) - 1, -1, -1):
+            rev += row[i]
+        out.append(rev)
+    return out
+
+
+def build_shift_rounds():
+    # Pick 3 unique clients and 1 random style from each escalating tier
+    pool = []
+    for cl in CLIENTS:
+        pool.append(cl)
+    chosen_clients = []
+    for _ in range(3):
+        idx = int(rnd(len(pool)))
+        chosen_clients.append(pool[idx])
+        pool.pop(idx)
+
+    tiers = [STYLES_TIER_1, STYLES_TIER_2, STYLES_TIER_3]
+    rounds = []
+    for i in range(3):
+        cl = chosen_clients[i]
+        st = pick_one(tiers[i])
+        pat = st["pattern"]
+        if st["mirrorable"] and rnd(1) < 0.5:
+            pat = mirror_pattern(pat)
+        rd = {
+            "name": cl["name"],
+            "skin": cl["skin"],
+            "skin_dark": cl["skin_dark"],
+            "hair": cl["hair"],
+            "hair_hi": cl["hair_hi"],
+            "hair_top": cl["hair_top"],
+            "collar": cl["collar"],
+            "hair_style": cl["hair_style"],
+            "accessory": cl["accessory"],
+            "photo_bg": cl["photo_bg"],
+            "style": st["style"],
+            "quote": st["quote"],
+            "pattern": pat,
+        }
+        rounds.append(rd)
+    return rounds
+
+
 def screen_to_scissor_plane(mx, my):
     dist = CAM_Z - SCISSOR_Z
     half_h = dist * math.tan(math.radians(CAM_FOV * 0.5))
@@ -177,6 +513,7 @@ def _init():
     g.poles = map_things("barberpole")
     g.chair = map_thing("chair")
 
+    g.rounds = build_shift_rounds()
     g.round_idx = 0
     g.round_results = []
     g.total_score = 0
@@ -207,13 +544,15 @@ def _init():
     g.cur_result = None
     g.chair_rise = 0.0
     g.hover_done = False
+    g.hover_mirror = False
+    g.reveal_reacted = False
 
     load_beard_for_round(0)
     music("barber_theme", 0.52)
 
 
 def load_beard_for_round(idx):
-    rd = ROUNDS[idx]
+    rd = g.rounds[idx]
     g.grid = []
     g.target = []
     for r in range(ROWS):
@@ -229,6 +568,9 @@ def load_beard_for_round(idx):
 
 def start_shift():
     clear_fx()
+    if challenge_mode():
+        seed_rnd(challenge_seed())
+    g.rounds = build_shift_rounds()
     g.round_idx = 0
     g.round_results = []
     g.total_score = 0
@@ -254,6 +596,7 @@ def start_round(idx):
     g.snip_t = -10.0
     g.chair_rise = 0.0
     g.cur_result = None
+    g.reveal_reacted = False
     sfx("bell", 0.85)
 
 
@@ -285,7 +628,7 @@ def perform_cut():
         sfx("snip_empty", 0.60)
         return
 
-    rd = ROUNDS[g.round_idx]
+    rd = g.rounds[g.round_idx]
     g.snips += 1
     had_oops = False
 
@@ -390,9 +733,10 @@ def evaluate_round():
             react = "MY WIFE WILL KILL ME!!"
         mood = "horrified"
 
+    rd = g.rounds[g.round_idx]
     res = Obj()
-    res.name = ROUNDS[g.round_idx]["name"]
-    res.style = ROUNDS[g.round_idx]["style"]
+    res.name = rd["name"]
+    res.style = rd["style"]
     res.pct = pct
     res.acc_pts = acc_pts
     res.speed_pts = speed_pts
@@ -418,14 +762,8 @@ def evaluate_round():
 
     g.state = "reveal"
     g.phase_t = t()
-
-    if pct >= 82:
-        sfx("good", 0.85)
-        burst("sparkle", 0.0, 2.75, 0.9, s=1.15)
-    elif pct >= 60:
-        sfx("meh", 0.80)
-    else:
-        sfx("bad", 0.85)
+    g.reveal_reacted = False
+    sfx("chair_spin", 0.85)
 
 
 def update_falling(d):
@@ -470,6 +808,8 @@ def _update():
         mx >= DONE_BX and mx <= DONE_BX + DONE_BW
         and my >= DONE_BY and my <= DONE_BY + DONE_BH
     )
+    g.hover_mirror = False
+    hover_finish = g.hover_done
 
     if g.state == "title":
         if now - g.snip_t > 1.4:
@@ -537,7 +877,7 @@ def _update():
         while g.sc_ang < -180.0:
             g.sc_ang += 360.0
 
-        if g.use_mouse and not g.hover_done:
+        if g.use_mouse and not hover_finish:
             wx, wy = screen_to_scissor_plane(mx, my)
             g.sc_x = wx
             g.sc_y = wy
@@ -546,17 +886,28 @@ def _update():
         g.sc_y = max(1.48, min(3.12, g.sc_y))
 
         if now - g.phase_t > 0.35:
-            if keyp("enter") or (g.hover_done and mouse_btnp(0)):
+            if keyp("enter") or (hover_finish and mouse_btnp(0)):
                 evaluate_round()
                 return
 
-        if btnp(4) or (mouse_btnp(0) and not g.hover_done):
+        if btnp(4) or (mouse_btnp(0) and not hover_finish):
             perform_cut()
         return
 
     if g.state == "reveal":
-        if now - g.phase_t > 0.65 and (btnp(4) or keyp("enter") or mouse_btnp(0)):
-            if g.round_idx + 1 < len(ROUNDS):
+        el = now - g.phase_t
+        if not g.reveal_reacted and el >= SPIN_DUR * 0.85:
+            g.reveal_reacted = True
+            res = g.cur_result
+            if res.pct >= 82:
+                sfx("good", 0.88)
+                burst("sparkle", 0.0, 2.95, -4.6, s=1.25)
+            elif res.pct >= 65:
+                sfx("meh", 0.82)
+            else:
+                sfx("bad", 0.88)
+        if el > SPIN_DUR + 0.55 and (btnp(4) or keyp("enter") or mouse_btnp(0)):
+            if g.round_idx + 1 < len(g.rounds):
                 start_round(g.round_idx + 1)
             else:
                 g.state = "summary"
@@ -566,30 +917,32 @@ def _update():
                     burst("sparkle", 0.0, 2.75, 0.9, s=1.35)
                 else:
                     sfx("bell", 0.80)
+                if challenge_mode():
+                    challenge_submit(int(round(g.total_score * 1.2)), str(g.total_score) + " RAW")
         return
 
     if g.state == "summary":
-        if now - g.phase_t > 0.65 and (btnp(4) or keyp("enter") or mouse_btnp(0)):
+        if not challenge_mode() and now - g.phase_t > 0.65 and (btnp(4) or keyp("enter") or mouse_btnp(0)):
             sfx("snip_blade", 0.85)
             start_shift()
 
 
 # ---------------------------------------------------------------- 3D Draw
 
-def draw_shop_props():
+def draw_shop_props(chair_spin=0.0):
     now = t()
     for p in g.poles:
         model("barberpole", p.x, p.y, p.z, ry=p.yaw, anim="spin", t=now)
     if g.chair is not None:
-        model("chair", g.chair.x, g.chair.y, g.chair.z, ry=g.chair.yaw)
+        model("chair", g.chair.x, g.chair.y, g.chair.z, ry=g.chair.yaw + chair_spin)
 
     bottles = [
-        (-4.6, 1.89, -5.05, 0x528f78),
-        (-3.9, 1.89, -5.15, 0xa83a38),
-        (-3.2, 1.89, -5.00, 0xc8923e),
-        (3.2, 1.89, -5.05, 0x4b6e94),
-        (3.9, 1.89, -5.12, 0xba7038),
-        (4.6, 1.89, -5.02, 0x528f78),
+        (-4.6, 1.79, -5.05, 0x528f78),
+        (-3.9, 1.79, -5.15, 0xa83a38),
+        (-3.2, 1.79, -5.00, 0xc8923e),
+        (3.2, 1.79, -5.05, 0x4b6e94),
+        (3.9, 1.79, -5.12, 0xba7038),
+        (4.6, 1.79, -5.02, 0x528f78),
         (-6.6, 3.54, -5.45, 0xa83a38),
         (-5.7, 3.54, -5.45, 0x4b6e94),
         (5.5, 3.54, -5.45, 0xc8923e),
@@ -602,68 +955,38 @@ def draw_shop_props():
     cube(0.0, 6.28, -5.75, 5.0, 0.44, 0.08, 0xe8dcc4)
 
 
-def draw_client(rd, hover_set):
-    now = t()
-    rise = 1.0 if g.state != "intro" else (1.0 - (1.0 - g.chair_rise) * (1.0 - g.chair_rise))
-    y_off = (1.0 - rise) * -1.15
-    breath = math.sin(now * 2.1) * 0.014
-    flinch = max(0.0, 1.0 - (now - g.flinch_t) * 4.5)
-
-    head_y = HEAD_Y + y_off + breath
-    head_z = HEAD_Z - flinch * 0.14
-    head_ry = 0.0
-    if g.state == "reveal":
-        head_ry = math.sin((now - g.phase_t) * 2.4) * 14.0
-    elif g.state == "title":
-        head_ry = math.sin(now * 1.1) * 8.0
-
-    # Draped barber cape over torso & shoulders
-    cube(0.0, 1.56 + y_off, 0.06, 1.85, 1.05, 1.18, 0xffffff, tex="cape")
-    cube(0.0, 1.98 + y_off, 0.12, 1.50, 0.34, 1.02, 0xffffff, tex="cape")
-    cyl(0.0, 2.02 + y_off, 0.10, 0.42, 0.14, 0xf2e8d4)
-    cyl(0.0, 2.08 + y_off, 0.10, 0.31, 0.18, rd["collar"])
-    cyl(0.0, 2.12 + y_off, 0.12, 0.25, 0.30, rd["skin_dark"])
-
-    ry_rad = math.radians(head_ry)
-    cr = math.cos(ry_rad)
-    sr = math.sin(ry_rad)
-
-    def face_pt(lx, ly, lz):
-        wx = lx * cr - lz * sr
-        wz = lx * sr + lz * cr
-        return wx, head_y + ly, head_z + wz
-
-    # Main head + ears
-    cube(0.0, head_y, head_z, 1.24, 1.38, 1.08, rd["skin"], ry=head_ry)
-    ex, ey, ez = face_pt(-0.66, 0.02, -0.02)
-    cube(ex, ey, ez, 0.16, 0.34, 0.22, rd["skin_dark"], ry=head_ry)
-    ex, ey, ez = face_pt(0.66, 0.02, -0.02)
-    cube(ex, ey, ez, 0.16, 0.34, 0.22, rd["skin_dark"], ry=head_ry)
-
-    # Top hair
+def draw_client_hair(rd, face_pt, head_ry):
     hx, hy, hz = face_pt(0.0, 0.72, -0.02)
     cube(hx, hy, hz, 1.32, 0.28, 1.16, rd["hair_top"], ry=head_ry, tex="hair")
-    if rd["accessory"] == "pompadour":
+    hs = rd["hair_style"]
+    if hs == "pompadour":
         px, py, pz = face_pt(0.0, 0.90, 0.18)
         cube(px, py, pz, 1.12, 0.26, 0.96, rd["hair_top"], rx=-12, ry=head_ry, tex="hair")
         px, py, pz = face_pt(0.18, 0.88, 0.56)
         cube(px, py, pz, 0.28, 0.14, 0.22, rd["hair_hi"], ry=head_ry, tex="hair")
+    elif hs == "flattop":
+        px, py, pz = face_pt(0.0, 0.92, 0.0)
+        cube(px, py, pz, 1.26, 0.24, 1.08, rd["hair_top"], ry=head_ry, tex="hair")
+    elif hs == "curly":
+        for cx, cz, sz in ((-0.38, 0.20, 0.42), (0.0, 0.26, 0.48), (0.38, 0.20, 0.42), (-0.20, -0.15, 0.44), (0.20, -0.15, 0.44)):
+            px, py, pz = face_pt(cx, 0.90, cz)
+            cube(px, py, pz, sz, 0.28, sz, rd["hair_hi"] if cx == 0.0 else rd["hair_top"], ry=head_ry, tex="hair")
     else:
         px, py, pz = face_pt(-0.18, 0.84, 0.18)
         cube(px, py, pz, 0.84, 0.16, 0.82, rd["hair_top"], ry=head_ry, tex="hair")
 
-    # Expressions
+
+def draw_client_face(rd, face_pt, head_ry, mx_sgn, flinch, happy, meh, sad, horrified, is_reflection):
+    now = t()
     sdx = g.sc_x
     sdy = g.sc_y - (HEAD_Y - 0.30)
     sc_dist = math.sqrt(sdx * sdx + sdy * sdy)
-    nervous = (g.state == "trim" and sc_dist < 0.78)
-    shocked = (flinch > 0.05) or (g.state == "reveal" and g.cur_result is not None and g.cur_result.mood in ("upset", "horrified"))
-    happy = (g.state == "reveal" and g.cur_result is not None and g.cur_result.mood in ("great", "happy"))
-    blinking = (now < g.blink_end) and not shocked
+    nervous = (g.state == "trim" and sc_dist < 0.78 and not is_reflection)
+    blinking = (now < g.blink_end) and not (flinch > 0.05 or sad) and not happy
 
     look_x = 0.0
     look_y = 0.0
-    if g.state == "trim":
+    if g.state == "trim" and not is_reflection:
         look_x = max(-0.045, min(0.045, g.sc_x * 0.055))
         look_y = max(-0.04, min(0.035, (g.sc_y - 2.95) * 0.04))
 
@@ -674,71 +997,166 @@ def draw_client(rd, hover_set):
         if blinking:
             px, py, pz = face_pt(lx, ly, lz + 0.015)
             cube(px, py, pz, 0.22, 0.035, 0.04, 0x241816, ry=head_ry)
-        else:
-            eh = 0.21 if shocked else 0.16
+        elif meh:
             px, py, pz = face_pt(lx, ly, lz)
-            cube(px, py, pz, 0.22, eh, 0.045, 0xf8f4ea, ry=head_ry)
-            ps = 0.065 if shocked else 0.09
+            cube(px, py, pz, 0.22, 0.10, 0.045, 0xf8f4ea, ry=head_ry)
+            px, py, pz = face_pt(lx, ly, lz + 0.028)
+            cube(px, py, pz, 0.08, 0.07, 0.035, 0x1e1a18, ry=head_ry)
+        else:
+            eh = 0.23 if sad else (0.18 if happy else 0.16)
+            px, py, pz = face_pt(lx, ly, lz)
+            cube(px, py, pz, 0.23, eh, 0.045, 0xf8f4ea, ry=head_ry)
+            ps = 0.065 if horrified else (0.08 if sad else 0.095)
             px, py, pz = face_pt(lx + look_x, ly + look_y, lz + 0.028)
             cube(px, py, pz, ps, ps, 0.035, 0x1e1a18, ry=head_ry)
+            if happy:
+                px, py, pz = face_pt(lx + 0.035, ly + 0.035, lz + 0.042)
+                cube(px, py, pz, 0.035, 0.035, 0.02, 0xffffff, ry=head_ry)
+                px, py, pz = face_pt(lx + side * 0.08, ly - 0.16, lz + 0.005)
+                cube(px, py, pz, 0.18, 0.08, 0.03, 0xe88a7c, ry=head_ry)
 
-        brow_y = ly + 0.16 + (0.05 if shocked else (0.025 if nervous else 0.0))
+        if sad and is_reflection:
+            drop_t = (now * 1.9 + (0.0 if side < 0 else 0.45)) % 1.0
+            px, py, pz = face_pt(lx, ly - 0.12 - drop_t * 0.28, lz + 0.045)
+            cube(px, py, pz, 0.055, 0.09, 0.03, 0x70c8ff, ry=head_ry)
+
+        brow_y = ly + 0.17 + (0.06 if (sad or happy) else (0.025 if nervous else 0.0))
         brow_rz = 0.0
-        if shocked:
-            brow_rz = -side * 16.0
+        if sad:
+            brow_rz = -side * mx_sgn * 20.0
         elif happy:
-            brow_rz = -side * 8.0
+            brow_rz = -side * mx_sgn * 10.0
+        elif meh:
+            brow_rz = (14.0 if side > 0 else -4.0) * mx_sgn
         elif nervous:
-            brow_rz = side * 8.0
+            brow_rz = side * mx_sgn * 8.0
         px, py, pz = face_pt(lx, brow_y, lz + 0.03)
-        cube(px, py, pz, 0.28, 0.065, 0.06, rd["hair_top"], ry=head_ry, rz=brow_rz)
+        cube(px, py, pz, 0.29, 0.065, 0.06, rd["hair_top"], ry=head_ry, rz=brow_rz)
 
-    if rd["accessory"] == "monocle":
-        mx, my, mz = face_pt(0.26, 0.24, 0.605)
-        cube(mx, my + 0.13, mz, 0.28, 0.03, 0.03, 0xd8a846, ry=head_ry)
-        cube(mx, my - 0.13, mz, 0.28, 0.03, 0.03, 0xd8a846, ry=head_ry)
-        cube(mx + 0.13, my, mz, 0.03, 0.28, 0.03, 0xd8a846, ry=head_ry)
-        cube(mx - 0.13, my, mz, 0.03, 0.28, 0.03, 0xd8a846, ry=head_ry)
+    acc = rd["accessory"]
+    if acc == "monocle":
+        px, py, pz = face_pt(0.26, 0.24, 0.605)
+        cube(px, py + 0.13, pz, 0.28, 0.03, 0.03, 0xd8a846, ry=head_ry)
+        cube(px, py - 0.13, pz, 0.28, 0.03, 0.03, 0xd8a846, ry=head_ry)
+        cube(px + 0.13, py, pz, 0.03, 0.28, 0.03, 0xd8a846, ry=head_ry)
+        cube(px - 0.13, py, pz, 0.03, 0.28, 0.03, 0xd8a846, ry=head_ry)
+    elif acc == "glasses":
+        for side in (-1, 1):
+            px, py, pz = face_pt(side * 0.26, 0.24, 0.605)
+            cube(px, py + 0.13, pz, 0.30, 0.032, 0.03, 0x382820, ry=head_ry)
+            cube(px, py - 0.13, pz, 0.30, 0.032, 0.03, 0x382820, ry=head_ry)
+            cube(px + 0.14, py, pz, 0.032, 0.28, 0.03, 0x382820, ry=head_ry)
+            cube(px - 0.14, py, pz, 0.032, 0.28, 0.03, 0x382820, ry=head_ry)
+        px, py, pz = face_pt(0.0, 0.26, 0.605)
+        cube(px, py, pz, 0.24, 0.032, 0.03, 0x382820, ry=head_ry)
 
-    nx, ny, nz = face_pt(0.0, 0.02, 0.62)
-    cube(nx, ny, nz, 0.18, 0.22, 0.22, rd["skin_dark"], ry=head_ry)
+    px, py, pz = face_pt(0.0, 0.02, 0.62)
+    cube(px, py, pz, 0.18, 0.22, 0.22, rd["skin_dark"], ry=head_ry)
 
-    mx, my, mz = face_pt(0.0, -0.34, 0.575)
-    if shocked:
-        cube(mx, my, mz, 0.16, 0.14, 0.05, 0x3b1218, ry=head_ry)
-    elif happy:
-        cube(mx, my, mz, 0.30, 0.08, 0.05, 0xf8f4e8, ry=head_ry)
-        cube(mx, my - 0.03, mz - 0.005, 0.32, 0.03, 0.04, 0x6e242a, ry=head_ry)
+    px, py, pz = face_pt(0.0, -0.34, 0.58)
+    if happy:
+        cube(px, py, pz, 0.34, 0.11, 0.055, 0xfaf6ec, ry=head_ry)
+        cube(px, py - 0.045, pz - 0.005, 0.36, 0.035, 0.045, 0x80262c, ry=head_ry)
+        px, py, pz = face_pt(-0.18, -0.30, 0.585)
+        cube(px, py, pz, 0.07, 0.06, 0.05, 0x80262c, ry=head_ry)
+        px, py, pz = face_pt(0.18, -0.30, 0.585)
+        cube(px, py, pz, 0.07, 0.06, 0.05, 0x80262c, ry=head_ry)
+    elif sad:
+        cube(px, py + 0.01, pz, 0.24, 0.11 if horrified else 0.06, 0.055, 0x3b1218, ry=head_ry)
+        px, py, pz = face_pt(-0.14, -0.38, 0.585)
+        cube(px, py, pz, 0.07, 0.06, 0.05, 0x3b1218, ry=head_ry)
+        px, py, pz = face_pt(0.14, -0.38, 0.585)
+        cube(px, py, pz, 0.07, 0.06, 0.05, 0x3b1218, ry=head_ry)
+    elif flinch > 0.05:
+        cube(px, py, pz, 0.16, 0.14, 0.05, 0x3b1218, ry=head_ry)
+    elif meh:
+        cube(px, py, pz, 0.26, 0.045, 0.05, 0x6c2c2c, ry=head_ry, rz=8.0)
     elif nervous:
-        cube(mx, my, mz, 0.20, 0.05, 0.05, 0x5c2426, ry=head_ry)
+        cube(px, py, pz, 0.20, 0.05, 0.05, 0x5c2426, ry=head_ry)
     else:
-        cube(mx, my, mz, 0.26, 0.045, 0.05, 0x6c2c2c, ry=head_ry)
+        cube(px, py, pz, 0.26, 0.045, 0.05, 0x6c2c2c, ry=head_ry)
 
-    # Sculpted 3D Beard Tufts
+
+def draw_client_beard(rd, hover_set, face_pt, head_ry, is_reflection):
+    now = t()
     for r in range(ROWS):
         for c in range(COLS):
             if g.grid[r][c] != 1:
                 continue
             wx, wy, wz = grid_pos(r, c)
             hval = cell_hash(r, c)
-            lx = wx
-            ly = wy - HEAD_Y
-            lz = wz - HEAD_Z
-            bx, by, bz = face_pt(lx, ly, lz)
+            bx, by, bz = face_pt(wx, wy - HEAD_Y, wz - HEAD_Z)
 
-            in_blade = (r, c) in hover_set
+            in_blade = (not is_reflection) and ((r, c) in hover_set)
             sx = CELL_X * (1.06 + (hval - 0.5) * 0.16)
             sy = CELL_Y * (1.08 + (hval - 0.5) * 0.16)
             sz = 0.17 + (0.04 if r >= 6 else 0.0) + (hval * 0.04)
 
             if in_blade:
-                col = 0xe8d098
+                col = 0xf2b850 if rd["hair"] > 0xa0a0a0 else 0xe8d098
                 bz += 0.03
                 bx += math.sin(now * 42.0 + r * 3 + c) * 0.011
             else:
                 col = rd["hair_hi"] if hval > 0.66 else rd["hair"]
 
             cube(bx, by, bz, sx, sy, sz, col, ry=head_ry, rz=(hval - 0.5) * 10.0, tex="hair")
+
+
+def draw_client_figure(rd, hover_set, base_x, base_y, base_z, head_ry, mirrored=False, is_reflection=False):
+    now = t()
+    rise = 1.0 if g.state != "intro" else (1.0 - (1.0 - g.chair_rise) * (1.0 - g.chair_rise))
+    y_off = (1.0 - rise) * -1.15 if not is_reflection else 0.0
+    breath = math.sin(now * 2.1) * 0.014
+    flinch = max(0.0, 1.0 - (now - g.flinch_t) * 4.5) if not is_reflection else 0.0
+
+    res = g.cur_result
+    reveal_ready = (g.state == "reveal" and res is not None and (now - g.phase_t) >= SPIN_DUR * 0.72)
+    happy = reveal_ready and res.mood in ("great", "happy")
+    meh = reveal_ready and res.mood == "meh"
+    sad = reveal_ready and res.mood in ("upset", "horrified")
+    horrified = reveal_ready and res.mood == "horrified"
+
+    nod_y = 0.0
+    if is_reflection and happy:
+        nod_y = abs(math.sin((now - g.phase_t) * 5.2)) * 0.07
+    elif is_reflection and sad:
+        nod_y = -0.05
+
+    head_y = base_y + HEAD_Y + y_off + breath + nod_y
+    head_z = base_z + HEAD_Z - flinch * 0.14
+
+    ry_rad = math.radians(head_ry)
+    cr = math.cos(ry_rad)
+    sr = math.sin(ry_rad)
+    mx_sgn = -1.0 if mirrored else 1.0
+
+    def body_pt(lx, ly, lz):
+        return base_x + (lx * cr - lz * sr), base_y + ly + y_off, base_z + (lx * sr + lz * cr)
+
+    def face_pt(lx, ly, lz):
+        ml = lx * mx_sgn
+        return base_x + (ml * cr - lz * sr), head_y + ly, head_z + (ml * sr + lz * cr)
+
+    tx, ty, tz = body_pt(0.0, 1.56, 0.06)
+    cube(tx, ty, tz, 1.85, 1.05, 1.18, 0xffffff, ry=head_ry, tex="cape")
+    tx, ty, tz = body_pt(0.0, 1.98, 0.12)
+    cube(tx, ty, tz, 1.50, 0.34, 1.02, 0xffffff, ry=head_ry, tex="cape")
+    tx, ty, tz = body_pt(0.0, 2.02, 0.10)
+    cyl(tx, ty, tz, 0.42, 0.14, 0xf2e8d4)
+    tx, ty, tz = body_pt(0.0, 2.08, 0.10)
+    cyl(tx, ty, tz, 0.31, 0.18, rd["collar"])
+    tx, ty, tz = body_pt(0.0, 2.12, 0.12)
+    cyl(tx, ty, tz, 0.25, 0.30, rd["skin_dark"])
+
+    cube(base_x, head_y, head_z, 1.24, 1.38, 1.08, rd["skin"], ry=head_ry)
+    tx, ty, tz = face_pt(-0.66, 0.02, -0.02)
+    cube(tx, ty, tz, 0.16, 0.34, 0.22, rd["skin_dark"], ry=head_ry)
+    tx, ty, tz = face_pt(0.66, 0.02, -0.02)
+    cube(tx, ty, tz, 0.16, 0.34, 0.22, rd["skin_dark"], ry=head_ry)
+
+    draw_client_hair(rd, face_pt, head_ry)
+    draw_client_face(rd, face_pt, head_ry, mx_sgn, flinch, happy, meh, sad, horrified, is_reflection)
+    draw_client_beard(rd, hover_set, face_pt, head_ry, is_reflection)
 
 
 def draw_falling_hair():
@@ -823,36 +1241,36 @@ def ctext(s, y, col, cx=160):
 
 
 def draw_reference_polaroid(rd, show_diff=False):
-    px = 228
-    py = 26
-    pw = 88
-    ph = 112
+    px = 248
+    py = 8
+    pw = 68
+    ph = 84
 
     rect(px + 2, py + 2, pw, ph, 0x18100d)
     rect(px, py, pw, ph, 0xf2e7d2)
-    rect(px + pw // 2 - 3, py - 4, 6, 6, 0xb83834)
-    rect(px + pw // 2 - 1, py - 2, 2, 2, 0xf0a898)
+    rect(px + pw // 2 - 2, py - 3, 4, 4, 0xb83834)
 
-    ix = px + 6
-    iy = py + 15
-    iw = pw - 12
-    ih = 76
-    rect(ix, iy, iw, ih, 0x353c3a)
-    hdr = "RESULT DIFF" if show_diff else "WANTED CUT"
-    text(hdr, px + pw // 2 - len(hdr) * 7 // 2, py + 3, 0x382820)
+    ix = px + 5
+    iy = py + 12
+    iw = pw - 10
+    ih = 56
+    bg_col = 0x353c3a if show_diff else rd["photo_bg"]
+    rect(ix, iy, iw, ih, bg_col)
+    hdr = "DIFF" if show_diff else "STYLE"
+    text(hdr, px + pw // 2 - len(hdr) * 7 // 2, py + 1, 0x382820)
 
-    cell = 4
+    cell = 3
     gx0 = ix + (iw - COLS * cell) // 2
-    gy0 = iy + 20
+    gy0 = iy + 15
 
-    rect(gx0 + 1 * cell, gy0 - 12, 11 * cell, 40, rd["skin"])
-    rect(gx0 + 1 * cell, gy0 - 16, 11 * cell, 7, rd["hair_top"])
-    rect(gx0 + 3 * cell + 1, gy0 - 4, 5, 4, 0xf8f4ea)
-    rect(gx0 + 3 * cell + 3, gy0 - 3, 2, 2, 0x1e1816)
-    rect(gx0 + 8 * cell + 2, gy0 - 4, 5, 4, 0xf8f4ea)
-    rect(gx0 + 8 * cell + 4, gy0 - 3, 2, 2, 0x1e1816)
-    rect(gx0 + 6 * cell, gy0 + 1, 4, 6, rd["skin_dark"])
-    rect(gx0 + 5 * cell + 2, gy0 + 4 * cell + 1, 8, 2, 0x6e2c2c)
+    rect(gx0 + 1 * cell, gy0 - 9, 11 * cell, 30, rd["skin"])
+    rect(gx0 + 1 * cell, gy0 - 12, 11 * cell, 5, rd["hair_top"])
+    rect(gx0 + 3 * cell + 1, gy0 - 3, 4, 3, 0xf8f4ea)
+    rect(gx0 + 3 * cell + 2, gy0 - 2, 2, 2, 0x1e1816)
+    rect(gx0 + 8 * cell + 1, gy0 - 3, 4, 3, 0xf8f4ea)
+    rect(gx0 + 8 * cell + 2, gy0 - 2, 2, 2, 0x1e1816)
+    rect(gx0 + 6 * cell, gy0 + 1, 3, 5, rd["skin_dark"])
+    rect(gx0 + 5 * cell + 1, gy0 + 4 * cell + 1, 7, 2, 0x6e2c2c)
 
     for r in range(ROWS):
         for c in range(COLS):
@@ -874,87 +1292,95 @@ def draw_reference_polaroid(rd, show_diff=False):
                     col = rd["hair_hi"] if (r + c) % 3 == 0 else rd["hair"]
                     rect(bx, by, cell, cell, col)
 
+    # Compact caption clipped cleanly if needed
     caption = rd["style"]
+    if caption.startswith("THE "):
+        caption = caption[4:]
+    if len(caption) > 9:
+        caption = caption[:9]
     cx = px + pw // 2
-    x = cx - len(caption) * 7 // 2
-    text(caption, x, py + ph - 16, 0x382820)
+    text(caption, cx - len(caption) * 7 // 2, py + ph - 13, 0x382820)
 
 
 def draw_trim_hud(rd):
     now = t()
-    # Top-left mahogany & brass Round / Score / Elapsed Time plaque
-    rect(4, 4, 174, 30, UI_BG)
-    rect(4, 33, 174, 2, UI_BRASS)
-    text("R" + str(g.round_idx + 1) + "/3 " + rd["name"] + "  PTS " + str(g.total_score), 9, 6, UI_GOLD)
-    text("TIME " + fmt_sec(g.trim_time) + "  SNIPS " + str(g.snips), 9, 19, UI_CREAM)
+    # Ultra-slim single-line top-left bar so client & barbershop stay wide open
+    rect(4, 4, 166, 16, UI_BG)
+    rect(4, 19, 166, 1, UI_BRASS)
+    text("R" + str(g.round_idx + 1) + "/3 " + rd["name"] + "  " + fmt_sec(g.trim_time), 8, 6, UI_GOLD)
 
-    # Reference Polaroid pinned on the right
     draw_reference_polaroid(rd, show_diff=False)
 
-    # Angle plaque below Polaroid
-    rect(230, 146, 84, 32, UI_BG)
-    rect(230, 177, 84, 2, UI_BRASS)
-    ang_i = int(round(g.sc_ang))
-    text("ANGLE", 236, 149, UI_MUTED)
-    text(str(ang_i) + " DEG", 236, 162, UI_CREAM)
+    # Slim angle pill tucked right under the Polaroid
+    ang_s = str(int(round(g.sc_ang))) + " DEG"
+    rect(248, 96, 68, 15, UI_BG)
+    rect(248, 110, 68, 1, UI_BRASS)
+    ctext(ang_s, 98, UI_MUTED, 282)
 
-    # Clickable DONE button
-    bcol = 0x458a66 if g.hover_done else 0x2f6449
+    # Compact, clean DONE button tucked in bottom-right corner (zero accidental clicks!)
+    bcol = 0x458f6a if g.hover_done else 0x2d6247
     border = UI_GOLD if g.hover_done else UI_BRASS
     rect(DONE_BX, DONE_BY, DONE_BW, DONE_BH, bcol)
-    rect(DONE_BX, DONE_BY, DONE_BW, 2, border)
-    rect(DONE_BX, DONE_BY + DONE_BH - 2, DONE_BW, 2, border)
-    ctext("DONE [ENT]", DONE_BY + 5, UI_CREAM, DONE_BX + DONE_BW // 2)
+    rect(DONE_BX, DONE_BY, DONE_BW, 1, border)
+    rect(DONE_BX, DONE_BY + DONE_BH - 1, DONE_BW, 1, border)
+    rect(DONE_BX, DONE_BY, 1, DONE_BH, border)
+    rect(DONE_BX + DONE_BW - 1, DONE_BY, 1, DONE_BH, border)
+    ctext("DONE [ENT]", DONE_BY + 4, UI_GOLD if g.hover_done else UI_CREAM, DONE_BX + DONE_BW // 2)
 
-    # Client yelp bubble if you accidentally nicked wanted hair
     if g.oops_msg and now - g.oops_t < 1.15:
-        bw = len(g.oops_msg) * 7 + 14
-        bx = 118 - bw // 2
-        rect(bx, 40, bw, 18, 0x5c1e1c)
-        rect(bx, 57, bw, 2, UI_RED)
-        ctext(g.oops_msg, 43, UI_CREAM, 118)
+        bw = len(g.oops_msg) * 7 + 12
+        bx = 128 - bw // 2
+        rect(bx, 24, bw, 16, 0x5c1e1c)
+        rect(bx, 39, bw, 1, UI_RED)
+        ctext(g.oops_msg, 26, UI_CREAM, 128)
 
-    # Bottom crisp 1-line controls strip
-    rect(0, 224, 320, 16, 0x1c1310)
-    rect(0, 224, 320, 1, 0x5c4230)
-    text("MOVE:WASD/MSE TURN:X/Q/E/WHL CUT:SPC/CLK", 8, 227, UI_MUTED)
+    # Lightweight shadow-only controls hint (no heavy opaque bar!)
+    text("CLK:CUT  Q/E/WHL:TURN", 7, 226, 0x160f0c)
+    text("CLK:CUT  Q/E/WHL:TURN", 6, 225, UI_CREAM)
 
 
 def draw_intro_overlay(rd):
     draw_reference_polaroid(rd, show_diff=False)
-    rect(12, 166, 208, 54, UI_BG)
-    rect(12, 166, 208, 2, UI_BRASS)
-    rect(12, 218, 208, 2, UI_BRASS)
-    ctext("ROUND " + str(g.round_idx + 1) + " OF 3  -  " + rd["name"], 173, UI_GOLD, 116)
-    ctext(rd["quote"], 190, UI_CREAM, 116)
-    ctext("MATCH IT CLOSE & FAST!", 204, UI_SAGE, 116)
+    rect(14, 184, 214, 46, UI_BG)
+    rect(14, 184, 214, 2, UI_BRASS)
+    rect(14, 228, 214, 2, UI_BRASS)
+    ctext("R" + str(g.round_idx + 1) + "/3  " + rd["name"] + " - " + rd["style"], 190, UI_GOLD, 121)
+    ctext(rd["quote"], 206, UI_CREAM, 121)
 
 
 def draw_reveal_overlay(rd):
+    el = t() - g.phase_t
+    if el < SPIN_DUR * 0.65:
+        rect(74, 10, 172, 18, UI_BG)
+        rect(74, 27, 172, 2, UI_BRASS)
+        ctext("CHECKING THE MIRROR...", 13, UI_GOLD)
+        return
+
     res = g.cur_result
     draw_reference_polaroid(rd, show_diff=True)
 
-    rect(228, 142, 88, 42, UI_BG)
-    rect(228, 183, 88, 1, UI_BRASS)
-    rect(234, 147, 6, 6, UI_SAGE)
-    text("MATCH", 244, 145, UI_SAGE)
-    rect(234, 159, 6, 6, UI_GOLD)
-    text("MISSED", 244, 157, UI_GOLD)
-    rect(234, 171, 6, 6, UI_RED)
-    text("OVERCUT", 244, 169, UI_RED)
+    # Compact diff legend under Polaroid
+    rect(248, 96, 68, 36, UI_BG)
+    rect(248, 131, 68, 1, UI_BRASS)
+    rect(252, 100, 5, 5, UI_SAGE)
+    text("OK", 261, 98, UI_SAGE)
+    rect(252, 110, 5, 5, UI_GOLD)
+    text("MISS", 261, 108, UI_GOLD)
+    rect(252, 120, 5, 5, UI_RED)
+    text("OVER", 261, 118, UI_RED)
 
-    rect(6, 144, 216, 88, UI_BG)
-    rect(6, 144, 216, 2, res.col)
-    rect(6, 230, 216, 2, res.col)
+    # Slimmer bottom score plaque leaving the mirror reflection wide open!
+    rect(6, 172, 232, 62, UI_BG)
+    rect(6, 172, 232, 2, res.col)
+    rect(6, 232, 232, 2, res.col)
 
-    ctext("\"" + res.react + "\"", 150, UI_CREAM, 114)
-    ctext("MATCH " + str(res.pct) + "% [" + res.grade + "]   TIME " + fmt_sec(res.time), 166, res.col, 114)
-    ctext("ACC +" + str(res.acc_pts) + "   SPEED +" + str(res.speed_pts), 182, UI_GOLD, 114)
-    ctext("ROUND +" + str(res.pts) + "   TOTAL " + str(g.total_score), 198, UI_MUTED, 114)
+    ctext("\"" + res.react + "\"", 177, UI_CREAM, 122)
+    ctext(str(res.pct) + "% [" + res.grade + "]  " + fmt_sec(res.time) + "  +" + str(res.pts) + " PTS", 192, res.col, 122)
+    ctext("ACC +" + str(res.acc_pts) + "  SPD +" + str(res.speed_pts) + "  TOT " + str(g.total_score), 205, UI_GOLD, 122)
 
-    if t() - g.phase_t > 0.65 and int(t() * 2.5) % 2 == 0:
-        nxt = "NEXT CLIENT [SPACE/CLICK]" if g.round_idx + 1 < len(ROUNDS) else "FINAL RESULTS [SPACE/CLICK]"
-        ctext(nxt, 215, UI_SAGE, 114)
+    if el > SPIN_DUR + 0.55 and int(t() * 2.5) % 2 == 0:
+        nxt = "NEXT CLIENT [CLK/SPC]" if g.round_idx + 1 < len(g.rounds) else "RESULTS [CLK/SPC]"
+        ctext(nxt, 219, UI_SAGE, 122)
 
 
 def draw_summary_overlay():
@@ -1002,24 +1428,58 @@ def _draw():
     map_draw()
     now = t()
 
+    chair_spin = 0.0
     if g.state == "title":
         sway = math.sin(now * 0.65) * 0.55
         cam(1.15 + sway, 2.75, 4.35, 0.0, 2.38, 0.14, 48)
+    elif g.state == "reveal":
+        # Smooth 180-degree barber chair spin + over-the-shoulder camera glide into the mirror!
+        u = min(1.0, (now - g.phase_t) / SPIN_DUR)
+        eu = u * u * (3.0 - 2.0 * u)
+        chair_spin = 180.0 * eu
+        cx = CAM_X + (1.62 - CAM_X) * eu
+        cy = CAM_Y + (3.08 - CAM_Y) * eu
+        cz = CAM_Z + (1.75 - CAM_Z) * eu
+        tx = CAM_X + (0.20 - CAM_X) * eu
+        ty = CAM_Y + (2.72 - CAM_Y) * eu
+        tz = 0.14 + (-5.10 - 0.14) * eu
+        fov = CAM_FOV + (42.0 - CAM_FOV) * eu
+        cam(cx, cy, cz, tx, ty, tz, fov)
     else:
         cam(CAM_X, CAM_Y, CAM_Z, CAM_X, CAM_Y, 0.14, CAM_FOV)
 
-    draw_shop_props()
+    draw_shop_props(chair_spin)
 
-    rd = ROUNDS[g.round_idx]
+    rd = g.rounds[g.round_idx]
     hover_set = set()
-    if g.state == "trim":
+    if g.state == "trim" and not (g.hover_done or g.hover_mirror):
         for r, c, _, _, _ in tufts_under_blade():
             hover_set.add((r, c))
 
-    draw_client(rd, hover_set)
+    # Real client sitting in the chair
+    real_ry = chair_spin
+    if g.state == "title":
+        real_ry = math.sin(now * 1.1) * 8.0
+    draw_client_figure(rd, hover_set, 0.0, 0.0, 0.0, real_ry, mirrored=False, is_reflection=False)
+
+    # Live 3D mirror reflection inside the wall mirror once the chair spins around!
+    if g.state == "reveal":
+        el = now - g.phase_t
+        res = g.cur_result
+        refl_ry = 180.0 - chair_spin
+        if el > SPIN_DUR * 0.72 and res is not None:
+            if res.mood in ("upset", "horrified"):
+                # Shaking head side-to-side in dismay!
+                refl_ry += math.sin((el - SPIN_DUR * 0.72) * 7.5) * 14.0
+            else:
+                # Turning head smoothly left & right admiring the cut in the mirror!
+                refl_ry += math.sin((el - SPIN_DUR * 0.72) * 2.5) * 12.0
+        # Slight scale/lift inside the brass mirror glass
+        draw_client_figure(rd, set(), -0.10, 0.36, -5.05, refl_ry, mirrored=True, is_reflection=True)
+
     draw_falling_hair()
 
-    if g.state in ("title", "trim"):
+    if g.state == "title" or (g.state == "trim" and not (g.hover_done or g.hover_mirror)):
         draw_scissors()
 
     if g.state == "title":
@@ -1033,7 +1493,7 @@ def _draw():
         rect(14, 160, 292, 2, UI_BRASS)
         rect(14, 226, 292, 2, UI_BRASS)
         ctext("MATCH EACH CLIENT'S BEARD STYLE!", 168, UI_CREAM)
-        ctext("3 ROUNDS - CLOSER & FASTER SCORES MORE!", 183, UI_SAGE)
+        ctext("14 STYLES - CLOSER & FASTER SCORES MORE!", 183, UI_SAGE)
         if g.best_total > 0:
             ctext("BEST SHIFT: " + str(g.best_total), 197, UI_MUTED)
         if int(now * 2.5) % 2 == 0:

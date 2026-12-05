@@ -1,0 +1,52 @@
+pyxmodel 1
+part box 0 0.96 0.04 0.50 0.44 0.92 0 0 0 f4c442 - body
+part box -0.255 1.00 -0.10 0.04 0.18 0.20 0 0 0 753e1a - body
+part box -0.255 0.90 0.22 0.04 0.16 0.18 0 0 0 753e1a - body
+part box 0.255 1.02 0.14 0.04 0.18 0.20 0 0 0 753e1a - body
+part box 0.255 0.90 -0.18 0.04 0.16 0.18 0 0 0 753e1a - body
+part box 0 1.19 0.08 0.28 0.04 0.26 0 0 0 753e1a - body
+part box 0 0.88 0.54 0.07 0.28 0.07 24 0 0 e5b638 - body
+part box 0 0.72 0.60 0.11 0.12 0.11 0 0 0 5c2e14 - body
+part box 0 1.56 -0.38 0.22 0.96 0.23 12 0 0 f4c442 - neck
+part box -0.115 1.52 -0.38 0.03 0.18 0.14 12 0 0 753e1a - neck
+part box 0.115 1.72 -0.42 0.03 0.16 0.14 12 0 0 753e1a - neck
+part box 0 1.58 -0.25 0.06 0.86 0.07 12 0 0 6b3618 - neck
+part box 0 2.08 -0.52 0.27 0.24 0.34 0 0 0 f4c442 - neck
+part box 0 2.04 -0.74 0.20 0.18 0.22 0 0 0 f8e2a0 - neck
+part box -0.135 2.10 -0.60 0.04 0.07 0.07 0 0 0 1c1816 - neck
+part box 0.135 2.10 -0.60 0.04 0.07 0.07 0 0 0 1c1816 - neck
+part box -0.19 2.18 -0.45 0.16 0.08 0.08 0 0 22 f4c442 - neck
+part box 0.19 2.18 -0.45 0.16 0.08 0.08 0 0 -22 f4c442 - neck
+part cyl -0.07 2.28 -0.46 0.05 0.20 0.05 0 0 0 e5b638 - neck
+part cyl 0.07 2.28 -0.46 0.05 0.20 0.05 0 0 0 e5b638 - neck
+part ball -0.07 2.39 -0.46 0.09 0.09 0.09 0 0 0 5c2e14 - neck
+part ball 0.07 2.39 -0.46 0.09 0.09 0.09 0 0 0 5c2e14 - neck
+part box -0.16 0.44 -0.32 0.12 0.82 0.12 0 0 0 e8b83a - leg_fl
+part box -0.16 0.05 -0.32 0.13 0.10 0.14 0 0 0 4e2a16 - leg_fl
+part box 0.16 0.44 -0.32 0.12 0.82 0.12 0 0 0 e8b83a - leg_fr
+part box 0.16 0.05 -0.32 0.13 0.10 0.14 0 0 0 4e2a16 - leg_fr
+part box -0.16 0.44 0.36 0.12 0.82 0.12 0 0 0 e8b83a - leg_bl
+part box -0.16 0.05 0.36 0.13 0.10 0.14 0 0 0 4e2a16 - leg_bl
+part box 0.16 0.44 0.36 0.12 0.82 0.12 0 0 0 e8b83a - leg_br
+part box 0.16 0.05 0.36 0.13 0.10 0.14 0 0 0 4e2a16 - leg_br
+group body 0 0.92 0 -
+group neck 0 1.12 -0.32 body
+group leg_fl -0.16 0.84 -0.32 body
+group leg_fr 0.16 0.84 -0.32 body
+group leg_bl -0.16 0.84 0.36 body
+group leg_br 0.16 0.84 0.36 body
+anim walk 0.92 1
+key walk body 0 0 0 0 0 0 0
+key walk body 0.23 0 0 0 0 0.04 0
+key walk body 0.46 0 0 0 0 0 0
+key walk body 0.69 0 0 0 0 0.04 0
+key walk neck 0 -6 0 0 0 0 0
+key walk neck 0.46 8 0 0 0 0 0
+key walk leg_fl 0 22 0 0 0 0 0
+key walk leg_fl 0.46 -22 0 0 0 0 0
+key walk leg_br 0 22 0 0 0 0 0
+key walk leg_br 0.46 -22 0 0 0 0 0
+key walk leg_fr 0 -22 0 0 0 0 0
+key walk leg_fr 0.46 22 0 0 0 0 0
+key walk leg_bl 0 -22 0 0 0 0 0
+key walk leg_bl 0.46 22 0 0 0 0 0

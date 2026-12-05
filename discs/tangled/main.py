@@ -756,6 +756,8 @@ def start_rack(rack_num, slide_in=True):
 
 
 def start_new_game():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     g.score = 0
     g.racks_cleared = 0
     g.cam_yaw = 0.0
@@ -855,6 +857,9 @@ def try_pull_cable(c):
             burst("smoke_puff", g.slide_x, 0.55, ROUTER_Z + 0.3, 1.3)
             burst("snag_spark", g.slide_x - 0.8, 0.45, 0.0, 1.2)
             burst("snag_spark", g.slide_x + 0.8, 0.45, 0.0, 1.2)
+            if challenge_mode():
+                sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 14000.0))))
+                challenge_submit(sc, str(g.racks_cleared) + " RACKS")
 
 
 # ---------- lifecycle ----------
@@ -1077,7 +1082,7 @@ def _update():
         g.fail_t = min(1.0, g.fail_t + d * 2.2)
         if g.fail_t < 0.95 and rnd(1.0) < d * 6.0:
             burst("smoke_puff", g.slide_x + rand_range(-1.4, 1.4), 0.45, ROUTER_Z + 0.4, 0.85)
-        if g.state_t > 0.35:
+        if not challenge_mode() and g.state_t > 0.35:
             if btnp(5):
                 g.state = "title"
                 g.rack = build_rack(3)

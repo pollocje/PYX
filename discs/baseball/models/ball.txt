@@ -1,4 +1,4 @@
 pyxmodel 1
-part ball 0 0.2 0 0.4 0.4 0.4 0 0 0 ffffff - -
+part ball 0 0.2 0 0.4 0.4 0.4 0 0 0 3e7a4a - -
 part cyl -0.1 0.2 0 0.03 0.36 0.36 0 0 0 c84a3a - -
 part cyl 0.1 0.2 0 0.03 0.36 0.36 0 0 0 c84a3a - -

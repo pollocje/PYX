@@ -1,0 +1,36 @@
+pyxmodel 1
+part box 0 0.90 0 0.48 0.54 0.26 0 0 0 3d8ce6 - body
+part box 0 0.64 0 0.44 0.10 0.25 0 0 0 3a2b24 - body
+part box 0 1.36 0 0.32 0.32 0.30 0 0 0 d69a6c - head
+part box 0 1.52 0.02 0.35 0.14 0.34 0 0 0 241a16 - head
+part box 0 1.56 -0.10 0.36 0.06 0.18 8 0 0 241a16 - head
+part box -0.08 1.38 -0.155 0.05 0.06 0.03 0 0 0 1c1c24 - head
+part box 0.08 1.38 -0.155 0.05 0.06 0.03 0 0 0 1c1c24 - head
+part box -0.32 0.90 0 0.15 0.46 0.16 0 0 0 2e74c8 - arm_l
+part box -0.32 0.63 0 0.13 0.13 0.14 0 0 0 d69a6c - arm_l
+part box 0.32 0.90 0 0.15 0.46 0.16 0 0 0 2e74c8 - arm_r
+part box 0.32 0.63 0 0.13 0.13 0.14 0 0 0 d69a6c - arm_r
+part box 0.36 0.44 -0.02 0.14 0.26 0.24 0 0 0 d49b4b - arm_r
+part box -0.13 0.34 0 0.17 0.54 0.19 0 0 0 3c4456 - leg_l
+part box -0.13 0.06 -0.04 0.18 0.12 0.27 0 0 0 3a2820 - leg_l
+part box 0.13 0.34 0 0.17 0.54 0.19 0 0 0 3c4456 - leg_r
+part box 0.13 0.06 -0.04 0.18 0.12 0.27 0 0 0 3a2820 - leg_r
+group body 0 0.64 0 -
+group head 0 1.20 0 body
+group arm_l -0.32 1.12 0 body
+group arm_r 0.32 1.12 0 body
+group leg_l -0.13 0.60 0 -
+group leg_r 0.13 0.60 0 -
+anim walk 0.68 1
+key walk body 0 0 0 0 0 0 0
+key walk body 0.17 0 4 0 0 0.05 0
+key walk body 0.34 0 0 0 0 0 0
+key walk body 0.51 0 -4 0 0 0.05 0
+key walk leg_l 0 28 0 0 0 0 0
+key walk leg_l 0.34 -28 0 0 0 0 0
+key walk leg_r 0 -28 0 0 0 0 0
+key walk leg_r 0.34 28 0 0 0 0 0
+key walk arm_l 0 -26 0 0 0 0 0
+key walk arm_l 0.34 26 0 0 0 0 0
+key walk arm_r 0 22 0 0 0 0 0
+key walk arm_r 0.34 -22 0 0 0 0 0
