@@ -328,6 +328,96 @@ def nearest_road(ways, x, z):
     return best
 
 
+# ---------------------------------------------------------------- furniture to search
+# Loot lives in furniture, the way it does in Zomboid: each piece is a few solid boxes against a wall plus a
+# "thing container <kind> x y z <yaw>" (yaw: the way its front faces) that the game fills when you open it.
+# kind: (width cells, depth cells, height m, colour, texture)
+FURNITURE = {
+    "cupboard": (2, 1, 0.9, 0x8a6a4a, "wood"),
+    "fridge": (2, 2, 1.8, 0xd8d8d4, "-"),
+    "drawers": (2, 1, 1.0, 0x6e5038, "wood"),
+    "gun_locker": (2, 1, 1.8, 0x4a5040, "-"),
+    "shelf": (4, 1, 1.8, 0x7a7e86, "-"),
+    "desk": (3, 2, 0.75, 0x7a5a3c, "wood"),
+}
+# what goes in each kind of building: (kind, how many per room, chance each), the first room getting the kitchen
+ROOM_SETS = {
+    "home": [[("fridge", 1, 0.9), ("cupboard", 2, 0.9)], [("drawers", 1, 0.8), ("cupboard", 1, 0.3), ("gun_locker", 1, 0.08)]],
+    "retail": [[("shelf", 4, 0.9), ("cupboard", 1, 0.5)], [("shelf", 2, 0.8), ("desk", 1, 0.5)]],
+    "office": [[("desk", 2, 0.9), ("cupboard", 1, 0.6)], [("desk", 2, 0.8), ("drawers", 1, 0.3), ("gun_locker", 1, 0.03)]],
+    "church": [[("cupboard", 2, 0.8)], [("drawers", 1, 0.5), ("cupboard", 1, 0.5)]],
+}
+N4_ = ((1, 0), (-1, 0), (0, 1), (0, -1))
+FACE_YAW = {(0, 1): 180, (0, -1): 0, (1, 0): 90, (-1, 0): 270}  # the way it faces -> game yaw
+
+
+def furnish(out, kind, rooms, inner, partitions, keep_clear, y_floor):
+    sets = ROOM_SETS["home" if kind in ("detached", "terrace", "apartments") else kind if kind in ROOM_SETS else "home"]
+    used = set()
+    open_ = lambda c: c in inner and c not in partitions and c not in used
+    for r, (ia, ja, ib, jb) in enumerate(sorted(rooms, key=lambda q: -(q[2] - q[0]) * (q[3] - q[1]))):
+        for fk, count, chance in sets[0 if r == 0 else 1]:
+            for _ in range(count):
+                if random.random() > chance:
+                    continue
+                w, dpt, h, col, tex = FURNITURE[fk]
+                spots = []
+                for i in range(ia, ib):
+                    for j in range(ja, jb):
+                        for fx, fz in N4_:  # (fx, fz): the way its front faces; its back is against a wall
+                            ax, az = -fz, fx   # along the wall
+                            cells = [(i + ax * a - fx * k, j + az * a - fz * k) for a in range(w) for k in range(dpt)]
+                            back = [(c[0] - fx, c[1] - fz) for c in cells if (c[0] - fx, c[1] - fz) not in cells]
+                            front = [(i + ax * a + fx, j + az * a + fz) for a in range(w)]
+                            if all(open_(c) and c not in keep_clear and ia <= c[0] < ib and ja <= c[1] < jb for c in cells)                                     and all(not open_(c) for c in back) and all(open_(c) for c in front):
+                                spots.append((cells, (fx, fz)))
+                if not spots:
+                    continue
+                cells, (fx, fz) = random.choice(spots)
+                used.update(cells)
+                for c in cells:  # nothing else right in front of it either
+                    used.add((c[0] + fx, c[1] + fz))
+                x0 = min(c[0] for c in cells) * G
+                x1 = (max(c[0] for c in cells) + 1) * G
+                z0 = min(c[1] for c in cells) * G
+                z1 = (max(c[1] for c in cells) + 1) * G
+                # a little in from the cell edges, so it doesn't fill the whole footprint
+                inset = 0.04
+                out.box(x0 + inset, y_floor, z0 + inset, x1 - inset, y_floor + h, z1 - inset, col, tex)
+                # the front: a handle (or drawer lines), not solid
+                cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+                hx, hz = (x1 - x0) / 2 - inset, (z1 - z0) / 2 - inset   # half sizes
+                fxp, fzp = cx + fx * (hx + 0.015), cz + fz * (hz + 0.015)  # on the front face
+                along_x = fz != 0
+                def strip(y, w_, hgt, c):
+                    if along_x:
+                        out.box(fxp - w_ / 2, y, fzp - 0.012, fxp + w_ / 2, y + hgt, fzp + 0.012, c, "-", 0)
+                    else:
+                        out.box(fxp - 0.012, y, fzp - w_ / 2, fxp + 0.012, y + hgt, fzp + w_ / 2, c, "-", 0)
+                span = (x1 - x0 if along_x else z1 - z0) - 0.2
+                dark = 0x2a2420
+                if fk == "drawers":
+                    for k in range(3):
+                        strip(y_floor + 0.3 + k * 0.28, span, 0.02, dark)
+                        strip(y_floor + 0.18 + k * 0.28, 0.12, 0.03, 0xb8a070)
+                elif fk == "cupboard":
+                    strip(y_floor + 0.05, 0.02, h - 0.1, dark)        # the gap between the two doors
+                    strip(y_floor + h - 0.2, 0.2, 0.03, 0xb8a070)
+                elif fk == "fridge":
+                    strip(y_floor + 1.15, span, 0.02, 0x9a9a96)       # freezer door line
+                    strip(y_floor + 0.6, 0.03, 0.4, 0x8a8a86)
+                elif fk == "gun_locker":
+                    strip(y_floor + 0.85, 0.06, 0.15, 0x1a1c18)       # the lock
+                    for k in range(4):
+                        strip(y_floor + 1.4 + k * 0.08, span * 0.6, 0.025, 0x2a2e26)  # vents
+                elif fk == "shelf":
+                    for k in range(4):
+                        strip(y_floor + 0.1 + k * 0.45, span + 0.1, 0.04, 0x5a5e66)
+                elif fk == "desk":
+                    strip(y_floor + h - 0.18, span * 0.4, 0.12, 0x5a4028)  # drawer
+                out.thing("container", fk, round(cx, 2), y_floor, round(cz, 2), FACE_YAW[(fx, fz)])
+
+
 NAV_LINKS = []   # (x, z, direction, reach): doors and doorways, walked straight through
 NAV_ROOMS = []   # (x, z): the middle of each room
 
@@ -443,6 +533,7 @@ def build(out, b, ways, index, taken):
     # door or either side of a doorway, so there's always room to walk through (and for zombies to follow).
     partitions = set()
     keep_clear = set()
+    rooms = []
     for gap, side in doors:
         for c in gap:
             for k in range(1, 4):
@@ -452,6 +543,7 @@ def build(out, b, ways, index, taken):
     def split(ia, ja, ib, jb, depth):
         if not divide(ia, ja, ib, jb, depth):  # a room: somewhere for zombies to head for inside it
             NAV_ROOMS.append(((ia + ib) / 2 * G, (ja + jb) / 2 * G))
+            rooms.append((ia, ja, ib, jb))
 
     def divide(ia, ja, ib, jb, depth):
         w, h = ib - ia, jb - ja
@@ -503,6 +595,7 @@ def build(out, b, ways, index, taken):
         out.box(a * G, y_ceil - 0.05, c * G, (d + 1) * G, y_ceil, (e + 1) * G, 0xe0dcd0, "plaster", 0)
     for (a, c, d, e) in rects(partitions):
         out.box(a * G, y_floor, c * G, (d + 1) * G, y_ceil, (e + 1) * G, 0xd8d0c0, "plaster")
+    furnish(out, kind, rooms, inner, partitions, keep_clear, y_floor)
     out.thing("building", f"b{index}", b["c"][0], y_floor, b["c"][1], 0, 0)
 
 

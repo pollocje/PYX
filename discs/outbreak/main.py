@@ -36,9 +36,18 @@ RANGE = 120
 # ---- inventory: a backpack grid, like an extraction shooter ----
 # Items take up w x h cells and only go where they fit. Equipped things (the guns, and the magazine in each
 # gun) are not in the grid.
+# icon: its tile in textures/items.png (tools/outbreak/make_items.py); heal: what using it does for you.
 ITEMS = {
     "mag_pistol": {"name": "PISTOL MAG", "w": 1, "h": 1, "cap": 12, "gun": "pistol"},
     "mag_rifle": {"name": "RIFLE MAG", "w": 1, "h": 2, "cap": 30, "gun": "rifle"},
+    "beans": {"name": "CANNED BEANS", "w": 1, "h": 1, "icon": 2, "heal": 4, "verb": "ATE"},
+    "chips": {"name": "CHIPS", "w": 1, "h": 1, "icon": 3, "heal": 3, "verb": "ATE"},
+    "water": {"name": "WATER BOTTLE", "w": 1, "h": 2, "icon": 4, "heal": 3, "verb": "DRANK"},
+    "bandage": {"name": "BANDAGE", "w": 1, "h": 1, "icon": 5, "heal": 30, "verb": "USED"},
+    "pills": {"name": "PAINKILLERS", "w": 1, "h": 1, "icon": 6, "heal": 12, "verb": "TOOK"},
+    "tshirt": {"name": "T-SHIRT", "w": 2, "h": 2, "icon": 7},
+    "hoodie": {"name": "HOODIE", "w": 2, "h": 2, "icon": 8},
+    "jeans": {"name": "JEANS", "w": 2, "h": 2, "icon": 9},
 }
 PACK_W, PACK_H = 7, 5
 CELL = 20                               # pixels per grid cell on screen
@@ -75,6 +84,7 @@ DEBUG_WALK = 0      # seconds to walk forward by itself at the start (testing)
 DEBUG_FIRE = 0      # seconds to hold the trigger by itself, starting at 1 s (testing)
 DEBUG_INV = False   # start with the inventory open (testing)
 DEBUG_MAP = False   # start with the map open (testing)
+DEBUG_LOOT = None   # ("fridge", True): start in front of the first one of these, searching it if True (testing)
 DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, already after you (testing)
 
 
@@ -95,9 +105,19 @@ def _init():
         GX0, GZ0, GNX, GNZ = g.x, g.z, int(g.yaw), int(g.pitch)
     load_nav()
     load_map_labels()
+    load_containers()
     populate(True)
     if DEBUG_MAP:
         toggle_map()
+    if DEBUG_LOOT:
+        for c in containers:
+            if c["kind"] == DEBUG_LOOT[0]:
+                r = math.radians(c["yaw"])
+                px, pz = c["x"] + math.sin(r) * 1.3, c["z"] - math.cos(r) * 1.3
+                yaw = (c["yaw"] + 180) % 360
+                if DEBUG_LOOT[1]:
+                    open_search(c)
+                break
     if DEBUG_ZOMBIES:  # a few right in front, to test with
         fx, fz = forward()
         for d, k in nav_near(px + fx * DEBUG_ZOMBIES, pz + fz * DEBUG_ZOMBIES, 6)[:3]:
@@ -123,6 +143,8 @@ def forward():
 
 
 # ---------------------------------------------------------------- inventory
+# Grids hold items: the backpack always, and while you search something, that thing's own grid beside it.
+# A grid is {"name", "items", "w", "h", "x", "y"} (x, y: where it's drawn).
 def new_item(kind, rounds=None):
     d = ITEMS[kind]
     return {"kind": kind, "x": 0, "y": 0, "rot": False, "rounds": d.get("cap", 0) if rounds is None else rounds}
@@ -133,11 +155,27 @@ def item_size(it):
     return (d["h"], d["w"]) if it["rot"] else (d["w"], d["h"])
 
 
-def fits(x, y, size, ignore=None):
+def pack_grid():
+    return {"name": "BACKPACK", "items": pack, "w": PACK_W, "h": PACK_H,
+            "x": 14 if looting else PACK_X, "y": PACK_Y}
+
+
+def loot_grid():
+    w, h = CONTAINER_SIZE[looting["kind"]]
+    return {"name": CONTAINER_NAME[looting["kind"]], "items": looting["items"], "w": w, "h": h,
+            "x": 14 + PACK_W * CELL + 18, "y": PACK_Y}
+
+
+def grids():
+    return [pack_grid(), loot_grid()] if looting else [pack_grid()]
+
+
+def fits(x, y, size, ignore=None, g=None):
+    g = g or pack_grid()
     w, h = size
-    if x < 0 or y < 0 or x + w > PACK_W or y + h > PACK_H:
+    if x < 0 or y < 0 or x + w > g["w"] or y + h > g["h"]:
         return False
-    for o in pack:
+    for o in g["items"]:
         if o is ignore:
             continue
         ow, oh = item_size(o)
@@ -146,12 +184,25 @@ def fits(x, y, size, ignore=None):
     return True
 
 
-def find_spot(size):
-    for y in range(PACK_H):
-        for x in range(PACK_W):
-            if fits(x, y, size):
+def find_spot(size, g=None):
+    g = g or pack_grid()
+    for y in range(g["h"]):
+        for x in range(g["w"]):
+            if fits(x, y, size, None, g):
                 return x, y
     return None
+
+
+def put_in(it, g):
+    """Into the first space it fits (turned on its side if that's the only way); False if there's none."""
+    for rot in (it["rot"], not it["rot"]):
+        it["rot"] = rot
+        spot = find_spot(item_size(it), g)
+        if spot:
+            it["x"], it["y"] = spot
+            g["items"].append(it)
+            return True
+    return False
 
 
 def text_mid(s, y, c):
@@ -197,7 +248,7 @@ def ammo_in_bag(gun):
 
 
 def toggle_inventory():
-    global inv_open, held, reload_end
+    global inv_open, held, reload_end, looting
     inv_open = not inv_open
     reload_end = 0.0
     if inv_open:
@@ -206,7 +257,93 @@ def toggle_inventory():
         if held:
             put_back(held)
             held = None
+        looting = None
         mouse_lock()
+
+
+def use_item(it, g):
+    """Right click outside a search: use what can be used."""
+    global hp
+    d = ITEMS[it["kind"]]
+    if "heal" not in d:
+        say("CAN'T USE THAT YET")
+        return
+    if hp >= 100 and d["heal"] > 5:
+        say("NOT HURT")
+        return
+    hp = min(100.0, hp + d["heal"])
+    g["items"].remove(it)
+    sfx(d.get("sound", "paper"), vol=0.6)
+    say(d["verb"] + " " + d["name"])
+
+
+# ---- searching furniture and bodies ----
+# Each container is filled the first time it's opened, from its kind's loot table:
+# (item, chance, how many tries). Magazines come part-full.
+CONTAINER_SIZE = {"cupboard": (5, 3), "fridge": (4, 5), "drawers": (5, 4), "gun_locker": (4, 5), "shelf": (7, 4),
+                  "desk": (5, 3), "body": (4, 3)}
+CONTAINER_NAME = {"cupboard": "CUPBOARD", "fridge": "FRIDGE", "drawers": "DRAWERS", "gun_locker": "GUN LOCKER",
+                  "shelf": "SHELF", "desk": "DESK", "body": "BODY"}
+LOOT = {
+    "cupboard": [("beans", 0.5, 3), ("chips", 0.35, 2), ("water", 0.25, 2), ("pills", 0.08, 1), ("bandage", 0.06, 1)],
+    "fridge": [("water", 0.55, 3), ("beans", 0.2, 1), ("chips", 0.15, 1)],
+    "drawers": [("tshirt", 0.45, 2), ("hoodie", 0.3, 1), ("jeans", 0.35, 1), ("bandage", 0.12, 1), ("pills", 0.08, 1),
+                ("mag_pistol", 0.04, 1)],
+    "gun_locker": [("mag_pistol", 0.7, 3), ("mag_rifle", 0.55, 2), ("bandage", 0.25, 1)],
+    "shelf": [("beans", 0.4, 4), ("chips", 0.4, 4), ("water", 0.35, 3), ("bandage", 0.15, 2), ("pills", 0.12, 2)],
+    "desk": [("chips", 0.3, 1), ("water", 0.3, 1), ("pills", 0.15, 1), ("bandage", 0.05, 1)],
+    "body": [("chips", 0.12, 1), ("beans", 0.08, 1), ("water", 0.1, 1), ("pills", 0.08, 1), ("bandage", 0.08, 1),
+             ("mag_pistol", 0.04, 1)],
+}
+containers = []             # {"kind", "x", "y", "z", "yaw", "items" (None until opened)}
+looting = None              # the container or body being searched
+nearby = None               # what E would search right now
+nearby_t = 0.0
+
+
+def load_containers():
+    for th in map_things("container"):
+        containers.append({"kind": th.name, "x": th.x, "y": th.y, "z": th.z, "yaw": th.yaw, "items": None})
+
+
+def roll_loot(kind):
+    items = []
+    g = {"items": items, "w": CONTAINER_SIZE[kind][0], "h": CONTAINER_SIZE[kind][1]}
+    for name, chance, tries in LOOT[kind]:
+        for _ in range(tries):
+            if rnd() < chance:
+                cap = ITEMS[name].get("cap", 0)
+                it = new_item(name, int(cap * (0.2 + rnd() * 0.8)) if cap else None)
+                put_in(it, g)
+    return items
+
+
+def find_nearby():
+    """The furniture or body within reach that you're closest to and can see."""
+    best, bd = None, 1.7
+    for c in containers:
+        if abs(c["x"] - px) > 2.5 or abs(c["z"] - pz) > 2.5:
+            continue
+        r = math.radians(c["yaw"])
+        fx, fz = c["x"] + math.sin(r) * 0.6, c["z"] - math.cos(r) * 0.6  # just in front of it
+        d = math.sqrt((fx - px) ** 2 + (fz - pz) ** 2)
+        if d < bd and sees(px, py + 1.0, pz, fx, c["y"] + 0.6, fz):
+            best, bd = c, d
+    for c in corpses:
+        d = math.sqrt((c["x"] - px) ** 2 + (c["z"] - pz) ** 2)
+        if d < bd and d < 1.6:
+            best, bd = c, d
+    return best
+
+
+def open_search(c):
+    global looting
+    if c["items"] is None:
+        c["items"] = roll_loot(c["kind"])
+    looting = c
+    if not inv_open:
+        toggle_inventory()
+    sfx("paper" if c["kind"] == "body" else "open", vol=0.6)
 
 
 # screen layout
@@ -227,33 +364,67 @@ def inside(mx, my, r):
     return r[0] <= mx < r[0] + r[2] and r[1] <= my < r[1] + r[3]
 
 
+def grid_under(mx, my):
+    for g in grids():
+        if inside(mx, my, (g["x"], g["y"], g["w"] * CELL, g["h"] * CELL)):
+            return g
+    return None
+
+
 def item_under(mx, my):
-    for it in pack:
-        w, h = item_size(it)
-        if inside(mx, my, (PACK_X + it["x"] * CELL, PACK_Y + it["y"] * CELL, w * CELL, h * CELL)):
-            return it
+    for g in grids():
+        for it in g["items"]:
+            w, h = item_size(it)
+            if inside(mx, my, (g["x"] + it["x"] * CELL, g["y"] + it["y"] * CELL, w * CELL, h * CELL)):
+                return g, it
+    return None, None
+
+
+def cell_at(mx, my, g):
+    return int((mx - g["x"]) // CELL), int((my - g["y"]) // CELL)
+
+
+def grid_named(name):
+    for g in grids():
+        if g["name"] == name:
+            return g
     return None
 
 
 def put_back(h):
     it = h["item"]
-    if h["from"] == "pack":
+    g = grid_named(h["from"]) if h["from"] not in GUNS else None
+    if g is not None:
         it["x"], it["y"], it["rot"] = h["ox"], h["oy"], h["orot"]
-        pack.append(it)
-    else:
+        g["items"].append(it)
+    elif h["from"] in GUNS:
         loaded[h["from"]] = it
+    else:  # the thing it came from is gone (closed): into the bag if it fits
+        put_in(it, pack_grid())
 
 
 def inventory_update():
     global held
     mx, my = mouse_x(), mouse_y()
-    if held is None and mouse_btnp(0):
-        it = item_under(mx, my)
+    if held is None and mouse_btnp(1):  # right click: move it across, or use it
+        g, it = item_under(mx, my)
         if it:
-            pack.remove(it)
-            held = {"item": it, "from": "pack", "ox": it["x"], "oy": it["y"], "orot": it["rot"],
-                    "gx": int((mx - PACK_X) // CELL) - it["x"], "gy": int((my - PACK_Y) // CELL) - it["y"]}
-        else:
+            if looting:
+                other = grids()[1] if g["name"] == "BACKPACK" else grids()[0]
+                g["items"].remove(it)
+                if not put_in(it, other):
+                    g["items"].append(it)
+                    say("NO ROOM")
+            else:
+                use_item(it, g)
+    if held is None and mouse_btnp(0):
+        g, it = item_under(mx, my)
+        if it:
+            g["items"].remove(it)
+            cx, cy = cell_at(mx, my, g)
+            held = {"item": it, "from": g["name"], "ox": it["x"], "oy": it["y"], "orot": it["rot"],
+                    "gx": cx - it["x"], "gy": cy - it["y"]}
+        elif not looting:
             for gun, _, _ in GUN_SLOTS:
                 if loaded.get(gun) and inside(mx, my, mag_cell(gun)):
                     held = {"item": loaded[gun], "from": gun, "gx": 0, "gy": 0}
@@ -265,36 +436,44 @@ def inventory_update():
         held["gx"], held["gy"] = held["gy"], held["gx"]
     if held and not mouse_btn(0):
         it = held["item"]
-        gx, gy = cell_at(mx, my)
-        x, y = gx - held["gx"], gy - held["gy"]
         gun = ITEMS[it["kind"]].get("gun")
-        if fits(x, y, item_size(it)):
-            it["x"], it["y"] = x, y
-            pack.append(it)
-        elif gun and inside(mx, my, mag_cell(gun)):  # into the gun, swapping out what was in it
-            old = loaded.get(gun)
+        g = grid_under(mx, my)
+        placed = False
+        if g:
+            cx, cy = cell_at(mx, my, g)
+            x, y = cx - held["gx"], cy - held["gy"]
+            if fits(x, y, item_size(it), None, g):
+                it["x"], it["y"] = x, y
+                g["items"].append(it)
+                placed = True
+        if not placed and gun and not looting and inside(mx, my, mag_cell(gun)):
+            old = loaded.get(gun)  # into the gun, swapping out what was in it
             loaded[gun] = it
             it["rot"] = False
+            placed = True
             if old:
-                if held["from"] == "pack":  # the old one takes the new one's place
+                src = grid_named(held["from"]) if held["from"] not in GUNS else None
+                if src is not None:  # the old one takes the new one's place
                     old["x"], old["y"], old["rot"] = held["ox"], held["oy"], held["orot"]
-                    pack.append(old)
-                else:
+                    src["items"].append(old)
+                elif held["from"] in GUNS:
                     loaded[held["from"]] = old
-        else:
+                else:
+                    put_in(old, pack_grid())
+        if not placed:
             put_back(held)
-            if inside(mx, my, (PACK_X, PACK_Y, PACK_W * CELL, PACK_H * CELL)):
+            if g:
                 say("NO ROOM THERE")
         held = None
 
 
-def cell_at(mx, my):
-    return int((mx - PACK_X) // CELL), int((my - PACK_Y) // CELL)
-
-
 def draw_item(it, x, y, w, h):
-    """Little pictures made of rectangles, drawn into a w x h pixel box. Rotated items lie on their side."""
+    """The item's picture in a w x h pixel box. Rotated items lie on their side."""
     kind, rot = it["kind"], it["rot"]
+    d = ITEMS[kind]
+    if "icon" in d:  # from the sheet (tools/outbreak/make_items.py)
+        image("items", x, y, w, h, d["icon"] * 40, 40 if rot else 0, w, h)
+        return
     lw, lh = (h, w) if rot else (w, h)  # the box as if it weren't rotated
 
     def r(x0, y0, w0, h0, c):
@@ -303,7 +482,6 @@ def draw_item(it, x, y, w, h):
         else:
             rect(x + x0, y + y0, w0, h0, c)
 
-    d = ITEMS[kind]
     if kind == "mag_pistol":
         cx = lw // 2 - 3
         r(cx, 5, 6, 10, 0x3a3d44)
@@ -346,56 +524,66 @@ def box(x, y, w, h, fill, edge):
     rect(x + 1, y + 1, w - 2, h - 2, fill)
 
 
-def draw_inventory():
-    rect(0, 0, 320, 240, 0xc0080a0e)
-    mx, my = mouse_x(), mouse_y()
-    text("INVENTORY", 4, 4, 0xd0c8a0)
+def draw_grid(g, mx, my):
+    """One grid and what's in it; returns the item under the pointer, if any."""
     hover = None
-    # equipped: each gun, and the magazine in it
-    text("EQUIPPED", 14, 42, 0x8a9098)
-    for gun, x, y in GUN_SLOTS:
-        box(x, y, GUN_W, GUN_H, 0x1a1c22 if gun != weapon else 0x222a22, 0x4a4e58 if gun != weapon else 0x6a8a5a)
-        draw_gun(gun, x, y)
-        text(gun.upper(), x + 3, y + 2, 0x8a9098)
-        cx, cy, cw, ch = mag_cell(gun)
-        drop_ok = held and ITEMS[held["item"]["kind"]].get("gun") == gun and inside(mx, my, (cx, cy, cw, ch))
-        box(cx, cy, cw, ch, 0x2a3a2a if drop_ok else 0x14161a, 0x4a4e58)
-        m = loaded.get(gun)
-        if m:
-            draw_item(m, cx, cy, cw, ch)
-            if inside(mx, my, (cx, cy, cw, ch)):
-                hover = m
-    # the backpack grid
-    text("BACKPACK", PACK_X, 42, 0x8a9098)
-    for gy in range(PACK_H):
-        for gx in range(PACK_W):
-            box(PACK_X + gx * CELL, PACK_Y + gy * CELL, CELL, CELL, 0x15171c, 0x262a32)
-    if held:  # where it would land
+    text(g["name"], g["x"], 42, 0x8a9098)
+    for gy in range(g["h"]):
+        for gx in range(g["w"]):
+            box(g["x"] + gx * CELL, g["y"] + gy * CELL, CELL, CELL, 0x15171c, 0x262a32)
+    under = grid_under(mx, my)
+    if held and under and under["name"] == g["name"]:  # where it would land
         it = held["item"]
-        gx, gy = cell_at(mx, my)
-        x, y = gx - held["gx"], gy - held["gy"]
+        cx, cy = cell_at(mx, my, g)
+        x, y = cx - held["gx"], cy - held["gy"]
         w, h = item_size(it)
-        if inside(mx, my, (PACK_X, PACK_Y, PACK_W * CELL, PACK_H * CELL)):
-            ok = fits(x, y, (w, h))
-            for j in range(h):
-                for i in range(w):
-                    if 0 <= x + i < PACK_W and 0 <= y + j < PACK_H:
-                        rect(PACK_X + (x + i) * CELL + 1, PACK_Y + (y + j) * CELL + 1, CELL - 2, CELL - 2,
-                             0x2e4a2e if ok else 0x4a2424)
-    for it in pack:
+        ok = fits(x, y, (w, h), None, g)
+        for j in range(h):
+            for i in range(w):
+                if 0 <= x + i < g["w"] and 0 <= y + j < g["h"]:
+                    rect(g["x"] + (x + i) * CELL + 1, g["y"] + (y + j) * CELL + 1, CELL - 2, CELL - 2,
+                         0x2e4a2e if ok else 0x4a2424)
+    for it in g["items"]:
         w, h = item_size(it)
-        x, y = PACK_X + it["x"] * CELL, PACK_Y + it["y"] * CELL
+        x, y = g["x"] + it["x"] * CELL, g["y"] + it["y"] * CELL
         box(x + 1, y + 1, w * CELL - 2, h * CELL - 2, 0x22252c, 0x3a3e48)
         draw_item(it, x + 1, y + 1, w * CELL - 2, h * CELL - 2)
         if held is None and inside(mx, my, (x, y, w * CELL, h * CELL)):
             hover = it
-    # the item in your hand follows the mouse
+    if not g["items"] and g["name"] != "BACKPACK":
+        text("EMPTY", g["x"] + g["w"] * CELL // 2 - 17, g["y"] + g["h"] * CELL // 2 - 6, 0x4a5058)
+    return hover
+
+
+def draw_inventory():
+    rect(0, 0, 320, 240, 0xc0080a0e)
+    mx, my = mouse_x(), mouse_y()
+    text("SEARCHING" if looting else "INVENTORY", 4, 4, 0xd0c8a0)
+    hover = None
+    if not looting:
+        # equipped: each gun, and the magazine in it
+        text("EQUIPPED", 14, 42, 0x8a9098)
+        for gun, x, y in GUN_SLOTS:
+            box(x, y, GUN_W, GUN_H, 0x1a1c22 if gun != weapon else 0x222a22, 0x4a4e58 if gun != weapon else 0x6a8a5a)
+            draw_gun(gun, x, y)
+            text(gun.upper(), x + 3, y + 2, 0x8a9098)
+            cx, cy, cw, ch = mag_cell(gun)
+            drop_ok = held and ITEMS[held["item"]["kind"]].get("gun") == gun and inside(mx, my, (cx, cy, cw, ch))
+            box(cx, cy, cw, ch, 0x2a3a2a if drop_ok else 0x14161a, 0x4a4e58)
+            m = loaded.get(gun)
+            if m:
+                draw_item(m, cx, cy, cw, ch)
+                if inside(mx, my, (cx, cy, cw, ch)):
+                    hover = m
+    for g in grids():
+        hover = draw_grid(g, mx, my) or hover
+    # the item in your hand follows the pointer
     if held:
         it = held["item"]
         w, h = item_size(it)
         x, y = mx - held["gx"] * CELL - CELL // 2, my - held["gy"] * CELL - CELL // 2
         box(x, y, w * CELL, h * CELL, 0x2a2e36, 0xd0c8a0)
-        draw_item(it, x, y, w * CELL, h * CELL)
+        draw_item(it, x + 1, y + 1, w * CELL - 2, h * CELL - 2)
         hover = it
     if hover:
         d = ITEMS[hover["kind"]]
@@ -405,8 +593,12 @@ def draw_inventory():
         text(s, 14, 176, 0xe0dccc)
     if t() < note_t:
         text_mid(note, 192, 0xe06050)
-    text("DRAG move   R turn   TAB close", 4, 212, 0x6a7078)
-    text("drop a mag on a gun to load it", 4, 226, 0x6a7078)
+    if looting:
+        text("DRAG or RIGHT CLICK to take   R turn", 4, 212, 0x6a7078)
+        text("TAB / E close", 4, 226, 0x6a7078)
+    else:
+        text("DRAG move   R turn   RIGHT CLICK use", 4, 212, 0x6a7078)
+        text("drop a mag on a gun to load it   TAB close", 4, 226, 0x6a7078)
     # cursor
     rect(mx, my, 1, 7, 0xffffff)
     rect(mx, my, 5, 1, 0xffffff)
@@ -566,7 +758,7 @@ HEARING = {"pistol": 32, "rifle": 46}
 DAMAGE = {"pistol": 34, "rifle": 30}   # body shot; head shots do three times as much
 BITE = 15                   # damage to you per hit
 zombies = []                # dicts, see spawn_zombie
-corpses = []                # (x, y, z, yaw, model, time died)
+corpses = []                # {"x", "y", "z", "yaw", "model", "t" (died), "kind": "body", "items"}
 MAX_CORPSES = 24
 NAVX, NAVZ, NAVL = [], [], []   # nav spots and their links
 nav_cells = {}              # (cell x, cell z) -> spot indexes, 8 m cells
@@ -654,6 +846,7 @@ def spawn_zombie(k):
         "speed": 0.8 + rnd() * 0.5, "moving": 0.0, "walk_t": rnd() * 2, "phase": rnd() * 5,
         "node": k, "aware": 0.0, "see": False, "think": t() + rnd() * 0.3, "attack": -10.0, "hit_done": True,
         "flinch": 0.0, "groan": t() + 2 + rnd() * 8, "pause": 0.0, "last_x": x, "last_z": z, "stuck_t": t(),
+        "items": roll_loot("body"),  # what's in its pockets: only found by searching the body
     })
 
 
@@ -874,7 +1067,8 @@ def hurt_zombie(zb, dmg, head, dx, dz):
         zb["x"], zb["z"] = nx, nz
     if zb["hp"] <= 0:
         zombies.remove(zb)
-        corpses.append((zb["x"], zb["y"], zb["z"], zb["yaw"], zb["model"], t()))
+        corpses.append({"x": zb["x"], "y": zb["y"], "z": zb["z"], "yaw": zb["yaw"], "model": zb["model"], "t": t(),
+                        "kind": "body", "items": zb["items"]})
         if len(corpses) > MAX_CORPSES:
             corpses.pop(0)
         sfx("zdie", vol=0.9)
@@ -894,7 +1088,8 @@ def draw_zombies():
             a, at = "idle", now + zb["phase"]
         pose = {"torso": (zb["flinch"], 0, 0)} if zb["flinch"] > 0.5 else None
         model(zb["model"], zb["x"], zb["y"], zb["z"], ry=zb["yaw"], anim=a, t=at, pose=pose)
-    for x, y, z, yw, m, t0 in corpses:
+    for c in corpses:
+        x, y, z, yw, m, t0 = c["x"], c["y"], c["z"], c["yaw"], c["model"], c["t"]
         if (x - px) ** 2 + (z - pz) ** 2 > 70 * 70:
             continue
         k = min(1.0, (now - t0) / 4)  # the blood spreads out underneath
@@ -914,13 +1109,17 @@ def die():
 def restart():
     """Back to the start, with the starting kit and fresh zombies."""
     global px, py, pz, yaw, pitch, hp, dead_t, zombies, corpses, pack, loaded, kills, vy, map_open
+    global inv_open, looting, held
     s = map_thing("player_start")
     if s:
         px, pz, yaw = s.x, s.z, s.yaw
     f = map_floor(px, pz, 0.5)
     py, vy, pitch = (f if f is not None else 0.0), 0.0, -8.0
     hp, dead_t, kills, map_open = 100.0, 0.0, 0, False
+    inv_open, looting, held = False, None, None
     zombies, corpses = [], []
+    for c in containers:
+        c["items"] = None
     pack, loaded = [], {}
     starting_kit()
     populate(True)
@@ -1149,7 +1348,7 @@ def blocked(x, y, z):
 
 def _update():
     global px, py, pz, yaw, pitch, vy, fps_avg, body_yaw, speed, anim_t, moving_back, weapon, aiming
-    global reload_end, aim_hold, kick_back, gun_pitch, populate_t
+    global reload_end, aim_hold, kick_back, gun_pitch, populate_t, nearby, nearby_t
     d = dt()
     if d > 0:
         fps_avg += (1 / d - fps_avg) * 0.05
@@ -1167,6 +1366,14 @@ def _update():
 
     if keyp("m") and not inv_open:
         toggle_map()
+    if t() >= nearby_t and not inv_open and not map_open:
+        nearby_t = t() + 0.15
+        nearby = find_nearby()
+    if keyp("e"):
+        if inv_open and looting:
+            toggle_inventory()
+        elif nearby and not inv_open and not map_open:
+            open_search(nearby)
     if keyp("tab") or keyp("i"):
         if map_open:
             toggle_map()
@@ -1358,6 +1565,10 @@ def _draw():
         text_mid("R TO RELOAD", 150, 0xe06050)
     if t() < note_t:
         text_mid(note, 164, 0xe06050)
+    if nearby and not dead_t:
+        s = "E  SEARCH " + CONTAINER_NAME[nearby["kind"]]
+        rect(160 - len(s) * 7 // 2 - 3, 181, len(s) * 7 + 6, 13, 0x90000000)
+        text_mid(s, 182, 0xe0dccc)
     if not mouse_locked():
         text_mid("click to look around", 116, 0xffffff)
     else:
