@@ -267,6 +267,12 @@ void Renderer::model(const std::string& path, Vector3 pos, float scale, float ro
 
 void Renderer::rect(int x, int y, int w, int h, Color c) { q2d.push_back({Draw2D::Rect, x, y, w, h, c, {}}); }
 void Renderer::text(const std::string& s, int x, int y, Color c) { q2d.push_back({Draw2D::Text, x, y, 0, 0, c, s}); }
+void Renderer::image(int tex, Rectangle src, int x, int y, int w, int h, Color c) {
+    Draw2D d{Draw2D::Image, x, y, w, h, c, {}};
+    d.tex = tex;
+    d.src = src;
+    q2d.push_back(d);
+}
 
 // Particles are batched by texture and glow. Solid ones first; glowing ones add light on top.
 void Renderer::drawParticles() {
@@ -435,10 +441,17 @@ void Renderer::flush() {
     }
     drawParticles();
     EndMode3D();
+    // See-through 2D blends its colour but leaves the screen opaque; plain alpha blending would also lower
+    // the target's alpha, and those pixels then darken when the frame is shown over the black window.
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD);
+    BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     for (auto& d : q2d) {
         if (d.kind == Draw2D::Rect) DrawRectangle(d.x, d.y, d.w, d.h, d.color);
+        else if (d.kind == Draw2D::Image)
+            DrawTexturePro(textureFor(d.tex), d.src, {(float)d.x, (float)d.y, (float)d.w, (float)d.h}, {0, 0}, 0, d.color);
         else DrawTextEx(ui::font(), d.text.c_str(), {(float)d.x, (float)d.y}, ui::FONT_SIZE, 0, d.color);
     }
+    EndBlendMode();
     EndTextureMode();
     q3d.clear();
     q2d.clear();

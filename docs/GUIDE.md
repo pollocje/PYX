@@ -664,6 +664,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 |---|---|
 | `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240). Give the color as `0xAARRGGBB` to make it see-through: `0x80000000` is half-dark, good behind menus. |
 | `text(s, x=0, y=0, color=0xffffff)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`) |
+| `image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)` | draws a picture from `textures/` (by name, like `"map"`) on screen at `x, y`. On its own it draws the whole picture at its own size; `w, h` stretch it to that size on screen, and `sx, sy, sw, sh` pick just a part of it (in the picture's pixels), which is how you zoom in on a big picture or cut sprites out of a sheet. A negative `sw` or `sh` flips it. `color` tints it, and `0xAARRGGBB` fades it. |
 
 ### Map
 

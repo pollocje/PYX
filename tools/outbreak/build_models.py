@@ -255,6 +255,110 @@ def survivor():
     m.save("survivor")
 
 
+# ------------------------------------------------------------------------------------- zombies
+# Same skeleton as the survivor (so the group names match), grey-green skin, torn and bloodied clothes.
+# A few outfits, so a crowd isn't all twins.
+ZOMBIE_OUTFITS = {
+    "zombie_a": (0x7a8a6c, 0x6a3a34, 0x553028, 0x3c4a62, 0x313d52, 0x2e2a26),   # red tee, jeans
+    "zombie_b": (0x8a8c78, 0x4a5868, 0x3c4856, 0x5a5048, 0x4a4238, 0x24201c),   # blue hoodie, cords
+    "zombie_c": (0x86907a, 0xb8b0a0, 0x9a9280, 0x2c2c30, 0x222226, 0x1c1a18),   # white shirt, black slacks
+}
+
+
+def zombie(name):
+    m = Model()
+    SKIN, TOP, TOP_D, PANTS, PANTS_D, SHOE = ZOMBIE_OUTFITS[name]
+    SKIN_D, BLOOD, BLOOD_D, HAIR = 0x5e6a52, 0x6a1414, 0x420c0c, 0x2a2620
+
+    m.group("hips", (0, 0.95, 0))
+    m.box(0, 0.95, 0, 0.36, 0.18, 0.22, PANTS, "hips")
+    for side, sx in (("r", 0.1), ("l", -0.1)):
+        m.group("thigh_" + side, (sx, 0.92, 0), "hips")
+        m.group("shin_" + side, (sx, 0.5, 0), "thigh_" + side)
+        m.box(sx, 0.71, 0, 0.16, 0.44, 0.18, PANTS, "thigh_" + side)
+        m.box(sx, 0.29, 0, 0.14, 0.42, 0.16, PANTS_D, "shin_" + side)
+        m.box(sx, 0.06, -0.035, 0.15, 0.12, 0.27, SHOE, "shin_" + side)
+    m.box(0.1, 0.62, -0.091, 0.1, 0.12, 0.01, BLOOD_D, "thigh_r")    # a stain on one knee
+    m.box(-0.1, 0.18, -0.081, 0.08, 0.1, 0.01, SKIN_D, "shin_l")     # torn trouser leg
+
+    m.group("torso", (0, 1.02, 0), "hips")
+    m.box(0, 1.27, 0, 0.4, 0.5, 0.23, TOP, "torso")
+    m.box(0, 1.06, 0.01, 0.38, 0.08, 0.22, TOP_D, "torso")           # ragged hem
+    m.box(0.08, 1.33, -0.118, 0.16, 0.2, 0.01, BLOOD, "torso")       # blood down the front
+    m.box(0.05, 1.18, -0.118, 0.07, 0.12, 0.01, BLOOD_D, "torso")
+    m.box(-0.1, 1.2, 0.118, 0.1, 0.14, 0.01, SKIN_D, "torso")        # a tear in the back
+
+    m.group("head", (0, 1.52, 0), "torso")
+    m.box(0, 1.55, 0, 0.1, 0.08, 0.1, SKIN_D, "head")                # neck
+    m.box(0, 1.68, -0.005, 0.22, 0.25, 0.23, SKIN, "head")
+    m.box(0, 1.8, 0.03, 0.2, 0.05, 0.2, HAIR, "head")                # thin, patchy hair
+    m.box(0.06, 1.71, 0.11, 0.1, 0.16, 0.03, HAIR, "head")
+    m.pair(0.05, 1.69, -0.118, 0.05, 0.035, 0.01, 0x1a0c0c, group="head")   # sunken eyes
+    m.pair(0.05, 1.69, -0.121, 0.015, 0.015, 0.01, 0xc8b860, group="head")  # pale yellow glint
+    m.box(0, 1.585, -0.118, 0.1, 0.05, 0.01, 0x2a0a0a, "head")       # gaping mouth
+    m.box(0, 1.56, -0.12, 0.06, 0.03, 0.01, BLOOD, "head")           # chin
+
+    for side, sx in (("r", 0.27), ("l", -0.27)):
+        m.group("arm_" + side, (sx, 1.45, 0), "torso")
+        m.group("forearm_" + side, (sx, 1.16, 0), "arm_" + side)
+        m.group("hand_" + side, (sx, 0.88, 0), "forearm_" + side)
+        m.box(sx, 1.33, 0, 0.12, 0.26, 0.14, TOP, "arm_" + side)     # short sleeve
+        m.box(sx, 1.12, 0, 0.1, 0.18, 0.11, SKIN, "arm_" + side)
+        m.box(sx, 1.03, 0, 0.1, 0.27, 0.11, SKIN, "forearm_" + side)
+        m.box(sx, 0.83, 0, 0.09, 0.1, 0.1, SKIN_D, "hand_" + side)
+    m.box(0.27, 1.0, -0.056, 0.06, 0.1, 0.01, BLOOD_D, "forearm_r")  # a bite
+
+    # --- animations (arms are held out in front, the classic way) -------------------------
+    m.anim("idle", 3.2, True, lr({
+        "torso": [(0, (-14, 0, 4)), (1.6, (-18, 3, -2), (0, -0.01, 0))],
+        "head": [(0, (8, 0, 18)), (1.6, (14, -8, 10))],
+        "arm": ([(0, (58, 0, 4)), (1.6, (50, 0, 8))], [(0, (46, 0, -6)), (1.6, (54, 0, -4))]),
+        "forearm": ([(0, (14, 0, 0))], [(0, (20, 0, 0))]),
+        "hand": ([(0, (20, 0, 0))], [(0, (24, 0, 0))]),
+    }))
+    # shamble: 1.6 s per two steps, the left foot drags, the body rolls side to side
+    T = 1.6
+    m.anim("walk", T, True, lr({
+        "hips": [(0, (0, 0, 4)), (T / 4, (0, 0, 0), (0, 0.02, 0)), (T / 2, (0, 0, -4)), (3 * T / 4, (0, 0, 0), (0, 0.01, 0))],
+        "thigh": ([(0, (22, 0, 0)), (T / 2, (-16, 0, 0))], [(0, (-12, 0, 4)), (T / 2, (12, 0, 4))]),
+        "shin": ([(0, (-4, 0, 0)), (T / 4, (-6, 0, 0)), (T / 2, (-10, 0, 0)), (3 * T / 4, (-36, 0, 0))],
+                 [(0, (-4, 0, 0)), (T / 4, (-14, 0, 0)), (T / 2, (-2, 0, 0)), (3 * T / 4, (-4, 0, 0))]),
+        "torso": [(0, (-18, 6, 6)), (T / 2, (-20, -6, -6))],
+        "head": [(0, (10, 0, 16)), (T / 2, (14, 0, 22))],
+        "arm": ([(0, (70, 0, 4)), (T / 2, (62, 0, 6))], [(0, (58, 0, -4)), (T / 2, (68, 0, -2))]),
+        "forearm": ([(0, (10, 0, 0)), (T / 2, (18, 0, 0))], [(0, (22, 0, 0)), (T / 2, (12, 0, 0))]),
+        "hand": ([(0, (16, 0, 0))], [(0, (22, 0, 0))]),
+    }))
+    # attack: rear back, then lunge and claw down with both hands (the hit lands about 0.45 s in)
+    T = 1.0
+    m.anim("attack", T, False, lr({
+        "torso": [(0, (-18, 0, 0)), (0.3, (6, -12, 0)), (0.45, (-34, 10, 0)), (0.7, (-26, 6, 0)), (T, (-18, 0, 0))],
+        "head": [(0, (10, 0, 16)), (0.3, (-6, 0, 4)), (0.45, (16, 0, 8)), (T, (10, 0, 16))],
+        "arm": ([(0, (66, 0, 4)), (0.3, (150, 0, 18)), (0.45, (50, 0, -10)), (0.7, (30, 0, 0)), (T, (66, 0, 4))],
+                [(0, (60, 0, -4)), (0.3, (140, 0, -18)), (0.45, (60, 0, 10)), (0.7, (36, 0, 0)), (T, (60, 0, -4))]),
+        "forearm": ([(0, (14, 0, 0)), (0.3, (40, 0, 0)), (0.45, (6, 0, 0)), (T, (14, 0, 0))],
+                    [(0, (20, 0, 0)), (0.3, (46, 0, 0)), (0.45, (10, 0, 0)), (T, (20, 0, 0))]),
+        "thigh": ([(0, (0, 0, 0)), (0.4, (18, 0, 0)), (T, (0, 0, 0))], [(0, (0, 0, 0)), (0.4, (-10, 0, 0)), (T, (0, 0, 0))]),
+        "shin": ([(0, (0, 0, 0)), (0.4, (-10, 0, 0)), (T, (0, 0, 0))], [(0, (0, 0, 0))]),
+    }))
+    # die: knees go, then it topples onto its back and lies still
+    T = 1.1
+    m.anim("die", T, False, lr({
+        "hips": [(0, (0, 0, 0)), (0.35, (8, 0, 6), (0, -0.25, 0)), (0.8, (84, 0, 10), (0, -0.78, 0.25)),
+                 (0.95, (90, 0, 10), (0, -0.82, 0.28)), (T, (88, 0, 10), (0, -0.8, 0.28))],
+        "thigh": ([(0, (0, 0, 0)), (0.35, (40, 0, 0)), (0.8, (-60, 0, 8)), (T, (-72, 0, 10))],
+                  [(0, (0, 0, 0)), (0.35, (30, 0, 0)), (0.8, (-74, 0, -8)), (T, (-82, 0, -14))]),
+        "shin": ([(0, (0, 0, 0)), (0.35, (-70, 0, 0)), (0.8, (-30, 0, 0)), (T, (-6, 0, 0))],
+                 [(0, (0, 0, 0)), (0.35, (-60, 0, 0)), (0.8, (-14, 0, 0)), (T, (-4, 0, 0))]),
+        "torso": [(0, (-18, 0, 0)), (0.35, (-30, 0, 8)), (0.8, (4, 0, 0)), (T, (2, 0, 0))],
+        "head": [(0, (10, 0, 16)), (0.8, (-20, 30, 0)), (0.95, (-6, 50, 0)), (T, (-10, 46, 0))],
+        "arm": ([(0, (60, 0, 4)), (0.5, (120, 0, 30)), (0.9, (150, 0, 70)), (T, (160, 0, 76))],
+                [(0, (56, 0, -4)), (0.5, (100, 0, -20)), (0.9, (40, 0, -60)), (T, (30, 0, -70))]),
+        "forearm": ([(0, (14, 0, 0)), (T, (30, 0, 0))], [(0, (20, 0, 0)), (T, (50, 0, 0))]),
+    }))
+    m.save(name)
+
+
 # ------------------------------------------------------------------------------------- weapons
 # Weapons are built in the hand's rest frame: the origin is the palm, the barrel runs along -Y (down the
 # arm when it hangs), the sights face -Z and the grip goes +Z. Raising the arm forward then points the
@@ -283,6 +387,8 @@ def rifle():
 
 if __name__ == "__main__":
     survivor()
+    for z in ZOMBIE_OUTFITS:
+        zombie(z)
     pistol()
     rifle()
     print("wrote", sorted(os.listdir(OUT)))

@@ -37,10 +37,12 @@ struct Particle3D {
 };
 
 struct Draw2D {
-    enum Kind { Rect, Text } kind;
+    enum Kind { Rect, Text, Image } kind;
     int x, y, w, h;
     Color color;
     std::string text;
+    int tex = 0;
+    Rectangle src{};  // Image: the part of the texture to draw (w or h < 0 flips it)
 };
 
 class Renderer {
@@ -70,6 +72,7 @@ public:
     void model(const std::string& path, Vector3 pos, float scale, float rotY, Color c);
     void particle(const Particle3D& p) { qfx.push_back(p); }
     void rect(int x, int y, int w, int h, Color c);
+    void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
     void text(const std::string& s, int x, int y, Color c);
 
     void resetFrameState();

@@ -2,7 +2,7 @@
 # Map data (c) OpenStreetMap contributors, ODbL. The map is built by tools/outbreak/build_map.py.
 #
 # Click to grab the mouse, WASD to move, Shift to run, right mouse to aim, left mouse to shoot, R to reload,
-# 1/2 pistol/rifle, Tab for the inventory, Esc to quit.
+# 1/2 pistol/rifle, Tab for the inventory, M for the map, Esc to quit.
 import math
 
 # ---- player ----
@@ -67,12 +67,15 @@ CHUNK = 48
 VIEW = 75                  # don't draw ground further than this (it's in the fog anyway)
 
 fps_avg = 60.0
+populate_t = 0.0
 
 
 DEBUG_SPAWN = None  # (x, z, yaw) to start somewhere else while testing
 DEBUG_WALK = 0      # seconds to walk forward by itself at the start (testing)
 DEBUG_FIRE = 0      # seconds to hold the trigger by itself, starting at 1 s (testing)
 DEBUG_INV = False   # start with the inventory open (testing)
+DEBUG_MAP = False   # start with the map open (testing)
+DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, already after you (testing)
 
 
 def _init():
@@ -84,7 +87,26 @@ def _init():
         px, pz, yaw = DEBUG_SPAWN
     f = map_floor(px, pz, 0.5)  # the ground floor, not the roof
     py = f if f is not None else 0.0
-    # starting kit: a magazine in each gun and a few spares
+    starting_kit()
+    if DEBUG_INV:
+        toggle_inventory()
+    g = map_thing("ground")
+    if g:
+        GX0, GZ0, GNX, GNZ = g.x, g.z, int(g.yaw), int(g.pitch)
+    load_nav()
+    load_map_labels()
+    populate(True)
+    if DEBUG_MAP:
+        toggle_map()
+    if DEBUG_ZOMBIES:  # a few right in front, to test with
+        fx, fz = forward()
+        for d, k in nav_near(px + fx * DEBUG_ZOMBIES, pz + fz * DEBUG_ZOMBIES, 6)[:3]:
+            spawn_zombie(k)
+            zombies[-1]["aware"] = t() + 60
+
+
+def starting_kit():
+    """A magazine in each gun and a few spares."""
     loaded["pistol"] = new_item("mag_pistol")
     loaded["rifle"] = new_item("mag_rifle")
     for kind, rounds in (("mag_pistol", 12), ("mag_pistol", 12), ("mag_pistol", 7), ("mag_rifle", 30), ("mag_rifle", 18)):
@@ -93,11 +115,6 @@ def _init():
         if spot:
             it["x"], it["y"] = spot
             pack.append(it)
-    if DEBUG_INV:
-        toggle_inventory()
-    g = map_thing("ground")
-    if g:
-        GX0, GZ0, GNX, GNZ = g.x, g.z, int(g.yaw), int(g.pitch)
 
 
 def forward():
@@ -411,6 +428,9 @@ def crosshair_point(y, p):
         dist = h.dist
     if dy < 0 and camy > 0:  # the painted street at y = 0 sits above the slab the ray would hit
         dist = min(dist, -camy / dy)
+    zh = zombie_hit(camx, camy, camz, dx, dy, dz, dist)  # zombies stop the line too, so the gun aims at them
+    if zh:
+        dist = zh[0] + 0.05
     return camx + dx * dist, camy + dy * dist, camz + dz * dist
 
 
@@ -463,11 +483,20 @@ def fire(g):
         k = -my / vy_
         if k <= 1.001 and (not h or k * dist < h.dist):
             hx, hy, hz, n = mx + vx * k, 0.0, mz + vz * k, (0, 1, 0)
+    # a zombie in the way?
+    flesh = False
+    hd = math.sqrt((hx - mx) ** 2 + (hy - my) ** 2 + (hz - mz) ** 2)
+    zh = zombie_hit(mx, my, mz, vx / dist, vy_ / dist, vz / dist, hd) if dist > 0 else None
+    if zh:
+        s, zb, head = zh
+        hx, hy, hz, n, flesh = mx + vx / dist * s, my + vy_ / dist * s, mz + vz / dist * s, None, True
+        hurt_zombie(zb, DAMAGE[weapon], head, vx, vz)
+    hear(weapon)
     sfx(g["sound"])
     sfx(g["sound"] + "_boom", vol=0.8)
     sfx("shell", vol=0.35)
     burst("muzzle", mx, my, mz, yaw=body_yaw)
-    tracers.append([mx, my, mz, hx, hy, hz, t(), n])
+    tracers.append([mx, my, mz, hx, hy, hz, t(), n, flesh])
     # recoil
     k = g["kick"] * (0.7 + rnd() * 0.6)
     pitch = min(40, pitch + k)
@@ -496,7 +525,7 @@ def draw_shots():
     now = t()
     keep = []
     for tr in tracers:
-        x0, y0, z0, x1, y1, z1, t0, n = tr
+        x0, y0, z0, x1, y1, z1, t0, n, flesh = tr
         dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
         L = max(0.01, math.sqrt(dx * dx + dy * dy + dz * dz))
         head = (now - t0) * BULLET_SPEED + 1.0  # how far the bullet has got
@@ -505,6 +534,9 @@ def draw_shots():
             burst("spark", x1, y1, z1)
             add_hole(x1, y1, z1, n)
             tr[7] = None
+        if head >= L and flesh:
+            burst("blood", x1, y1, z1)
+            tr[8] = False
         tail = head - 4.0
         if tail >= L:
             continue
@@ -520,6 +552,591 @@ def draw_shots():
     tracers = keep
 
 
+# ---------------------------------------------------------------- zombies
+# They shamble about the streets and houses until they see you or hear a shot, then come for you. To get
+# round walls they follow the navigation graph build_map.py bakes into the map (things of type "nav"): every
+# half second the distance from each spot to you is worked out, and a zombie heads for whichever linked spot
+# is closest to you. When it can see you close by it just walks straight at you.
+ZOMBIE_MODELS = ("zombie_a", "zombie_b", "zombie_c")
+ZOMBIES_NEAR = 14           # how many to keep around you
+ZOMBIE_R = 0.3
+ZOMBIE_HP = 100
+SIGHT, SIGHT_CONE = 24, 70  # metres, and degrees either side of where it faces
+HEARING = {"pistol": 32, "rifle": 46}
+DAMAGE = {"pistol": 34, "rifle": 30}   # body shot; head shots do three times as much
+BITE = 15                   # damage to you per hit
+zombies = []                # dicts, see spawn_zombie
+corpses = []                # (x, y, z, yaw, model, time died)
+MAX_CORPSES = 24
+NAVX, NAVZ, NAVL = [], [], []   # nav spots and their links
+nav_cells = {}              # (cell x, cell z) -> spot indexes, 8 m cells
+nav_dist = {}               # spot -> walking distance to the player (only spots within reach)
+nav_time = 0.0
+NAV_CELL = 8.0
+FAR = 1e9
+
+hp = 100.0
+hurt_t = -10.0              # when you were last hit
+dead_t = 0.0                # when you died (0 = alive)
+kills = 0
+
+
+def load_nav():
+    for th in map_things("nav"):
+        i = len(NAVX)
+        NAVX.append(th.x)
+        NAVZ.append(th.z)
+        NAVL.append([int(s) for s in th.name.split(",")] if th.name and th.name != "-" else [])
+        key = (int(th.x // NAV_CELL), int(th.z // NAV_CELL))
+        if key not in nav_cells:
+            nav_cells[key] = []
+        nav_cells[key].append(i)
+
+
+def nav_near(x, z, r):
+    """Spots within r metres, nearest first: [(distance, index)]."""
+    out = []
+    n = int(r // NAV_CELL) + 1
+    cx, cz = int(x // NAV_CELL), int(z // NAV_CELL)
+    for i in range(cx - n, cx + n + 1):
+        for j in range(cz - n, cz + n + 1):
+            for k in nav_cells.get((i, j), ()):
+                d = math.sqrt((NAVX[k] - x) ** 2 + (NAVZ[k] - z) ** 2)
+                if d <= r:
+                    out.append((d, k))
+    out.sort()
+    return out
+
+
+def sees(x0, y0, z0, x1, y1, z1):
+    """Nothing solid on the straight line between two points."""
+    dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+    L = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if L < 0.05:
+        return True
+    h = raycast(x0, y0, z0, dx, dy, dz, L)
+    return h is None or h.dist > L - 0.1
+
+
+def update_nav_dist():
+    """Walking distance from every spot within ~90 m to the player (Dijkstra over the nav links)."""
+    global nav_dist
+    import heapq
+    dist = {}
+    heap = []
+    for d, k in nav_near(px, pz, 12)[:12]:
+        if sees(px, py + 1.0, pz, NAVX[k], py + 1.0, NAVZ[k]):
+            heapq.heappush(heap, (d, k))
+    if not heap:  # somewhere odd: take the nearest few anyway
+        for d, k in nav_near(px, pz, 20)[:3]:
+            heapq.heappush(heap, (d, k))
+    while heap:
+        d, k = heapq.heappop(heap)
+        if k in dist:
+            continue
+        dist[k] = d
+        if d > 90:
+            continue
+        x, z = NAVX[k], NAVZ[k]
+        for m in NAVL[k]:
+            if m not in dist:
+                heapq.heappush(heap, (d + math.sqrt((NAVX[m] - x) ** 2 + (NAVZ[m] - z) ** 2), m))
+    nav_dist = dist
+
+
+def spawn_zombie(k):
+    """A new zombie standing on nav spot k."""
+    x, z = NAVX[k], NAVZ[k]
+    f = map_floor(x, z, 0.5)
+    zombies.append({
+        "x": x, "y": f if f is not None else 0.0, "z": z, "yaw": rnd() * 360,
+        "hp": ZOMBIE_HP, "model": ZOMBIE_MODELS[int(rnd() * len(ZOMBIE_MODELS)) % len(ZOMBIE_MODELS)],
+        "speed": 0.8 + rnd() * 0.5, "moving": 0.0, "walk_t": rnd() * 2, "phase": rnd() * 5,
+        "node": k, "aware": 0.0, "see": False, "think": t() + rnd() * 0.3, "attack": -10.0, "hit_done": True,
+        "flinch": 0.0, "groan": t() + 2 + rnd() * 8, "pause": 0.0, "last_x": x, "last_z": z, "stuck_t": t(),
+    })
+
+
+def populate(first=False):
+    """Keep about ZOMBIES_NEAR around: let far-off ones go, and bring new ones in out of sight."""
+    global zombies
+    zombies = [zb for zb in zombies if zb["aware"] > t() or (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 < 95 * 95]
+    tries = 0
+    while len(zombies) < ZOMBIES_NEAR and tries < 40 and NAVX:
+        tries += 1
+        k = int(rnd() * len(NAVX)) % len(NAVX)
+        d = math.sqrt((NAVX[k] - px) ** 2 + (NAVZ[k] - pz) ** 2)
+        lo = 22 if first else 40
+        if not (lo < d < 75):
+            continue
+        if d < 55 and sees(px, py + 1.5, pz, NAVX[k], 1.5, NAVZ[k]):
+            continue  # don't pop into view
+        spawn_zombie(k)
+
+
+def hear(gun):
+    """A gunshot: everything within earshot knows where you are for a while."""
+    r = HEARING[gun]
+    for zb in zombies:
+        if (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 < r * r:
+            zb["aware"] = max(zb["aware"], t() + 14)
+
+
+def pick_node(zb):
+    """The best spot to head for from here: close by, reachable in a straight line, and nearest to the player."""
+    best, bk = FAR, None
+    for d, k in nav_near(zb["x"], zb["z"], 10)[:10]:
+        rest = nav_dist.get(k, FAR / 2) if zb["aware"] > t() else 0
+        if d + rest < best and sees(zb["x"], zb["y"] + 1.0, zb["z"], NAVX[k], zb["y"] + 1.0, NAVZ[k]):
+            best, bk = d + rest, k
+    return bk
+
+
+def next_node(zb):
+    """Reached its spot: on to the linked spot nearest the player (or a random one when wandering)."""
+    k = zb["node"]
+    links = NAVL[k] if k is not None else []
+    if not links:
+        return pick_node(zb)
+    if zb["aware"] > t():
+        best, bm = FAR, None
+        for m in links:
+            d = math.sqrt((NAVX[m] - NAVX[k]) ** 2 + (NAVZ[m] - NAVZ[k]) ** 2) + nav_dist.get(m, FAR)
+            if d < best:
+                best, bm = d, m
+        if bm is None:  # out of the mapped area: head the way the player is
+            bm = min(links, key=lambda m: (NAVX[m] - px) ** 2 + (NAVZ[m] - pz) ** 2)
+        return bm
+    return links[int(rnd() * len(links)) % len(links)]
+
+
+def zombie_blocked(x, y, z):
+    return map_blocked(x, y, z, ZOMBIE_R, 1.6)
+
+
+def update_zombies(d):
+    global hp, hurt_t, nav_time
+    now = t()
+    alive = dead_t == 0
+    chasing = False
+    for zb in zombies:
+        if zb["aware"] > now:
+            chasing = True
+            break
+    if alive and now >= nav_time and chasing:
+        update_nav_dist()
+        nav_time = now + 0.5
+    for zb in zombies:
+        x, z = zb["x"], zb["z"]
+        dx, dz = px - x, pz - z
+        dist = math.sqrt(dx * dx + dz * dz)
+        # look and listen a few times a second
+        if now >= zb["think"]:
+            zb["think"] = now + 0.25 + rnd() * 0.1
+            zb["see"] = False
+            if alive and dist < SIGHT:
+                facing = (math.degrees(math.atan2(dx, -dz)) - zb["yaw"] + 180) % 360 - 180
+                if (abs(facing) < SIGHT_CONE or dist < 4 or zb["aware"] > now) and \
+                        sees(x, zb["y"] + 1.6, z, px, py + 1.4, pz):
+                    zb["see"] = True
+                    if zb["aware"] < now:
+                        zb["node"] = None  # it was wandering: find a new way
+                    zb["aware"] = now + 10
+            if alive and dist < (6 if speed > 4.5 else 2.5):  # footsteps right behind it
+                zb["aware"] = max(zb["aware"], now + 6)
+        aware = zb["aware"] > now and alive
+        # attacking: a lunge, and the hit lands partway through
+        if now - zb["attack"] < 1.0:
+            if not zb["hit_done"] and now - zb["attack"] > 0.45:
+                zb["hit_done"] = True
+                if alive and dist < 1.5:
+                    hp -= BITE
+                    hurt_t = now
+                    sfx("hurt")
+                    if hp <= 0:
+                        die()
+            zb["yaw"] += turn_towards(zb["yaw"], math.degrees(math.atan2(dx, -dz)), 120 * d)
+            zb["moving"] = 0.0
+            continue
+        if aware and dist < 1.15 and zb["see"] and now - zb["attack"] > 1.7:  # a moment to recover between swipes
+            zb["attack"], zb["hit_done"] = now, False
+            sfx("zswipe", vol=0.7)
+            continue
+        # where to walk
+        tx = tz = None
+        if aware and zb["see"] and dist < 14:
+            tx, tz = px, pz
+            zb["node"] = None
+        else:
+            if zb["node"] is None:
+                zb["node"] = pick_node(zb)
+            k = zb["node"]
+            if k is not None:
+                if (NAVX[k] - x) ** 2 + (NAVZ[k] - z) ** 2 < 0.6 * 0.6:
+                    zb["node"] = k = next_node(zb)
+                    if not aware and rnd() < 0.3:
+                        zb["pause"] = now + 1 + rnd() * 3  # stop and sway for a bit
+                if k is not None:
+                    tx, tz = NAVX[k], NAVZ[k]
+        want = 0.0
+        if tx is not None and now >= zb["pause"]:
+            mx, mz = tx - x, tz - z
+            L = math.sqrt(mx * mx + mz * mz)
+            if L > 0.05:
+                zb["yaw"] += turn_towards(zb["yaw"], math.degrees(math.atan2(mx, -mz)), 140 * d)
+                # walk the way it faces, so it turns corners rather than sliding sideways
+                r = math.radians(zb["yaw"])
+                fx, fz = math.sin(r), -math.cos(r)
+                want = zb["speed"] * (1.0 if aware else 0.6)
+                step = want * d
+                nx, nz = x + fx * step, z + fz * step
+                # keep out of each other's way, and off the player
+                for o in zombies:
+                    if o is not zb:
+                        ox, oz = nx - o["x"], nz - o["z"]
+                        q = ox * ox + oz * oz
+                        if 0.0001 < q < 0.36:
+                            s = (0.6 - math.sqrt(q)) * 0.5
+                            nx += ox / math.sqrt(q) * s
+                            nz += oz / math.sqrt(q) * s
+                if alive and (nx - px) ** 2 + (nz - pz) ** 2 < 0.75 * 0.75:
+                    nx, nz = x, z
+                if not zombie_blocked(nx, zb["y"], z):
+                    zb["x"] = nx
+                if not zombie_blocked(zb["x"], zb["y"], nz):
+                    zb["z"] = nz
+        moved = math.sqrt((zb["x"] - x) ** 2 + (zb["z"] - z) ** 2)
+        zb["moving"] += ((moved / d if d > 0 else 0) - zb["moving"]) * min(1, 8 * d)
+        zb["walk_t"] += moved / 1.1 * 1.6  # the shamble loop covers about 1.1 m
+        # stuck on something: pick a new way
+        if now - zb["stuck_t"] > 2.0:
+            if (zb["x"] - zb["last_x"]) ** 2 + (zb["z"] - zb["last_z"]) ** 2 < 0.25 and want > 0:
+                zb["node"] = None if zb["node"] is None or rnd() < 0.5 else next_node(zb)
+            zb["last_x"], zb["last_z"], zb["stuck_t"] = zb["x"], zb["z"], now
+        f = map_floor(zb["x"], zb["z"], zb["y"] + 0.4)
+        if f is not None:
+            zb["y"] = f
+        zb["flinch"] *= max(0, 1 - 8 * d)
+        if now >= zb["groan"]:
+            zb["groan"] = now + 5 + rnd() * 9
+            v = 1 - dist / 28
+            if v > 0.05:
+                sfx("zgroan" + str(1 + int(rnd() * 2) % 2), vol=v * (1 if aware else 0.6))
+
+
+def zombie_hit(x0, y0, z0, dx, dy, dz, max_d):
+    """The first zombie on a shot's line within max_d: (distance, zombie, head?) or None."""
+    best = None
+    hl = math.sqrt(dx * dx + dz * dz)
+    for zb in zombies:
+        r = math.radians(zb["yaw"])
+        fx, fz = math.sin(r), -math.cos(r)
+        # the head: a ball where it hangs, forward of the hips
+        hx, hy, hz = zb["x"] + fx * 0.22, zb["y"] + 1.6, zb["z"] + fz * 0.22
+        ox, oy, oz = x0 - hx, y0 - hy, z0 - hz
+        b = ox * dx + oy * dy + oz * dz
+        c = ox * ox + oy * oy + oz * oz - 0.16 * 0.16
+        disc = b * b - c
+        if disc >= 0:
+            s = -b - math.sqrt(disc)
+            if 0 < s < max_d and (best is None or s < best[0]):
+                best = (s, zb, True)
+        # the body: an upright cylinder, leaning a little forward
+        if hl < 1e-4:
+            continue
+        cx, cz = zb["x"] + fx * 0.1, zb["z"] + fz * 0.1
+        ox, oz = x0 - cx, z0 - cz
+        a = dx * dx + dz * dz
+        b = ox * dx + oz * dz
+        c = ox * ox + oz * oz - 0.27 * 0.27
+        disc = b * b - a * c
+        if disc < 0:
+            continue
+        for s in ((-b - math.sqrt(disc)) / a, (-b + math.sqrt(disc)) / a):
+            yy = y0 + dy * s
+            if 0 < s < max_d and zb["y"] + 0.05 < yy < zb["y"] + 1.48:
+                if best is None or s < best[0]:
+                    best = (s, zb, False)
+                break
+    return best
+
+
+def hurt_zombie(zb, dmg, head, dx, dz):
+    global kills
+    zb["hp"] -= dmg * (3 if head else 1)
+    zb["aware"] = t() + 15
+    zb["flinch"] = 22 if head else 12
+    sfx("flesh", vol=0.8)
+    # a shove the way the bullet went
+    L = max(0.01, math.sqrt(dx * dx + dz * dz))
+    nx, nz = zb["x"] + dx / L * 0.08, zb["z"] + dz / L * 0.08
+    if not zombie_blocked(nx, zb["y"], nz):
+        zb["x"], zb["z"] = nx, nz
+    if zb["hp"] <= 0:
+        zombies.remove(zb)
+        corpses.append((zb["x"], zb["y"], zb["z"], zb["yaw"], zb["model"], t()))
+        if len(corpses) > MAX_CORPSES:
+            corpses.pop(0)
+        sfx("zdie", vol=0.9)
+        kills += 1
+
+
+def draw_zombies():
+    now = t()
+    for zb in zombies:
+        if (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 > 70 * 70:
+            continue
+        if now - zb["attack"] < 1.0:
+            a, at = "attack", now - zb["attack"]
+        elif zb["moving"] > 0.15:
+            a, at = "walk", zb["walk_t"]
+        else:
+            a, at = "idle", now + zb["phase"]
+        pose = {"torso": (zb["flinch"], 0, 0)} if zb["flinch"] > 0.5 else None
+        model(zb["model"], zb["x"], zb["y"], zb["z"], ry=zb["yaw"], anim=a, t=at, pose=pose)
+    for x, y, z, yw, m, t0 in corpses:
+        if (x - px) ** 2 + (z - pz) ** 2 > 70 * 70:
+            continue
+        k = min(1.0, (now - t0) / 4)  # the blood spreads out underneath
+        r = math.radians(yw)
+        cube(x - math.sin(r) * 0.55, y + 0.006, z + math.cos(r) * 0.55, 0.3 + 0.7 * k, 0.01, 0.3 + 1.0 * k, 0x3a0808, 0, yw, 0)
+        model(m, x, y, z, ry=yw, anim="die", t=min(now - t0, 1.1))
+
+
+def die():
+    global dead_t, hp
+    hp = 0
+    dead_t = t()
+    mouse_lock(False)
+    sfx("zdie", vol=0.6)
+
+
+def restart():
+    """Back to the start, with the starting kit and fresh zombies."""
+    global px, py, pz, yaw, pitch, hp, dead_t, zombies, corpses, pack, loaded, kills, vy, map_open
+    s = map_thing("player_start")
+    if s:
+        px, pz, yaw = s.x, s.z, s.yaw
+    f = map_floor(px, pz, 0.5)
+    py, vy, pitch = (f if f is not None else 0.0), 0.0, -8.0
+    hp, dead_t, kills, map_open = 100.0, 0.0, 0, False
+    zombies, corpses = [], []
+    pack, loaded = [], {}
+    starting_kit()
+    populate(True)
+
+
+# ---------------------------------------------------------------- the paper map (M)
+# A street map held up in both hands: where you are and which way you face, the streets, the buildings.
+# The picture is textures/map_paper.png (2 pixels per metre over the whole play area) from build_map.py,
+# and the street names are "label" things in the map. It shows nothing about zombies; they keep coming
+# while you read it.
+MAP_PPM = 2
+MAP_X0, MAP_Z0, MAP_W, MAP_H = -225, -225, 336 * 2, 336 * 2   # the texture's corner (world) and size (pixels)
+NORTH = 17.3               # the world is turned this far from true north (build_map.py ROT)
+ZOOMS = (0.27, 0.5, 1.0, 2.0)  # screen pixels per map pixel; the first fits the whole area on the sheet
+SHEET = (34, 12, 252, 214) # the paper on screen: x, y, w, h
+MAP_VIEW = (40, 18, 240, 186)  # the map printed on it
+map_open = False
+map_zoom = 1
+map_cx, map_cz = 0.0, 0.0  # the map pixel in the middle of the view (drag to move it)
+map_drag = None            # (mouse x, mouse y, map_cx, map_cz) when the drag started
+map_labels = []            # (text, x, z, vertical)
+
+
+def load_map_labels():
+    """Main roads first (a label thing's y is its rank), and each street's first label ahead of its repeats,
+    so when they crowd together on the paper the big streets and every street keep a name."""
+    firsts, repeats, seen = [], [], []
+    for th in map_things("label"):
+        a = th.yaw % 180
+        lab = (th.name.replace("_", " "), th.x, th.z, 45 < a < 135)
+        if lab[0] in seen:
+            repeats.append((th.y, lab))
+        else:
+            seen.append(lab[0])
+            firsts.append((th.y, lab))
+    firsts.sort(key=lambda r: r[0])
+    repeats.sort(key=lambda r: r[0])
+    for r in firsts + repeats:
+        map_labels.append(r[1])
+
+
+def toggle_map():
+    global map_open, map_drag
+    map_open = not map_open
+    map_drag = None
+    sfx("paper", vol=0.7)
+    if map_open:
+        map_center()
+        mouse_lock(False)  # a pointer, to drag the map around
+    else:
+        mouse_lock()
+
+
+def map_center():
+    global map_cx, map_cz
+    map_cx, map_cz = (px - MAP_X0) * MAP_PPM, (pz - MAP_Z0) * MAP_PPM
+
+
+def map_update():
+    global map_zoom, map_cx, map_cz, map_drag
+    w = mouse_wheel()
+    if w > 0 or keyp("e"):
+        map_zoom = min(len(ZOOMS) - 1, map_zoom + 1)
+    if w < 0 or keyp("q"):
+        map_zoom = max(0, map_zoom - 1)
+    if keyp("c"):
+        map_center()
+    z = ZOOMS[map_zoom]
+    mx, my = mouse_x(), mouse_y()
+    if mouse_btnp(0):
+        map_drag = (mx, my, map_cx, map_cz)
+    if map_drag and mouse_btn(0):  # the paper moves with the pointer
+        map_cx = map_drag[2] - (mx - map_drag[0]) / z
+        map_cz = map_drag[3] - (my - map_drag[1]) / z
+    else:
+        map_drag = None
+    # keep some of the map in view
+    map_cx = max(0, min(MAP_W, map_cx))
+    map_cz = max(0, min(MAP_H, map_cz))
+
+
+def map_line(x0, y0, x1, y1, c):
+    n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+    for i in range(n + 1):
+        k = i / n
+        rect(int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k), 1, 1, c)
+
+
+def draw_map():
+    rect(0, 0, 320, 240, 0x90000000)  # look down at the paper: the world behind goes dim
+    sx, sy, sw, sh = SHEET
+    vx, vy, vw, vh = MAP_VIEW
+    # the sheet, with a soft shadow and a darker edge
+    rect(sx + 3, sy + 4, sw, sh, 0x60000000)
+    rect(sx, sy, sw, sh, 0xb8aa86)
+    rect(sx + 1, sy + 1, sw - 2, sh - 2, 0xe2d8ba)
+    # the part of the map being looked at; where it runs off the edge, plain paper shows
+    z = ZOOMS[map_zoom]
+    cw, ch = vw / z, vh / z                      # how many map pixels fit
+    left = max(0, min(MAP_W - cw, map_cx - cw / 2)) if cw < MAP_W else (MAP_W - cw) / 2
+    top = max(0, min(MAP_H - ch, map_cz - ch / 2)) if ch < MAP_H else (MAP_H - ch) / 2
+    rect(vx, vy, vw, vh, 0xe2d8ba)
+    sx0, sy0 = max(0, left), max(0, top)
+    sx1, sy1 = min(MAP_W, left + cw), min(MAP_H, top + ch)
+    image("map_paper", vx + int((sx0 - left) * z), vy + int((sy0 - top) * z),
+          int((sx1 - sx0) * z), int((sy1 - sy0) * z), sx0, sy0, sx1 - sx0, sy1 - sy0)
+    rect(vx - 1, vy - 1, vw + 2, 1, 0x8a7a5a)
+    rect(vx - 1, vy + vh, vw + 2, 1, 0x8a7a5a)
+    rect(vx - 1, vy, 1, vh, 0x8a7a5a)
+    rect(vx + vw, vy, 1, vh, 0x8a7a5a)
+
+    def to_screen(wx, wz):
+        return vx + ((wx - MAP_X0) * MAP_PPM - left) * z, vy + ((wz - MAP_Z0) * MAP_PPM - top) * z
+
+    # street names, with a paper-coloured halo so they read over the roads; one that would land on
+    # another is left off (zoomed out, the crossing streets crowd together)
+    used = []
+
+    def free(x0, y0, x1, y1):
+        for a in used:
+            if x0 < a[2] and a[0] < x1 and y0 < a[3] and a[1] < y1:
+                return False
+        used.append((x0, y0, x1, y1))
+        return True
+
+    def place_label(name, x0, y0, vertical):
+        """Somewhere along the street near (x0, y0) where the name fits and nothing else is: True if drawn."""
+        if vertical:
+            h = len(name) * 8
+            for d in (0, 12, -12, 24, -24, 36, -36, 48, -48, 60, -60):
+                x, y = x0, y0 + d
+                if vx + 2 <= x - 3 and x + 4 <= vx + vw - 2 and vy + 2 <= y - h // 2 and y + h // 2 <= vy + vh - 2                         and free(x - 3, y - h // 2, x + 5, y + h // 2):
+                    for i in range(len(name)):
+                        ch_ = name[i]
+                        if ch_ != " ":
+                            yy = int(y - h // 2 + i * 8)
+                            rect(int(x) - 3, yy - 1, 8, 9, 0xb0e8dfc4)
+                            text(ch_, int(x) - 2, yy, 0x4a3820)
+                    return True
+        else:
+            w = len(name) * 7
+            for d in (0, 16, -16, 32, -32, 48, -48, 64, -64):
+                x, y = x0 + d, y0
+                if vx + 2 <= x - w // 2 and x + w // 2 <= vx + vw - 2 and vy + 2 <= y - 4 and y + 6 <= vy + vh - 2                         and free(x - w // 2 - 1, y - 4, x + w // 2 + 1, y + 6):
+                    rect(int(x - w // 2) - 1, int(y) - 4, w + 2, 10, 0xb0e8dfc4)
+                    text(name, int(x - w // 2), int(y) - 3, 0x4a3820)
+                    return True
+        return False
+
+    for name, lx, lz, vertical in map_labels:
+        x0, y0 = to_screen(lx, lz)
+        if not place_label(name, x0, y0, vertical) and " " in name:
+            place_label(name.split(" ")[0], x0, y0, vertical)  # crowded: just "KIPLING"
+    # you: an arrow the way you face, blinking slightly
+    x, y = to_screen(px, pz)
+    if vx + 6 <= x < vx + vw - 6 and vy + 6 <= y < vy + vh - 6:
+        r = math.radians(yaw)  # where you're looking
+        fx, fy = math.sin(r), -math.cos(r)
+        rx, ry = -fy, fx
+        tip = (x + fx * 6, y + fy * 6)
+        bl = (x - fx * 4 + rx * 4, y - fy * 4 + ry * 4)
+        br = (x - fx * 4 - rx * 4, y - fy * 4 - ry * 4)
+        col = 0xd02818 if int(t() * 3) % 3 else 0xff6040
+        for k in range(9):  # fill: lines from the tip across to the back edge
+            a = k / 8
+            map_line(tip[0], tip[1], bl[0] + (br[0] - bl[0]) * a, bl[1] + (br[1] - bl[1]) * a, col)
+        map_line(tip[0], tip[1], bl[0], bl[1], 0x401008)
+        map_line(tip[0], tip[1], br[0], br[1], 0x401008)
+        map_line(bl[0], bl[1], x - fx * 2, y - fy * 2, 0x401008)
+        map_line(br[0], br[1], x - fx * 2, y - fy * 2, 0x401008)
+    # compass, top right: true north is a little to the right of straight up
+    ox, oy = vx + vw - 15, vy + 17
+    rect(ox - 13, oy - 13, 27, 27, 0xc0e8dfc4)
+    n = math.radians(NORTH)
+    nx, ny = math.sin(n), -math.cos(n)
+    map_line(ox - nx * 7, oy - ny * 7, ox + nx * 7, oy + ny * 7, 0x4a3820)
+    map_line(ox + nx * 7, oy + ny * 7, ox + nx * 3 - ny * 3, oy + ny * 3 + nx * 3, 0x4a3820)
+    map_line(ox + nx * 7, oy + ny * 7, ox + nx * 3 + ny * 3, oy + ny * 3 - nx * 3, 0x4a3820)
+    text("N", int(ox - nx * 7 + 3), int(oy - ny * 7) - 4, 0x8a2010)
+    # a scale bar in the corner of the map
+    bar = int(50 * MAP_PPM * z)  # 50 metres
+    bx, by = vx + 5, vy + vh - 7
+    rect(bx - 2, by - 7, bar + 36, 12, 0xb0e8dfc4)
+    rect(bx, by, bar, 2, 0x4a3820)
+    rect(bx, by - 3, 1, 5, 0x4a3820)
+    rect(bx + bar - 1, by - 3, 1, 5, 0x4a3820)
+    text("50 M", bx + bar + 4, by - 5, 0x4a3820)
+    # along the bottom: credit for the street data
+    s = "(C) OPENSTREETMAP CONTRIBUTORS"
+    text(s, sx + sw // 2 - len(s) * 7 // 2, sy + sh - 15, 0x6a5a40)
+    # creases where it folds
+    rect(sx + sw // 2, sy + 1, 1, sh - 2, 0x30000000)
+    rect(sx + 1, sy + sh // 2 - 8, sw - 2, 1, 0x30000000)
+    # your hands at the bottom corners, thumbs over the paper
+    for hx, flip in ((sx - 10, 1), (sx + sw - 14, -1)):
+        rect(hx, 214, 24, 26, 0x434b30)          # sleeve
+        rect(hx + 2, 214, 20, 3, 0x56603e)
+        rect(hx + 3, 200, 18, 16, 0xc8946c)      # hand
+        rect(hx + 3, 200, 18, 2, 0xd8a47c)
+        tx = hx + (14 if flip > 0 else 2)
+        rect(tx, 192, 8, 10, 0xc8946c)           # thumb on the sheet
+        rect(tx + 1, 192, 6, 2, 0xe0b090)
+    # you, if you're off the part on show: an arrow at the edge pointing your way
+    x, y = to_screen(px, pz)
+    if not (vx + 6 <= x < vx + vw - 6 and vy + 6 <= y < vy + vh - 6):
+        ex, ey = max(vx + 4, min(vx + vw - 5, x)), max(vy + 4, min(vy + vh - 5, y))
+        rect(int(ex) - 2, int(ey) - 2, 5, 5, 0x401008)
+        rect(int(ex) - 1, int(ey) - 1, 3, 3, 0xd02818)
+    text("DRAG  WHEEL ZOOM  C YOU  M CLOSE", 160 - 16 * 7, 230, 0xc0b8a0)
+    # pointer
+    mx, my = mouse_x(), mouse_y()
+    rect(mx, my, 1, 7, 0x302010)
+    rect(mx, my, 5, 1, 0x302010)
+    rect(mx + 1, my + 1, 1, 4, 0x302010)
+
+
 def turn_towards(a, b, step):
     """How far to turn from angle a towards b (degrees), at most `step`."""
     diff = (b - a + 180) % 360 - 180
@@ -532,13 +1149,32 @@ def blocked(x, y, z):
 
 def _update():
     global px, py, pz, yaw, pitch, vy, fps_avg, body_yaw, speed, anim_t, moving_back, weapon, aiming
-    global reload_end, aim_hold, kick_back, gun_pitch
+    global reload_end, aim_hold, kick_back, gun_pitch, populate_t
     d = dt()
     if d > 0:
         fps_avg += (1 / d - fps_avg) * 0.05
 
+    if dead_t:  # dead: wait a moment, then any click starts again
+        speed = 0.0
+        update_zombies(d)
+        if t() - dead_t > 2 and (mouse_btnp(0) or keyp("r") or keyp("space")):
+            restart()
+        return
+    update_zombies(d)
+    if t() >= populate_t:
+        populate_t = t() + 1.0
+        populate()
+
+    if keyp("m") and not inv_open:
+        toggle_map()
     if keyp("tab") or keyp("i"):
+        if map_open:
+            toggle_map()
         toggle_inventory()
+    if map_open:  # reading the map: you stand still, the zombies don't
+        map_update()
+        aiming, speed = False, 0.0
+        return
     if inv_open:  # the game carries on, but you're busy with your bag
         inventory_update()
         aiming, speed = False, 0.0
@@ -678,11 +1314,30 @@ def _draw():
     dx, dy, dz = place_camera()
     cam(camx, camy, camz, camx + dx, camy + dy, camz + dz, 65)
     draw_ground()
-    draw_player()
+    if not dead_t or t() - dead_t < 0.4:
+        draw_player()
+    draw_zombies()
     draw_shots()
+
+    # hurt: the screen flashes red, and stays a little red while you're low
+    k = max(0.0, 1 - (t() - hurt_t) / 0.5) * 0.45 + max(0.0, (40 - hp) / 40) * 0.18
+    if k > 0.01:
+        rect(0, 0, 320, 240, (int(k * 255) << 24) | 0x900000)
+    if dead_t:
+        k = min(1.0, (t() - dead_t) / 1.5)
+        rect(0, 0, 320, 240, (int(k * 200) << 24) | 0x0a0000)
+        if k >= 1:
+            text_mid("YOU DIED", 100, 0xe04040)
+            text_mid(str(kills) + " KILLED", 116, 0xb0a8a0)
+            if t() - dead_t > 2:
+                text_mid("click to try again", 140, 0xffffff)
+        return
 
     if inv_open:
         draw_inventory()
+        return
+    if map_open:
+        draw_map()
         return
     text("FPS " + str(int(fps_avg)), 4, 4, 0xffffff)
     text(str(int(px)) + ", " + str(int(pz)), 4, 17, 0xb0b8c0)
@@ -692,6 +1347,11 @@ def _draw():
     spare, mags = ammo_in_bag(weapon)
     ammo = weapon.upper() + "  " + (str(in_gun) if m else "--") + " | " + str(mags) + " MAG" + ("" if mags == 1 else "S")
     text(ammo, 4, 228, 0xd0c8a0 if in_gun else 0xe06050)
+    # health
+    rect(4, 219, 62, 6, 0x80000000)
+    w = int(60 * max(0, hp) / 100)
+    rect(5, 220, w, 4, 0x60b050 if hp > 50 else (0xd0b040 if hp > 25 else 0xd04030))
+    text("KILLS " + str(kills), 260, 228, 0xb0a8a0)
     if t() < reload_end:
         text_mid("RELOADING", 150, 0xd0c8a0)
     elif in_gun == 0 and best_mag(weapon):

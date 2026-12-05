@@ -691,6 +691,18 @@ bool f_rect(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_image(int argc, py_StackRef argv) {
+    GETT(0, tx); GETF(1, x); GETF(2, y); GETF(3, w); GETF(4, h);
+    GETF(5, sx); GETF(6, sy); GETF(7, sw); GETF(8, sh); GETC(9, c);
+    Texture2D t = R->textureFor(tx);
+    if (sw == 0) sw = (float)t.width;   // whole texture unless told otherwise
+    if (sh == 0) sh = (float)t.height;
+    if (w == 0) w = std::fabs(sw);      // at its own size unless told otherwise
+    if (h == 0) h = std::fabs(sh);
+    R->image(tx, {sx, sy, sw, sh}, (int)x, (int)y, (int)w, (int)h, c);
+    RET_NONE();
+}
+
 bool f_text(int argc, py_StackRef argv) {
     // Accept any value; convert with str()
     if (!py_str(py_arg(0))) return false;
@@ -920,6 +932,7 @@ void registerApi() {
     py_bind(m, "explode(x, y, z, radius=5, power=10)", f_explode);
     py_bind(m, "_raycast(x, y, z, dx, dy, dz, dist, skip)", f_raycast);
     py_bind(m, "rect(x, y, w, h, color=0xffffff)", f_rect);
+    py_bind(m, "image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)", f_image);
     py_bind(m, "text(s, x=0, y=0, color=0xffffff)", f_text);
     py_bind(m, "map_draw()", f_map_draw);
     py_bind(m, "_map_things_raw()", f_map_things_raw);

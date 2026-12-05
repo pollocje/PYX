@@ -328,7 +328,19 @@ def nearest_road(ways, x, z):
     return best
 
 
-def build(out, b, ways, index):
+NAV_LINKS = []   # (x, z, direction, reach): doors and doorways, walked straight through
+NAV_ROOMS = []   # (x, z): the middle of each room
+
+
+def footprint_cells(b):
+    xs = [p[0] for p in b["poly"]]
+    zs = [p[1] for p in b["poly"]]
+    i0, i1 = math.floor(min(xs) / G), math.ceil(max(xs) / G)
+    j0, j1 = math.floor(min(zs) / G), math.ceil(max(zs) / G)
+    return {(i, j) for i in range(i0, i1) for j in range(j0, j1) if inside((i + 0.5) * G, (j + 0.5) * G, b["poly"])}
+
+
+def build(out, b, ways, index, taken):
     tags = b["tags"]
     kind = tags["building"] if tags["building"] in STYLES else ("retail" if tags.get("shop") else "detached")
     colors, wall_tex, floor_tex, default_levels = STYLES[kind]
@@ -339,11 +351,7 @@ def build(out, b, ways, index):
         levels = default_levels
     top = FLOOR_Y + STOREY * levels
 
-    xs = [p[0] for p in b["poly"]]
-    zs = [p[1] for p in b["poly"]]
-    i0, i1 = math.floor(min(xs) / G), math.ceil(max(xs) / G)
-    j0, j1 = math.floor(min(zs) / G), math.ceil(max(zs) / G)
-    cells = {(i, j) for i in range(i0, i1) for j in range(j0, j1) if inside((i + 0.5) * G, (j + 0.5) * G, b["poly"])}
+    cells = b["cells"]
     if len(cells) < 30:  # sheds and kiosks: too small to walk into
         for (a, c, d, e) in rects(cells):
             out.box(a * G, 0, c * G, (d + 1) * G, FLOOR_Y + STOREY, (e + 1) * G, color, wall_tex)
@@ -354,11 +362,20 @@ def build(out, b, ways, index):
     # doors: one on the side facing the nearest street, one at the back
     _, (rx, rz) = nearest_road(ways, *b["c"])
     front = (1, 0) if abs(rx) > abs(rz) and rx > 0 else (-1, 0) if abs(rx) > abs(rz) else (0, 1) if rz > 0 else (0, -1)
-    door_w = 3 if kind in ("retail", "apartments", "office", "church") else 2
+    door_w = 4 if kind in ("retail", "apartments", "office", "church") else 3  # 2 m and 1.5 m: room to walk through
     doors = []
-    for side in (front, (-front[0], -front[1])):
+    back = (-front[0], -front[1])
+    sides = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    # front and back first; a side wall only stands in for one that has nowhere to put a door
+    order = [front, back] + [q for q in sides if q not in (front, back)]
+    for side in order:
+        if len(doors) == 2 or (side not in (front, back) and len(doors) == 1 and doors[0][1] == front):
+            break
         facing = sorted(c for c in wall if (c[0] + side[0], c[1] + side[1]) not in cells
-                        and (c[0] - side[0], c[1] - side[1]) in cells and (c[0] - side[0], c[1] - side[1]) not in wall)
+                        and (c[0] - side[0], c[1] - side[1]) in cells and (c[0] - side[0], c[1] - side[1]) not in wall
+                        # the door has to open onto open ground, not into the building next door
+                        and not any(taken.get((c[0] + side[0] * k + side[1] * a, c[1] + side[1] * k + side[0] * a), index) != index
+                                    for k in range(1, 5) for a in (-1, 0, 1)))
         # the longest straight run of wall on that side, door in its middle
         runs, cur = [], []
         key = (lambda c: (c[1], c[0])) if side[0] == 0 else (lambda c: (c[0], c[1]))
@@ -371,12 +388,14 @@ def build(out, b, ways, index):
                 cur = [c]
         if cur:
             runs.append(cur)
-        runs = [r for r in runs if len(r) >= door_w + 2]
         if not runs:
             continue
         run = max(runs, key=len)
-        k = len(run) // 2 - door_w // 2 if side == front else random.randint(1, len(run) - door_w - 1)
-        gap = run[k:k + door_w]
+        w = min(door_w, len(run) - 2)  # narrower on a short wall, but never under 1 m
+        if w < 2:
+            continue
+        k = len(run) // 2 - w // 2 if not doors else random.randint(1, len(run) - w - 1)
+        gap = run[k:k + w]
         doors.append((gap, side))
 
     door_cells = {c for gap, _ in doors for c in gap}
@@ -410,6 +429,7 @@ def build(out, b, ways, index):
         out.box(x0, 0, z0, x1, y_floor, z1, 0x6a6460)                    # threshold
         yaw = {(1, 0): 90, (-1, 0): 270, (0, 1): 0, (0, -1): 180}[side]
         out.thing("door", f"b{index}_d{n}", (x0 + x1) / 2, y_floor, (z0 + z1) / 2, yaw)
+        NAV_LINKS.append(((x0 + x1) / 2, (z0 + z1) / 2, side, 1.4))  # a step out and a step in
 
     # floor and whatever is above the ground storey
     inner = cells - wall
@@ -419,38 +439,62 @@ def build(out, b, ways, index):
             out.box(a * G, y_ceil, c * G, (d + 1) * G, top, (e + 1) * G, color, wall_tex)
         out.box(a * G, top, c * G, (d + 1) * G, top + 0.3, (e + 1) * G, 0x4a4a50, "roof")
 
-    # rooms: split the inside with partition walls that have doorways
+    # rooms: split the inside with partition walls that have doorways. Nothing may be built in front of a
+    # door or either side of a doorway, so there's always room to walk through (and for zombies to follow).
     partitions = set()
+    keep_clear = set()
+    for gap, side in doors:
+        for c in gap:
+            for k in range(1, 4):
+                for a in (-1, 0, 1):
+                    keep_clear.add((c[0] - side[0] * k + side[1] * a, c[1] - side[1] * k + side[0] * a))
 
     def split(ia, ja, ib, jb, depth):
+        if not divide(ia, ja, ib, jb, depth):  # a room: somewhere for zombies to head for inside it
+            NAV_ROOMS.append(((ia + ib) / 2 * G, (ja + jb) / 2 * G))
+
+    def divide(ia, ja, ib, jb, depth):
         w, h = ib - ia, jb - ja
         room = 7 / G if kind in ("detached", "terrace") else 10 / G
         if depth > 6 or max(w, h) < room * 1.6:
-            return
+            return False
         vertical = w >= h
         lo, hi = (ia, ib) if vertical else (ja, jb)
         if hi - lo < 2 * (3.0 / G):
-            return
+            return False
         cut = random.randint(lo + int(3 / G), hi - int(3 / G))
         line_cells = [(cut, j) for j in range(ja, jb)] if vertical else [(i, cut) for i in range(ia, ib)]
         line_cells = [c for c in line_cells if c in inner]
         if len(line_cells) < 4:
-            return
-        # a doorway somewhere along it (cells with floor on both sides)
-        ok = [k for k in range(len(line_cells) - 1)
-              if all(((c[0] - 1, c[1]) in inner and (c[0] + 1, c[1]) in inner) if vertical
-                     else ((c[0], c[1] - 1) in inner and (c[0], c[1] + 1) in inner) for c in line_cells[k:k + 2])]
+            return False
+        # a doorway somewhere along it, 1.5 m wide (cells with open floor on both sides)
+        DW = 3
+
+        def open_floor(c):
+            return c in inner and c not in partitions
+
+        ok = [k for k in range(len(line_cells) - DW + 1)
+              if all((open_floor((c[0] - 1, c[1])) and open_floor((c[0] + 1, c[1]))) if vertical
+                     else (open_floor((c[0], c[1] - 1)) and open_floor((c[0], c[1] + 1))) for c in line_cells[k:k + DW])]
         if not ok:
-            return
+            return False
         k = random.choice(ok)
-        for c in line_cells[:k] + line_cells[k + 2:]:
-            partitions.add(c)
+        mid = line_cells[k + 1]
+        NAV_LINKS.append(((mid[0] + 0.5) * G, (mid[1] + 0.5) * G, (1, 0) if vertical else (0, 1), 1.1))
+        for c in line_cells[k:k + DW]:
+            for d in range(-3, 4):
+                for a in (-1, 0, 1):
+                    keep_clear.add((c[0] + d, c[1] + a) if vertical else (c[0] + a, c[1] + d))
+        for c in line_cells[:k] + line_cells[k + DW:]:
+            if c not in keep_clear:
+                partitions.add(c)
         if vertical:
             split(ia, ja, cut, jb, depth + 1)
             split(cut + 1, ja, ib, jb, depth + 1)
         else:
             split(ia, ja, ib, cut, depth + 1)
             split(ia, cut + 1, ib, jb, depth + 1)
+        return True
 
     if inner:
         split(min(c[0] for c in inner), min(c[1] for c in inner),
@@ -460,6 +504,230 @@ def build(out, b, ways, index):
     for (a, c, d, e) in rects(partitions):
         out.box(a * G, y_floor, c * G, (d + 1) * G, y_ceil, (e + 1) * G, 0xd8d0c0, "plaster")
     out.thing("building", f"b{index}", b["c"][0], y_floor, b["c"][1], 0, 0)
+
+
+# ---------------------------------------------------------------- the paper map (M in the game)
+MAP_PPM = 2   # pixels per metre: textures/map_paper.png is the whole play area
+P_PAPER, P_PAPER_D = (226, 216, 186), (214, 202, 170)
+P_PARK, P_LOT = (184, 204, 150), (212, 204, 182)
+P_ROAD, P_ROAD_EDGE, P_MAJOR, P_MAJOR_EDGE = (250, 246, 232), (150, 138, 112), (244, 204, 120), (160, 112, 60)
+P_BUILDING, P_BUILDING_EDGE = (196, 168, 140), (138, 110, 88)
+P_GRID = (200, 186, 152)
+
+
+def paint_paper_map(ways, fps):
+    W, H = (X1 - X0) * MAP_PPM, (Z1 - Z0) * MAP_PPM
+    rnd = random.Random(3)
+    im = Image.new("RGB", (W, H), P_PAPER)
+    px = im.load()
+    for y in range(H):  # paper fibre: a faint mottle
+        for x in range(W):
+            if rnd.random() < 0.08:
+                px[x, y] = P_PAPER_D
+    d = ImageDraw.Draw(im)
+    P = lambda p: ((p[0] - X0) * MAP_PPM, (p[1] - Z0) * MAP_PPM)
+    for tags, pts in ways:
+        if len(pts) < 3:
+            continue
+        if tags.get("leisure") in ("park", "garden") or tags.get("landuse") in ("grass",):
+            d.polygon([P(q) for q in pts], fill=P_PARK)
+        elif tags.get("amenity") == "parking" or tags.get("landuse") in ("commercial", "retail"):
+            d.polygon([P(q) for q in pts], fill=P_LOT)
+    for g in range(0, max(W, H), 50 * MAP_PPM):  # a 50 m grid, like a street atlas
+        d.line([(g, 0), (g, H)], fill=P_GRID)
+        d.line([(0, g), (W, g)], fill=P_GRID)
+    roads = [(t, q) for t, q in ways if t.get("highway") in ROADS and len(q) > 1]
+    major = lambda t: t["highway"] in ("primary", "secondary")
+
+    def stroke(pts, w, c):
+        q = [P(p) for p in pts]
+        d.line(q, fill=c, width=max(1, int(w * MAP_PPM)), joint="curve")
+        r = w * MAP_PPM / 2
+        for x, y in (q[0], q[-1]):
+            d.ellipse([x - r, y - r, x + r, y + r], fill=c)
+
+    for pass_ in range(2):  # edges, then fills, so crossings join up cleanly
+        for tags, pts in sorted(roads, key=lambda r: major(r[0])):
+            w = max(3.0, road_width(tags)[0] * 0.8)
+            if pass_ == 0:
+                stroke(pts, w + 1.5, P_MAJOR_EDGE if major(tags) else P_ROAD_EDGE)
+            else:
+                stroke(pts, w, P_MAJOR if major(tags) else P_ROAD)
+    for b in fps:
+        q = [P(p) for p in b["poly"]]
+        d.polygon(q, fill=P_BUILDING, outline=P_BUILDING_EDGE)
+    im.save(os.path.join(DISC, "textures", "map_paper.png"))
+
+
+def short_name(n):
+    for a, b in ((" Street West", " St W"), (" Street", " St"), (" Avenue", " Ave"), (" Road", " Rd"),
+                 (" Drive", " Dr"), (" Terrace", " Ter"), (" Lane", " Ln"), (" Trail", " Trl"), (" Pathway", " Path")):
+        if n.endswith(a):
+            return n[: -len(a)] + b
+    return n
+
+
+def map_labels(out, ways, fps):
+    """Street names (and a couple of public places) for the paper map: thing label <NAME> x 0 z <angle>."""
+    by_name, rank = {}, {}
+    for tags, pts in ways:
+        if tags.get("highway") in ROADS and tags.get("name") and len(pts) > 1:
+            by_name.setdefault(tags["name"], []).append(pts)
+            if tags["highway"] in ("primary", "secondary"):
+                rank[tags["name"]] = 0
+    n = 0
+    for name, lines in by_name.items():
+        # spots every 10 m along the street inside the play area; a long street gets a label every ~140 m
+        cands = []
+        for pts in lines:
+            t = 0.0
+            for a, b in zip(pts, pts[1:]):
+                L = math.dist(a, b)
+                while t < L:
+                    x, z = a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L
+                    if X0 + 20 < x < X1 - 20 and Z0 + 20 < z < Z1 - 20:
+                        cands.append((x, z, math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))))
+                    t += 10
+                t -= L
+        if len(cands) < 4:
+            continue
+        placed = []
+        mid = len(cands) // 2
+        for x, z, ang in sorted(cands, key=lambda c: abs(cands.index(c) - mid)):
+            if any(math.dist((x, z), q) < 140 for q in placed):
+                continue
+            placed.append((x, z))
+            # y is the label's rank: main roads (0) get their spot on the paper first, then side streets (1)
+            out.thing("label", short_name(name).upper().replace(" ", "_"), round(x, 1), rank.get(name, 1), round(z, 1),
+                      round(ang % 180, 1))
+            n += 1
+    for tags, pts in ways:  # parks and the plaza, not private businesses
+        nm = tags.get("name", "")
+        if len(pts) > 2 and (tags.get("leisure") == "park" or nm.endswith("Plaza")):
+            cx = sum(p[0] for p in pts) / len(pts)
+            cz = sum(p[1] for p in pts) / len(pts)
+            if X0 < cx < X1 and Z0 < cz < Z1:
+                out.thing("label", nm.upper().replace(" ", "_"), round(cx, 1), 2, round(cz, 1), 0)
+                n += 1
+    print(f"map: {n} labels")
+
+
+# ---------------------------------------------------------------- navigation
+# Zombies find their way with a graph of spots they can walk straight between: a step either side of every
+# door and doorway, the middle of every room, and a grid out on the streets. Each spot becomes a
+# "thing nav <links> x 0 z" in map.txt, where <links> lists the indexes of the spots it links to.
+NAV_RES = 0.2       # metres per pixel of the walkability picture
+NAV_BODY = 2        # pixels the walls are fattened by (0.4 m: a zombie's radius, plus a little)
+NAV_STREET = 6.0    # spacing of the street grid
+NAV_REACH = 13.0    # longest straight link
+NAV_KEEP = 10       # links kept per spot (the nearest), besides door/doorway links
+
+
+def make_nav(out, taken):
+    from PIL import ImageFilter
+    W, H = int((X1 - X0) / NAV_RES), int((Z1 - Z0) / NAV_RES)
+    img = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(img)
+    for b in out.brushes:
+        f = b.split()
+        x, y, z, w, h, dd = map(float, f[1:7])
+        if f[9] != "1" or y >= 1.6 or y + h <= 0.45:  # floors, thresholds and anything overhead don't block
+            continue
+        i0, j0 = (x - X0) / NAV_RES, (z - Z0) / NAV_RES
+        d.rectangle((i0, j0, max(i0, (x + w - X0) / NAV_RES - 1), max(j0, (z + dd - Z0) / NAV_RES - 1)), fill=255)
+    img = img.filter(ImageFilter.MaxFilter(NAV_BODY * 2 + 1))
+    px = img.load()
+
+    def free(x, z):
+        i, j = int((x - X0) / NAV_RES), int((z - Z0) / NAV_RES)
+        return 0 <= i < W and 0 <= j < H and px[i, j] == 0
+
+    def clear(a, b):
+        L = math.dist(a, b)
+        n = max(1, int(L / (NAV_RES * 0.5)))
+        return all(free(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1))
+
+    def settle(x, z):
+        """The spot itself, or the nearest free one within a metre."""
+        if free(x, z):
+            return x, z
+        for r in (0.2, 0.4, 0.6, 0.8, 1.0):
+            for k in range(12):
+                a = k * math.pi / 6
+                if free(x + math.cos(a) * r, z + math.sin(a) * r):
+                    return x + math.cos(a) * r, z + math.sin(a) * r
+        return None
+
+    nodes, forced = [], []
+    for x, z, (dx, dz), reach in NAV_LINKS:
+        a, b = settle(x + dx * reach, z + dz * reach), settle(x - dx * reach, z - dz * reach)
+        if a and b:  # a real opening: linked even where the fattened walls pinch it shut
+            nodes += [a, b]
+            forced.append((len(nodes) - 2, len(nodes) - 1))
+    for x, z in NAV_ROOMS:
+        q = settle(x, z)
+        if q:
+            nodes.append(q)
+    if len(forced) < len(NAV_LINKS):
+        print(f"nav: {len(NAV_LINKS) - len(forced)} of {len(NAV_LINKS)} doors/doorways had no room either side")
+    n_inside = len(nodes)
+    gz = Z0 + NAV_STREET / 2
+    while gz < Z1:
+        gx = X0 + NAV_STREET / 2
+        while gx < X1:
+            if (math.floor(gx / G), math.floor(gz / G)) not in taken:
+                q = settle(gx, gz)
+                if q:
+                    nodes.append(q)
+            gx += NAV_STREET
+        gz += NAV_STREET
+    # links: each spot to its nearest others that it can walk straight to
+    B = NAV_REACH
+    buckets = {}
+    for i, (x, z) in enumerate(nodes):
+        buckets.setdefault((int(x // B), int(z // B)), []).append(i)
+    links = [set() for _ in nodes]
+    for a, b in forced:
+        links[a].add(b)
+        links[b].add(a)
+    for i, (x, z) in enumerate(nodes):
+        near = []
+        for bi in (-1, 0, 1):
+            for bj in (-1, 0, 1):
+                for j in buckets.get((int(x // B) + bi, int(z // B) + bj), ()):
+                    if j != i:
+                        dist = math.dist(nodes[i], nodes[j])
+                        if dist <= NAV_REACH:
+                            near.append((dist, j))
+        near.sort()
+        kept = 0
+        for dist, j in near:
+            if kept >= NAV_KEEP:
+                break
+            if j in links[i] or clear(nodes[i], nodes[j]):
+                links[i].add(j)
+                links[j].add(i)
+                kept += 1
+    # how well it hangs together
+    seen, comps = [False] * len(nodes), []
+    for s0 in range(len(nodes)):
+        if seen[s0]:
+            continue
+        stack, size = [s0], 0
+        seen[s0] = True
+        while stack:
+            u = stack.pop()
+            size += 1
+            for v in links[u]:
+                if not seen[v]:
+                    seen[v] = True
+                    stack.append(v)
+        comps.append(size)
+    comps.sort(reverse=True)
+    print(f"nav: {len(nodes)} spots ({n_inside} indoors), {sum(map(len, links)) // 2} links, "
+          f"largest group {comps[0]}, {len(comps) - 1} cut off ({sum(comps[1:])} spots)")
+    for i, (x, z) in enumerate(nodes):
+        out.thing("nav", ",".join(str(j) for j in sorted(links[i])) or "-", round(x, 2), 0, round(z, 2))
 
 
 # ---------------------------------------------------------------- wall textures
@@ -493,8 +761,13 @@ def main():
     ways = load()
     fps = footprints(ways)
     out = Out()
+    taken = {}
     for n, b in enumerate(fps):
-        build(out, b, ways, n)
+        b["cells"] = footprint_cells(b)
+        for c in b["cells"]:
+            taken[c] = n
+    for n, b in enumerate(fps):
+        build(out, b, ways, n, taken)
     # ground slab, and a fence all the way round
     out.box(X0, -1, Z0, X1, -0.06, Z1, 0x4a6836, "-")  # just under the painted ground planes (y=0)
     fy = 3
@@ -503,6 +776,8 @@ def main():
     out.box(X0, 0, Z0, X0 + 0.2, fy, Z1, 0x9aa0a4, "fence")
     out.box(X1 - 0.2, 0, Z0, X1, fy, Z1, 0x9aa0a4, "fence")
     out.thing("player_start", "-", 9, 0, -40, 180)
+    map_labels(out, ways, fps)
+    make_nav(out, taken)
     nx, nz = (X1 - X0) // CHUNK, (Z1 - Z0) // CHUNK
     out.thing("ground", "ground", X0, 0, Z0, nx, nz)
 
@@ -519,6 +794,7 @@ def main():
             ground.crop((cx * s, cz * s, cx * s + s, cz * s + s)).save(
                 os.path.join(DISC, "textures", f"ground_{cx}_{cz}.png"))
     ground.resize((ground.width // 2, ground.height // 2)).save(os.path.join(HERE, "preview_ground.png"))
+    paint_paper_map(ways, fps)
     print(f"{len(fps)} buildings, {len(out.brushes)} boxes, {nx}x{nz} ground chunks")
 
 
