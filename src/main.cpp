@@ -559,7 +559,7 @@ int main(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);  // how long --shot runs
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
@@ -609,6 +609,9 @@ int main(int argc, char** argv) {
         } else if (std::string(argv[i]) == "--import-disc" && i + 1 < argc) {  // --import-disc file.pyxdisc (testing)
             app.importDiscFile(argv[++i]);
             TraceLog(LOG_WARNING, "import: %s", app.toastMsg.c_str());
+        }
+        else if (std::string(argv[i]) == "--export-splash-riff" && i + 1 < argc) {  // --export-splash-riff out.wav (testing)
+            exportSplashRiff(argv[++i]);
         }
         else if (std::string(argv[i]) == "--export-boot-chime" && i + 1 < argc) {  // --export-boot-chime out.wav (testing)
             exportBootChime(argv[++i]);
