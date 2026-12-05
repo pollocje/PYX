@@ -203,16 +203,70 @@ bool f_key_chars(int, py_StackRef) {
     return true;
 }
 
-// ---------- time / random ----------
+// ---------- time / random / challenge ----------
 // Game time stands still while the quit prompt is up (pause()), so cooldowns and timers don't jump.
 double clockOffset = 0, pausedAt = -1;
 double gameTime() { return (pausedAt >= 0 ? pausedAt : GetTime()) - clockOffset; }
+
+uint64_t rngState = 0x853c49e6748fea9bull;
+bool gChallengeActive = false;
+uint32_t gChallengeSeed = 0;
+bool gChallengeSubmitted = false;
+int gChallengeScore = 0;
+std::string gChallengeDetail;
+
+void seedRng(uint64_t s) {
+    // SplitMix64 mixer so even small integer seeds like 0 or 1 produce well-distributed state
+    s += 0x9e3779b97f4a7c15ull;
+    s = (s ^ (s >> 30)) * 0xbf58476d1ce4e5b9ull;
+    s = (s ^ (s >> 27)) * 0x94d049bb133111ebull;
+    rngState = s ^ (s >> 31);
+    if (rngState == 0) rngState = 0x853c49e6748fea9bull;
+}
+
+double nextRng01() {
+    uint64_t x = rngState;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    rngState = x;
+    return (double)((x * 0x2545f4914f6cdd1dull) >> 11) * (1.0 / 9007199254740992.0);
+}
+
 bool f_t(int, py_StackRef) { py_newfloat(py_retval(), gameTime()); return true; }
 bool f_dt(int, py_StackRef) { py_newfloat(py_retval(), GetFrameTime()); return true; }
 bool f_rnd(int argc, py_StackRef argv) {
     GETF(0, n);
-    py_newfloat(py_retval(), (double)rand() / ((double)RAND_MAX + 1.0) * n);
+    py_newfloat(py_retval(), nextRng01() * n);
     return true;
+}
+bool f_seed_rnd(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    seedRng((uint64_t)py_toint(py_arg(0)));
+    RET_NONE();
+}
+bool f_challenge_mode(int, py_StackRef) {
+    py_newbool(py_retval(), gChallengeActive);
+    return true;
+}
+bool f_challenge_seed(int, py_StackRef) {
+    py_newint(py_retval(), (py_i64)gChallengeSeed);
+    return true;
+}
+bool f_challenge_submit(int argc, py_StackRef argv) {
+    float raw = 0;
+    if (!F(0, argv, &raw)) return false;
+    std::string detail;
+    if (!py_isnone(py_arg(1))) {
+        PY_CHECK_ARG_TYPE(1, tp_str);
+        detail = py_tostr(py_arg(1));
+    }
+    if (gChallengeActive && !gChallengeSubmitted) {
+        gChallengeSubmitted = true;
+        gChallengeScore = std::max(0, (int)std::lround(raw));
+        gChallengeDetail = detail;
+    }
+    RET_NONE();
 }
 
 // ---------- scene state ----------
@@ -1178,6 +1232,10 @@ void registerApi() {
     py_bind(m, "t()", f_t);
     py_bind(m, "dt()", f_dt);
     py_bind(m, "rnd(n=1)", f_rnd);
+    py_bind(m, "seed_rnd(seed)", f_seed_rnd);
+    py_bind(m, "challenge_mode()", f_challenge_mode);
+    py_bind(m, "challenge_seed()", f_challenge_seed);
+    py_bind(m, "challenge_submit(score, detail='')", f_challenge_submit);
     py_bind(m, "cls(color=0)", f_cls);
     py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60)", f_cam);
     py_bind(m, "fog(color, near=10, far=40)", f_fog);
@@ -1276,6 +1334,11 @@ void releaseMouse() {
 bool load(const std::string& path) {
     lastError.clear();
     pause(false);
+    gChallengeSubmitted = false;
+    gChallengeScore = 0;
+    gChallengeDetail.clear();
+    if (gChallengeActive) seedRng(gChallengeSeed);
+    else seedRng((uint64_t)(GetTime() * 1e6) ^ (uint64_t)std::rand());
     releaseMouse();
     py_resetvm();
     registerApi();
@@ -1320,4 +1383,16 @@ void shutdown() {
     gameMap.unloadMeshes();
     py_finalize();
 }
+
+void setChallenge(bool active, uint32_t seed) {
+    gChallengeActive = active;
+    gChallengeSeed = seed;
+    gChallengeSubmitted = false;
+    gChallengeScore = 0;
+    gChallengeDetail.clear();
+}
+bool challengeActive() { return gChallengeActive; }
+bool challengeSubmitted() { return gChallengeSubmitted; }
+int challengeScore() { return gChallengeScore; }
+const std::string& challengeDetail() { return gChallengeDetail; }
 }  // namespace script

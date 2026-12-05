@@ -248,6 +248,9 @@ def register_miss(reason, h=None, sheet=None, dx=0.0):
             g.best_score = g.score
         music(None)
         sfx("gameover", 0.85)
+        if challenge_mode():
+            sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 18000.0))))
+            challenge_submit(sc, str(g.punched) + " HOLES")
 
 
 def trigger_punch():
@@ -352,7 +355,7 @@ def _update():
         return
 
     if g.state == "over":
-        if punch_pressed and t() - g.over_t > 0.55:
+        if not challenge_mode() and punch_pressed and t() - g.over_t > 0.55:
             play_god_punch(False)
             start_game()
         return

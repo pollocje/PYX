@@ -1,0 +1,61 @@
+pyxmap 1
+world 6ea0d4 28 68 0.48 34 -58
+brush -24 -0.25 -20 48 0.25 40 d4d8e4 asphalt 1
+brush -22 0 -18 15.4 0.14 12.4 e0e2e8 sidewalk 1
+brush -3.8 0 -18 7.6 0.14 12.4 e0e2e8 sidewalk 1
+brush 6.6 0 -18 15.4 0.14 12.4 e0e2e8 sidewalk 1
+brush -22 0 -2.8 15.4 0.14 5.6 e0e2e8 sidewalk 1
+brush -3.8 0 -2.8 7.6 0.14 5.6 e0e2e8 sidewalk 1
+brush 6.6 0 -2.8 15.4 0.14 5.6 e0e2e8 sidewalk 1
+brush -22 0 5.6 15.4 0.14 12.4 e0e2e8 sidewalk 1
+brush -3.8 0 5.6 7.6 0.14 12.4 e0e2e8 sidewalk 1
+brush 6.6 0 5.6 15.4 0.14 12.4 e0e2e8 sidewalk 1
+brush -13.6 0.14 -12.2 6.0 4.4 5.8 e6ecf6 bldg_blue 1
+brush -13.6 4.54 -12.2 6.0 0.16 5.8 d0d4dc roof 1
+brush -20.2 0.14 -14.2 6.0 6.0 7.6 e8e2d8 bldg_gray 1
+brush -20.2 6.14 -14.2 6.0 0.16 7.6 c8ccd6 roof 1
+brush -3.1 0.14 -10.8 3.0 3.6 4.4 eee6d8 bldg_tan 1
+brush -3.1 3.74 -10.8 3.0 0.16 4.4 d4cec2 roof 1
+brush 0.3 0.14 -11.4 2.8 4.8 5.0 dce4f2 bldg_blue 1
+brush 0.3 4.94 -11.4 2.8 0.16 5.0 c4cad6 roof 1
+brush 0.9 5.10 -10.2 1.4 0.60 1.4 9aa0ac roof 1
+brush -2.8 0.14 -16.2 5.8 6.4 4.4 e8e2d8 bldg_gray 1
+brush -2.8 6.54 -16.2 5.8 0.16 4.4 c6cad4 roof 1
+brush 7.6 0.14 -11.8 5.4 3.8 5.4 f0dfd4 brick 1
+brush 7.6 3.94 -11.8 5.4 0.16 5.4 c8beb4 roof 1
+brush 13.6 0.14 -13.8 6.4 5.6 7.2 dce4f2 bldg_blue 1
+brush 13.6 5.74 -13.8 6.4 0.16 7.2 c4cad6 roof 1
+brush -12.6 0.14 -2.2 5.0 2.1 4.4 f2e4d8 brick 1
+brush -12.6 2.24 -2.2 5.0 0.14 4.4 c8beb4 roof 1
+brush -18.8 0.14 -2.3 5.4 3.2 4.6 dce4f2 bldg_gray 1
+brush -18.8 3.34 -2.3 5.4 0.14 4.6 c4cad6 roof 1
+brush -3.3 0.14 -2.3 3.7 0.08 4.6 e0f4d8 grass 1
+brush -2.15 0.22 -0.70 1.4 0.22 1.4 c8d0dc sidewalk 1
+brush -1.95 0.36 -0.50 1.0 0.12 1.0 56b4e8 - 1
+brush 0.8 0.14 -2.1 2.4 1.30 2.3 f2dfd2 brick 1
+brush 0.8 1.44 -2.1 2.4 0.12 2.3 c4bab2 roof 1
+brush 0.7 0.98 0.2 2.6 0.12 0.55 e24c3c - 1
+brush 0.8 0.14 0.95 2.4 0.08 1.3 d8f0ce grass 1
+brush 7.6 0.14 -2.2 5.0 2.0 4.4 eee6d8 bldg_tan 1
+brush 7.6 2.14 -2.2 5.0 0.14 4.4 d0cab8 roof 1
+brush 13.2 0.14 -2.3 5.8 3.4 4.6 dce4f2 bldg_blue 1
+brush 13.2 3.54 -2.3 5.8 0.14 4.6 c4cad6 roof 1
+brush -12.8 0.14 6.6 5.2 1.05 4.2 e8e2d8 bldg_gray 1
+brush -12.8 1.19 6.6 5.2 0.12 4.2 c8ccd6 roof 1
+brush -3.1 0.14 6.5 6.2 0.08 4.4 daf0d0 grass 1
+brush -2.1 0.22 7.2 4.2 0.95 2.6 f0e0d4 brick 1
+brush -2.1 1.17 7.2 4.2 0.10 2.6 c8beb4 roof 1
+brush 7.6 0.14 6.6 5.2 0.08 4.4 daf0d0 grass 1
+brush 8.3 0.22 7.3 3.6 1.00 2.8 eee6d8 bldg_tan 1
+brush 8.3 1.22 7.3 3.6 0.10 2.8 d0cab8 roof 1
+thing tree - -2.8 0.22 -1.8 0 0
+thing tree - -0.2 0.22 -1.8 40 0
+thing tree - -2.8 0.22 1.8 90 0
+thing tree - -0.2 0.22 1.8 140 0
+thing tree - 1.4 0.22 1.6 25 0
+thing tree - -2.6 0.22 6.9 60 0
+thing tree - 2.6 0.22 6.9 110 0
+thing tree - 8.1 0.22 6.9 15 0
+thing tree - -7.2 0.14 -6.0 75 0
+thing tree - 7.2 0.14 -6.0 130 0
+thing camera main_cam 0 21.8 10.2 0 -64

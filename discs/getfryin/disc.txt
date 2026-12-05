@@ -1,2 +1,4 @@
 # PYX disc metadata
 creator dingle
+highscore true
+challenge_type endurance

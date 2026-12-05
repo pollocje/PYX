@@ -1,6 +1,7 @@
 #include "disc_case.h"
 #include "audio.h"
 #include "boot.h"
+#include "disc_meta.h"
 #include "raymath.h"
 #include "renderer.h"
 #include "rlgl.h"
@@ -159,7 +160,6 @@ std::string discCreator(const std::string& disc) {
     }
     return {};
 }
-
 int centerX(const std::string& s) { return 160 - ui::monoWidth(s) / 2; }
 }  // namespace
 
@@ -276,44 +276,7 @@ void DiscCase::makeAssets() {
 }
 
 void DiscCase::makeLabel(Disc& d) {
-    std::string dir = "../" + d.folder + "/textures";
-    Texture2D art{};
-    bool own = false;
-    if (FileExists((dir + "/disc.png").c_str())) {  // your own label
-        art = LoadTexture((dir + "/disc.png").c_str());
-        own = art.id != 0;
-    }
-    unsigned h = hashName(d.folder);
-    if (!own && DirectoryExists(dir.c_str())) {  // or one of the disc's textures
-        FilePathList files = LoadDirectoryFiles(dir.c_str());
-        std::vector<std::string> png;
-        for (unsigned i = 0; i < files.count; i++)
-            if (IsFileExtension(files.paths[i], ".png")) png.push_back(files.paths[i]);
-        UnloadDirectoryFiles(files);
-        std::sort(png.begin(), png.end());
-        if (!png.empty()) art = LoadTexture(png[h % png.size()].c_str());
-    }
-    if (art.id) SetTextureFilter(art, TEXTURE_FILTER_POINT);
-
-    d.tex = paint(ART, ART, [&] {
-        Color main = ColorFromHSV((float)(h % 360), 0.65f, 0.85f), dark = ColorFromHSV((float)(h % 360), 0.7f, 0.35f);
-        ClearBackground(main);
-        if (own) {
-            DrawTexturePro(art, {0, 0, (float)art.width, (float)art.height}, {0, 0, ART, ART}, {0, 0}, 0, WHITE);
-        } else {
-            if (art.id)
-                for (int y = 0; y < ART; y += 32)
-                    for (int x = 0; x < ART; x += 32)
-                        DrawTexturePro(art, {0, 0, (float)art.width, (float)art.height}, {(float)x, (float)y, 32, 32}, {0, 0}, 0, ColorLerp(WHITE, main, 0.35f));
-            else
-                for (int i = 0; i < 12; i += 2) DrawCircleSector({64, 64}, 90, i * 30.0f, i * 30.0f + 30, 8, dark);
-            // no title: it can't be read at this size (the case shows it above the disc)
-        }
-        DrawRing({64, 64}, 8, 20, 0, 360, 32, ui::hex(0xb8c0d0));  // clear plastic hub
-        DrawRing({64, 64}, 14, 15, 0, 360, 32, ui::hex(0x8b93a4));
-        DrawRing({64, 64}, 61, 66, 0, 360, 48, ui::hex(0xd0d6e2));
-    });
-    if (art.id) UnloadTexture(art);
+    d.tex = makeDiscLabel(d.folder);
 }
 
 void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur) {
@@ -324,10 +287,13 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     current = cur;
     int at = 0;
     for (const std::string& c : names) {
+        DiscMeta meta = readDiscMeta(c);
         Disc d;
         d.folder = c;
-        d.title = discTitle(c);
-        d.creator = discCreator(c);
+        d.title = meta.title;
+        d.creator = meta.creator;
+        d.highscore = meta.highscore;
+        d.simple = meta.simple;
         makeLabel(d);
         if (c == cur) at = (int)discs.size();
         discs.push_back(d);
@@ -703,17 +669,23 @@ void DiscCase::drawHud() {
         R->text(page, 316 - ui::monoWidth(page), 3, ui::hex(0x8b9bb4));
         R->rect(0, 206, 320, 34, Color{0, 0, 0, 170});
         if (hasDisc(s)) {
-            label(discs[s].title, 209, WHITE);
-            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC close", 223, ui::hex(0x8b9bb4));
+            std::string titleLine = discs[s].title;
+            if (discs[s].simple) titleLine += " [SIMPLE]";
+            if (discs[s].highscore) titleLine += " [HS]";
+            label(titleLine, 209, WHITE);
+            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC back", 223, ui::hex(0x8b9bb4));
         } else {
             label("empty sleeve", 209, ui::hex(0x8b9bb4));
-            label("drag, scroll or arrows to flip   ESC close", 223, ui::hex(0x6b7385));
+            label("drag, scroll or arrows to flip   ESC back", 223, ui::hex(0x6b7385));
         }
         if (spread > 0) R->text("<", 6, 112, ui::hex(0xffd040));
         if (spread < spreads - 1) R->text(">", 307, 112, ui::hex(0xffd040));
     } else if (state == HELD) {
         R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
-        label(discs[held].title, 3, ui::hex(0xffd040));
+        std::string heldTitle = discs[held].title;
+        if (discs[held].simple) heldTitle += " [SIMPLE]";
+        if (discs[held].highscore) heldTitle += " [HS]";
+        label(heldTitle, 3, ui::hex(0xffd040));
         const char* opt[3] = {"PLAY", "EDIT", "PUT BACK"};
         for (int i = 0; i < 3; i++) {
             bool hov = m.y >= 210 && m.x >= i * 107 && m.x < (i + 1) * 107;

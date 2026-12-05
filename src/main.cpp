@@ -11,6 +11,7 @@
 #include "paint_editor.h"
 #include "fx_editor.h"
 #include "disc_case.h"
+#include "highscore.h"
 #include "boot.h"
 #include "splash.h"
 #include "sound.h"
@@ -33,7 +34,7 @@ using namespace ui;
 
 namespace {
 
-enum class Mode { Editor, Game, Discs, Boot, Splash };
+enum class Mode { Editor, Game, Discs, Boot, Splash, Hub };
 enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_FX, TAB_COUNT };
 const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT", "FX"};
 const char* TAB_BLURB[TAB_COUNT] = {"", "", "", "", "", ""};
@@ -74,9 +75,15 @@ struct App {
     PaintEditor paintEd;
     FxEditor fxEd;
     DiscCase discCase;
+    HighScoreHub hub;
     BootScreen boot;
     StudioSplash splash;
-    bool fromDiscs = false;  // Esc in the game goes back to the disc case
+    bool fromDiscs = false;     // Esc in the game goes back to the disc case
+    bool fromHub = false;       // closing the disc case returns to the 3D desk
+    bool inChallenge = false;   // running one of the 3 discs in a High Score Challenge
+    bool challengePaused = false;
+    int pauseSel = 0;
+    float challengeDoneTimer = 0;
     RenderTexture2D canvas{};
     Mode mode = Mode::Editor;
     int tab = TAB_CODE;
@@ -85,8 +92,10 @@ struct App {
     float pollTimer = 0;
     bool quitArmed = false;
     bool discMenu = false;
-    bool wantDiscs = false;  // applied between frames
-    bool wantResToggle = false;  // applied between frames
+    bool wantDiscs = false;     // applied between frames
+    bool wantHub = false;       // applied between frames
+    bool wantCrt = false;       // open directly into the CRT screen
+    bool wantResToggle = false; // applied between frames
     std::vector<std::string> discs;
     std::string toastMsg;
     bool toastBad = false;
@@ -206,7 +215,11 @@ struct App {
         FilePathList list = LoadDirectoryFiles("..");
         for (unsigned i = 0; i < list.count; i++) {
             std::string p = list.paths[i];
-            if (DirectoryExists(p.c_str()) && FileExists((p + "/" + MAIN_PY).c_str())) discs.push_back(GetFileName(p.c_str()));
+            if (DirectoryExists(p.c_str()) && FileExists((p + "/" + MAIN_PY).c_str())) {
+                std::string name = GetFileName(p.c_str());
+                if (name == "manfisher") continue;
+                discs.push_back(name);
+            }
         }
         UnloadDirectoryFiles(list);
         std::sort(discs.begin(), discs.end());
@@ -217,7 +230,42 @@ struct App {
         discMenu = true;
     }
 
-    // ---- disc case ----
+    // ---- disc case & tabletop hub ----
+    void openHub(bool openCrt = false) {
+        findDiscs();
+        discMenu = false;
+        inChallenge = false;
+        challengePaused = false;
+        script::setChallenge(false, 0);
+        soundEd.stopPlayback();
+        audio::stopAll();
+        mode = Mode::Hub;
+        hub.open(&renderer, discs, openCrt);
+    }
+
+    void hubFrame() {
+        HighScoreHub::Result r = hub.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (r == HighScoreHub::NONE) return;
+        if (r == HighScoreHub::OPEN_DISCS) {
+            fromHub = true;
+            openDiscs();
+        } else if (r == HighScoreHub::OPEN_EDITOR) {
+            mode = Mode::Editor;
+        } else if (r == HighScoreHub::LAUNCH_DISC) {
+            const ChallengeSlot& slot = hub.currentSlot();
+            switchDisc(slot.folder);
+            script::setChallenge(true, slot.discSeed);
+            runGame(true);
+            if (mode != Mode::Game) {
+                // Script error while launching a challenge disc: cancel cleanly
+                inChallenge = false;
+                script::setChallenge(false, 0);
+                hub.abortChallenge();
+            }
+        }
+    }
+
     void openDiscs() {
         findDiscs();
         discMenu = false;
@@ -231,8 +279,13 @@ struct App {
         DiscCase::Result r = discCase.frame();
         present(renderer.output(), SCREEN_W, SCREEN_H);
         if (r == DiscCase::NONE) return;
+        if (r == DiscCase::CLOSE) {
+            if (fromHub) { fromHub = false; openHub(false); }
+            else mode = Mode::Editor;
+            return;
+        }
+        fromHub = false;
         mode = Mode::Editor;
-        if (r == DiscCase::CLOSE) return;
         switchDisc(discCase.chosen());
         if (r == DiscCase::PLAY) startBoot();
     }
@@ -253,7 +306,7 @@ struct App {
     void splashFrame() {
         bool done = splash.frame();
         present(renderer.output(), SCREEN_W, SCREEN_H);
-        if (done) openDiscs();  // land on the disc case first, not straight into whatever disc was loaded
+        if (done) openHub(false);  // land on the 3D desk (CD wallet on left, CRT leaderboard on right)
     }
 
     void bootFrame() {
@@ -317,7 +370,7 @@ struct App {
         if (fxEd.dirty()) fxEd.save();
     }
 
-    void runGame() {
+    void runGame(bool challenge = false) {
         quitAsk = false;
         if (code.dirty()) {
             code.save();
@@ -331,6 +384,11 @@ struct App {
         soundEd.stopPlayback();
         audio::stopAll();
         fromDiscs = false;
+        inChallenge = challenge;
+        challengePaused = false;
+        pauseSel = 0;
+        challengeDoneTimer = 0;
+        if (!challenge) script::setChallenge(false, 0);
         mode = Mode::Game;
         if (!script::load(MAIN_PY)) showError();
     }
@@ -339,9 +397,24 @@ struct App {
         quitAsk = false;
         script::pause(false);
         audio::stopAll();
+        inChallenge = false;
+        challengePaused = false;
+        script::setChallenge(false, 0);
         mode = Mode::Editor;
         if (fromDiscs) openDiscs();
         fromDiscs = false;
+    }
+
+    void finishChallengeDisc(int score, const std::string& detail) {
+        quitAsk = false;
+        script::pause(false);
+        audio::stopAll();
+        script::releaseMouse();
+        inChallenge = false;
+        challengePaused = false;
+        script::setChallenge(false, 0);
+        hub.recordDiscScore(score, detail);
+        mode = Mode::Hub;
     }
 
     // Jump back to the code with the failing line highlighted.
@@ -405,6 +478,13 @@ struct App {
             mono(std::to_string(i + 1), SIDEBAR_W - 13, (int)r.y + 6, col::faint);
         }
 
+        Rectangle scoreR{0, (float)EDIT_H - 96, (float)SIDEBAR_W - 1, 18};
+        if (CheckCollisionPointRec(m, scoreR)) DrawRectangleRec(scoreR, hex(0x1d1f27));
+        DrawRectangle(8, EDIT_H - 92, 12, 10, hex(0x8b9bb4));
+        DrawRectangle(10, EDIT_H - 90, 8, 6, hex(0x184f36));
+        DrawRectangle(11, EDIT_H - 88, 6, 2, hex(0x62f09a));
+        mono("SCORE", 24, EDIT_H - 92, col::green);
+
         Rectangle discR{0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18};
         if (CheckCollisionPointRec(m, discR)) DrawRectangleRec(discR, hex(0x1d1f27));
         DrawCircle(14, EDIT_H - 67, 6, hex(0x8b9bb4));
@@ -447,6 +527,7 @@ struct App {
         for (int i = 0; i < TAB_COUNT; i++)
             if (mod && IsKeyPressed(KEY_ONE + i)) tab = i;
         if (mod && IsKeyPressed(KEY_O)) openDiscMenu();
+        if (IsKeyPressed(KEY_F8)) { wantHub = true; wantCrt = true; }
         if (IsKeyPressed(KEY_F9)) wantDiscs = true;
 
         // the disc menu sits on top of everything and takes the mouse while it's open
@@ -468,7 +549,8 @@ struct App {
         // (don't return early here: skipping the frame would leave this click "pressed" next frame,
         // and the menu would read it as a click outside itself and close immediately)
         if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openDiscMenu();
-        if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) wantDiscs = true;
+        if (button({0, (float)EDIT_H - 96, (float)SIDEBAR_W - 1, 18}, m)) { wantHub = true; wantCrt = true; }
+        if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) { fromHub = false; wantDiscs = true; }
         if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
         for (int i = 0; i < TAB_COUNT; i++)
             if (button({0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20}, m)) tab = i;
@@ -572,6 +654,105 @@ struct App {
     int askQuitAt = 0;  // --ask-quit N: open the prompt by itself on frame N (screenshot tests)
 
     void gameFrame() {
+        if (inChallenge) {
+            auto pad = [](int b) { return IsGamepadAvailable(0) && IsGamepadButtonPressed(0, b); };
+            if (script::challengeSubmitted()) {
+                script::releaseMouse();
+                challengeDoneTimer += std::min(GetFrameTime(), 0.05f);
+                bool ok = script::update() && script::draw();
+                if (!ok) {
+                    inChallenge = false;
+                    script::setChallenge(false, 0);
+                    hub.abortChallenge();
+                    showError();
+                    return;
+                }
+                // Overlay bottom CRT bar showing submitted challenge score & next-disc prompt
+                renderer.rect(0, 206, SCREEN_W, 34, Color{6, 22, 16, 232});
+                renderer.rect(0, 206, SCREEN_W, 2, hex(0x62f09a));
+                std::string scLine = "CHALLENGE SCORE: " + std::to_string(script::challengeScore());
+                if (!script::challengeDetail().empty()) scLine += "  (" + script::challengeDetail() + ")";
+                if (scLine.size() > 43) scLine = scLine.substr(0, 42) + ".";
+                renderer.text(scLine, 160 - monoWidth(scLine) / 2, 211, hex(0xffd040));
+                bool lastDisc = hub.currentDiscIndex() >= 2;
+                std::string goLine = lastDisc ? "PRESS SPACE / ENTER FOR FINAL SCORE" : "PRESS SPACE / ENTER FOR NEXT DISC";
+                renderer.text(goLine, 160 - monoWidth(goLine) / 2, 224, challengeDoneTimer > 0.65f ? hex(0x62f09a) : hex(0x2f7d57));
+                renderer.flush();
+                present(renderer.output(), SCREEN_W, SCREEN_H);
+
+                if (challengeDoneTimer > 0.65f &&
+                    (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_Z) ||
+                     IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+                    finishChallengeDisc(script::challengeScore(), script::challengeDetail());
+                }
+                return;
+            }
+
+            if (challengePaused) {
+                script::releaseMouse();
+                Vector2 m = mouse(SCREEN_W, SCREEN_H);
+                if (IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) { challengePaused = false; return; }
+                if (keyRep(KEY_UP) || keyRep(KEY_W) || pad(GAMEPAD_BUTTON_LEFT_FACE_UP)) pauseSel = (pauseSel + 2) % 3;
+                if (keyRep(KEY_DOWN) || keyRep(KEY_S) || pad(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) pauseSel = (pauseSel + 1) % 3;
+                int chosen = -1;
+                if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) chosen = pauseSel;
+                for (int i = 0; i < 3; i++) {
+                    if (m.x >= 70 && m.x < 250 && m.y >= 100 + i * 24 && m.y < 120 + i * 24) {
+                        pauseSel = i;
+                        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) chosen = i;
+                    }
+                }
+                if (chosen == 0) { challengePaused = false; return; }
+                if (chosen == 1) { finishChallengeDisc(0, "SKIPPED"); return; }
+                if (chosen == 2) {
+                    audio::stopAll();
+                    inChallenge = false;
+                    challengePaused = false;
+                    script::setChallenge(false, 0);
+                    hub.abortChallenge();
+                    mode = Mode::Hub;
+                    return;
+                }
+
+                // Draw frozen game frame behind pause menu
+                script::draw();
+                renderer.rect(0, 0, SCREEN_W, SCREEN_H, Color{0, 0, 0, 175});
+                renderer.rect(54, 62, 212, 118, Color{7, 22, 17, 245});
+                renderer.rect(54, 62, 212, 2, hex(0x62f09a));
+                renderer.rect(54, 178, 212, 2, hex(0x62f09a));
+                std::string hdr = "CHALLENGE PAUSED  (DISC " + std::to_string(hub.currentDiscIndex() + 1) + "/3)";
+                renderer.text(hdr, 160 - monoWidth(hdr) / 2, 72, hex(0xffd040));
+                const char* opts[3] = {"RESUME DISC", "SKIP DISC (0 PTS)", "QUIT TO CRT"};
+                for (int i = 0; i < 3; i++) {
+                    int y = 100 + i * 24;
+                    bool sel = (i == pauseSel);
+                    renderer.rect(70, y, 180, 20, sel ? (i == 2 ? hex(0x7a2b38) : hex(0x1f6b47)) : hex(0x0f2e22));
+                    renderer.text(opts[i], 160 - monoWidth(opts[i]) / 2, y + 4, sel ? WHITE : hex(0x62f09a));
+                }
+                renderer.flush();
+                present(renderer.output(), SCREEN_W, SCREEN_H);
+                return;
+            }
+
+            if (IsKeyPressed(KEY_ESCAPE) || (modDown() && IsKeyPressed(KEY_Q))) {
+                challengePaused = true;
+                pauseSel = 0;
+                script::releaseMouse();
+                return;
+            }
+            bool ok = script::update() && script::draw();
+            renderer.flush();
+            if (!ok) {
+                inChallenge = false;
+                script::setChallenge(false, 0);
+                hub.abortChallenge();
+                showError();
+                return;
+            }
+            present(renderer.output(), SCREEN_W, SCREEN_H);
+            return;
+        }
+
         if (quitAsk) { quitPromptFrame(false); return; }
         if ((modDown() && IsKeyPressed(KEY_Q)) || (askQuitAt && --askQuitAt == 0)) { openQuitPrompt(); quitPromptFrame(true); return; }
         if (modDown() && IsKeyPressed(KEY_R)) {  // restart
@@ -643,7 +824,7 @@ int main(int argc, char** argv) {
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
         else if (a == "--ask-quit" && i + 1 < argc) askQuit = std::atoi(argv[++i]);  // open the quit prompt on frame N
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--hub" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
@@ -684,6 +865,7 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--sound" && i + 1 < argc) { app.tab = TAB_SOUND; app.soundEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--hub" && i + 1 < argc) { app.openHub(false); app.hub.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--splash" && i + 1 < argc) { app.startSplash(); app.splash.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }
@@ -732,10 +914,12 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
         if (app.mode == Mode::Editor) app.handleDroppedFiles();
         app.applyResToggle();
+        if (app.wantHub) { app.wantHub = false; app.openHub(app.wantCrt); app.wantCrt = false; }
         if (app.wantDiscs) { app.wantDiscs = false; app.openDiscs(); }
         app.pollDisk();
         if (app.mode != Mode::Game) script::releaseMouse();
         if (app.mode == Mode::Game) app.gameFrame();
+        else if (app.mode == Mode::Hub) app.hubFrame();
         else if (app.mode == Mode::Discs) app.discFrame();
         else if (app.mode == Mode::Boot) app.bootFrame();
         else if (app.mode == Mode::Splash) app.splashFrame();
@@ -755,6 +939,7 @@ int main(int argc, char** argv) {
     UnloadRenderTexture(app.canvas);
     if (app.frozen.id) UnloadRenderTexture(app.frozen);
     app.discCase.unload();
+    app.hub.unload();
     app.boot.unload();
     app.renderer.shutdown();
     CloseWindow();

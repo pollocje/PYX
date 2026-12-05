@@ -58,7 +58,9 @@ set(PYX_SOURCES
   src/particles.cpp
   src/fx_editor.cpp
   src/physics.cpp
+  src/disc_meta.cpp
   src/disc_case.cpp
+  src/highscore.cpp
   src/boot.cpp
   src/splash.cpp
 )

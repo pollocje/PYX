@@ -1576,6 +1576,9 @@ def damage_player():
         g.state = "gameover"
         set_bgm(None)
         play_sfx("access_err", 0.9)
+        if challenge_mode():
+            sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 7200.0))))
+            challenge_submit(sc, "FLOOR " + str(g.floor))
 
 
 def update_cameras():
@@ -1873,6 +1876,9 @@ def update_play():
                     g.best_score = g.score
                 if g.floor > g.best_floor:
                     g.best_floor = g.floor
+                if challenge_mode():
+                    sc = int(round(min(6000.0, 5800.0 * (1.0 - math.exp(-g.score / 7200.0)) + 500.0)))
+                    challenge_submit(sc, "CLEAR " + calc_codename())
             else:
                 g.floor += 1
                 if g.floor > g.best_floor:
@@ -1893,6 +1899,8 @@ def update_play():
 # ------------------------------------------------------------------ lifecycle
 
 def start_new_run():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     clear_fx()
     g.floor = 1
     g.hp = MAX_HP
@@ -1950,7 +1958,7 @@ def _update():
         return
 
     if g.state in ("gameover", "victory"):
-        if btnp(4) or keyp("enter"):
+        if not challenge_mode() and (btnp(4) or keyp("enter")):
             start_new_run()
         return
 

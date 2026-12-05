@@ -1,4 +1,0 @@
-pyxmap 1
-world 8cb8d8 24 68 0.42 42 -58
-brush -32 -1 -32 64 1 64 6e9a58 grass 1
-thing player_start - 0 0 5.5 0 0

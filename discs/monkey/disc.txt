@@ -1,2 +1,4 @@
 # PYX disc metadata
 creator venty
+highscore true
+challenge_type quick

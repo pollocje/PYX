@@ -1,0 +1,20 @@
+# PYX particle effect
+count 8
+rate 22
+life 0.85
+vary 0.4
+speed 1.2
+cone 55
+aim 90
+drag 1.8
+gravity -2.6
+area 0.24
+spin 90
+bounce 0
+size 0.11
+size_end 0.16
+shape round
+collide 0
+glow 1
+fade 1
+colors f0fcff 98e4ff 52b8ec

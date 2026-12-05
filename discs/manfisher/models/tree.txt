@@ -1,0 +1,5 @@
+pyxmodel 1
+part cyl 0.0 1.20 0.0 0.46 2.40 0.46 0 0 0 8c603e bark -
+part box 0.0 2.55 0.0 2.45 1.35 2.45 0 12 0 58b448 leaves -
+part box 0.0 3.45 0.0 1.85 1.15 1.85 0 -18 0 6ec856 leaves -
+part box 0.0 4.20 0.0 1.05 0.80 1.05 0 24 0 86dc64 leaves -

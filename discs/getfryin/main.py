@@ -424,6 +424,8 @@ def _init():
 
 
 def start_shift():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     clear_fx()
     g.score = 0
     g.pans_served = 0
@@ -767,7 +769,7 @@ def _update():
 
     if g.state == "over":
         g.cam_focus_x = lerp(g.cam_focus_x, 0.35, d * 2.5)
-        if (btnp(4) or btnp(5)) and t() - g.over_t > 0.6:
+        if not challenge_mode() and (btnp(4) or btnp(5)) and t() - g.over_t > 0.6:
             sfx("order_bell", 0.75)
             start_shift()
         return
@@ -896,6 +898,9 @@ def _update():
                     g.best_pans = g.pans_served
                 music(None)
                 sfx("gameover", 0.88)
+                if challenge_mode():
+                    sc = int(round(min(6000.0, 5500.0 * (1.0 - math.exp(-g.score / 6500.0)))))
+                    challenge_submit(sc, str(g.pans_served) + " PANS")
             else:
                 next_order()
         return

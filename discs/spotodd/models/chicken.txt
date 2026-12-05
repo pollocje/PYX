@@ -1,0 +1,37 @@
+pyxmodel 1
+part ball 0 0.50 0.04 0.56 0.48 0.68 0 0 0 faf4e6 - body
+part wedge 0 0.69 0.42 0.26 0.30 0.28 10 0 0 ece2cc - body
+part box -0.30 0.52 0.04 0.10 0.26 0.42 0 0 10 f0e6d2 - wing_l
+part box 0.30 0.52 0.04 0.10 0.26 0.42 0 0 -10 f0e6d2 - wing_r
+part ball 0 0.78 -0.28 0.30 0.30 0.30 0 0 0 ffffff - head
+part cone 0 0.76 -0.49 0.14 0.22 0.14 -90 0 0 ffb824 - head
+part box 0 0.96 -0.28 0.07 0.14 0.22 0 0 0 e82828 - head
+part box 0 1.00 -0.22 0.07 0.12 0.12 0 0 0 e82828 - head
+part ball 0 0.66 -0.38 0.09 0.11 0.09 0 0 0 e82828 - head
+part ball -0.12 0.82 -0.36 0.07 0.07 0.07 0 0 0 181414 - head
+part ball 0.12 0.82 -0.36 0.07 0.07 0.07 0 0 0 181414 - head
+part box -0.13 0.18 0.02 0.07 0.30 0.07 0 0 0 f29b24 - leg_l
+part box -0.13 0.03 -0.05 0.14 0.06 0.20 0 0 0 f29b24 - leg_l
+part box 0.13 0.18 0.02 0.07 0.30 0.07 0 0 0 f29b24 - leg_r
+part box 0.13 0.03 -0.05 0.14 0.06 0.20 0 0 0 f29b24 - leg_r
+group body 0 0.46 0 -
+group head 0 0.64 -0.20 body
+group wing_l -0.26 0.58 0.02 body
+group wing_r 0.26 0.58 0.02 body
+group leg_l -0.13 0.32 0.02 -
+group leg_r 0.13 0.32 0.02 -
+anim strut 0.56 1
+key strut body 0 0 0 0 0 0 0
+key strut body 0.14 4 0 0 0 0.04 0
+key strut body 0.28 0 0 0 0 0 0
+key strut body 0.42 4 0 0 0 0.04 0
+key strut head 0 -6 0 0 0 0 0
+key strut head 0.28 22 0 0 0 0 0
+key strut wing_l 0 0 0 -10 0 0 0
+key strut wing_l 0.28 0 0 26 0 0 0
+key strut wing_r 0 0 0 10 0 0 0
+key strut wing_r 0.28 0 0 -26 0 0 0
+key strut leg_l 0 26 0 0 0 0 0
+key strut leg_l 0.28 -26 0 0 0 0 0
+key strut leg_r 0 -26 0 0 0 0 0
+key strut leg_r 0.28 26 0 0 0 0 0

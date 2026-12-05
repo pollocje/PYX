@@ -1,12 +1,11 @@
 # WATCH-ING
-# Crack open broken pocket watches, zoom in with your jeweler's loupe,
-# spot the jam or broken gear, click to fix it, and grab the next watch!
+# Crack open broken pocket watches, spot the jam or broken gear
+# (sometimes TWO issues in one watch!), click to fix, and grab the next watch!
 # Fix as many watches as you can in 30 seconds!
 #
 # Controls:
-#   Mouse: Move to aim, Left-Click to crack / fix / grab,
-#          Hold Right-Click or Scroll Wheel to zoom with the Loupe
-#   Keyboard/Pad: Arrows/WASD aim, Hold X/K to zoom Loupe, Z/Space/J crack/fix/grab
+#   Mouse: Move to aim, Left-Click to crack / fix / grab next watch
+#   Keyboard/Pad: Arrows/WASD aim, Space/Z/J crack / fix / grab next watch
 import math
 
 SHIFT_TIME = 30.0
@@ -218,50 +217,87 @@ def build_watch(watch_num, fixed_demo=False):
         gears.append(ng)
 
     w.gears = gears
-    w.jam = None
-    w.fault_type = "none"
-    w.fault_gear = None
+    w.issues = []
     w.fixed = fixed_demo
 
     if not fixed_demo and len(gears) > 1:
-        # Pick culprit gear (prefer non-center on later watches so you sweep the loupe!)
-        candidates = gears[1:] if len(gears) >= 4 else gears
-        culprit = candidates[int(rnd(len(candidates)))]
+        # ~1 in 3 watches have TWO things wrong with them!
+        num_issues = 2 if (len(gears) >= 4 and rnd(1.0) < (1.0 / 3.0)) else 1
+        candidates = gears[1:] if len(gears) >= 4 else list(gears)
+        used = []
 
-        # Choose fault type: jam or broken gear (plus unseated/loose gear from watch 3+)
-        roll = rnd(1.0)
-        if watch_num <= 2:
-            ftype = "jam" if (watch_num % 2 == 1) else "broken"
-        else:
-            if roll < 0.44:
-                ftype = "jam"
-            elif roll < 0.82:
-                ftype = "broken"
+        for idx in range(num_issues):
+            # Prefer a gear separated from already-faulty gears so both issues read clearly
+            pool = [c for c in candidates if c not in used]
+            if not pool:
+                break
+            if used:
+                far = []
+                for c in pool:
+                    ok_far = True
+                    for u in used:
+                        if math.sqrt((c.x - u.x) ** 2 + (c.z - u.z) ** 2) < 0.55:
+                            ok_far = False
+                            break
+                    if ok_far:
+                        far.append(c)
+                if far:
+                    pool = far
+            culprit = pool[int(rnd(len(pool)))]
+            used.append(culprit)
+
+            # Choose fault type: jam, broken gear, or loose unseated pinion
+            roll = rnd(1.0)
+            if watch_num <= 1 and idx == 0:
+                ftype = "jam" if (rnd(1.0) < 0.5) else "broken"
             else:
-                ftype = "loose"
+                if roll < 0.42:
+                    ftype = "jam"
+                elif roll < 0.78:
+                    ftype = "broken"
+                else:
+                    ftype = "loose"
+            # On 2-issue watches, slightly vary the second fault so combos feel distinct
+            if idx == 1 and len(w.issues) == 1 and ftype == w.issues[0].kind and rnd(1.0) < 0.65:
+                alts = [k for k in ("jam", "broken", "loose") if k != ftype]
+                ftype = alts[int(rnd(len(alts)))]
 
-        w.fault_type = ftype
-        w.fault_gear = culprit
-        culprit.fault = ftype
+            iss = Obj()
+            iss.kind = ftype
+            iss.gear = culprit
+            iss.jam = None
+            iss.fixed = False
+            culprit.fault = ftype
 
-        if ftype == "jam":
-            # Place rusty jammed screw right on the toothed rim facing inward/open space
-            ja = rnd(math.pi * 2.0)
-            jx = culprit.x + math.cos(ja) * culprit.r * 0.82
-            jz = culprit.z + math.sin(ja) * culprit.r * 0.82
-            if math.sqrt(jx * jx + jz * jz) > INNER_R - 0.12:
-                ja += math.pi
+            if ftype == "jam":
+                # Place rusty jammed screw right on the toothed rim facing open space
+                ja = rnd(math.pi * 2.0)
                 jx = culprit.x + math.cos(ja) * culprit.r * 0.82
                 jz = culprit.z + math.sin(ja) * culprit.r * 0.82
-            jm = Obj()
-            jm.x = jx
-            jm.z = jz
-            jm.ry = rnd(360.0)
-            jm.s = clamp(culprit.r * 0.92, 0.18, 0.27)
-            jm.removed = False
-            w.jam = jm
+                if math.sqrt(jx * jx + jz * jz) > INNER_R - 0.12:
+                    ja += math.pi
+                    jx = culprit.x + math.cos(ja) * culprit.r * 0.82
+                    jz = culprit.z + math.sin(ja) * culprit.r * 0.82
+                jm = Obj()
+                jm.x = jx
+                jm.z = jz
+                jm.ry = rnd(360.0)
+                jm.s = clamp(culprit.r * 0.95, 0.19, 0.28)
+                iss.jam = jm
+
+            w.issues.append(iss)
 
     return w
+
+
+def count_unfixed(w):
+    if w is None:
+        return 0
+    n = 0
+    for iss in w.issues:
+        if not iss.fixed:
+            n += 1
+    return n
 
 
 def show_popup(msg, sub, col, dur=0.95):
@@ -277,7 +313,6 @@ def _init():
     stop_sounds()
     g.state = "title"
     g.lamp = map_thing("lamp")
-    g.loupe_rest = map_thing("loupe_rest")
     g.tray_in = map_thing("tray_in")
     g.tray_out = map_thing("tray_out")
 
@@ -288,15 +323,11 @@ def _init():
     g.last_my = mouse_y() if HAS_MOUSE else 120.0
     g.using_mouse = HAS_MOUSE
 
-    # Camera & Loupe state
-    g.cam_pos = (0.0, 4.55, 2.45)
-    g.cam_tgt = (0.0, 0.20, 0.0)
-    g.cam_fov = 46.0
-    g.zoom = 0.0          # 0.0 = bench view, 1.0 = full loupe zoom
-    g.zoom_toggle = False
-    g.was_zoomed = False
-    g.pan_x = 0.0
-    g.pan_z = 0.0
+    # Camera state
+    g.cam_pos = (0.0, 4.15, 2.05)
+    g.cam_tgt = (0.0, 0.18, 0.04)
+    g.cam_fov = 44.0
+    g.wide_cam = 0.0
 
     # Tool & feedback juice
     g.pinch_t = -10.0
@@ -335,7 +366,7 @@ def _init():
     g.watch_z = 0.0
     g.watch_y = WATCH_Y
     g.hovered_gear = None
-    g.hovered_jam = False
+    g.hovered_jam = None
     g.aim_wx = 0.0
     g.aim_wz = 0.0
 
@@ -348,7 +379,6 @@ def spawn_next_watch():
     g.phase_t = 0.0
     g.lid_mode = "closed"
     g.lid_t = 0.0
-    g.zoom_toggle = False
     g.watch_x = -4.1
     g.watch_z = 0.1
     g.watch_y = 0.25
@@ -356,6 +386,8 @@ def spawn_next_watch():
 
 
 def start_shift():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     clear_fx()
     g.state = "play"
     g.time_left = SHIFT_TIME
@@ -366,18 +398,15 @@ def start_shift():
     g.best_streak = 0
     g.wrong_clicks = 0
     g.fix_hits = 0
-    g.zoom = 0.0
-    g.zoom_toggle = False
-    g.was_zoomed = False
-    g.pan_x = 0.0
-    g.pan_z = 0.0
+    g.wide_cam = 1.0
     g.shake = 0.0
     g.flash = 0.0
     g.last_sec_beep = 6
     g.tick_acc = 0.0
+    g.spark_idx = 0
     music("workshop_bgm", 0.50)
     spawn_next_watch()
-    show_popup("SHIFT START!", "CRACK OPEN & USE LOUPE", 0xffd858, 1.35)
+    show_popup("SHIFT START!", "CRACK OPEN & FIX THE GEARS!", 0xffd858, 1.35)
 
 
 def crack_watch():
@@ -386,31 +415,28 @@ def crack_watch():
     g.lid_mode = "open"
     g.lid_t = 0.0
     g.shake = 0.14
-    g.pop_t = -10.0  # clear start banner so lens stays unobstructed
+    g.pop_t = -10.0  # clear start banner so watch stays unobstructed
     sfx("crack", 0.95)
     sfx("crack_ping", 0.80)
     burst("crack_dust", 0.0, WATCH_Y + 0.42, 0.0)
 
 
-def fix_current_watch():
+def fix_issue(iss):
     w = g.watch
-    w.fixed = True
-    if w.fault_gear is not None:
-        w.fault_gear.fixed = True
-        fx_x = w.fault_gear.x
-        fx_z = w.fault_gear.z
-    else:
-        fx_x, fx_z = 0.0, 0.0
+    iss.fixed = True
+    iss.gear.fault = None
+    iss.gear.fixed = True
+    fx_x = iss.gear.x
+    fx_z = iss.gear.z
 
-    if w.fault_type == "jam":
-        if w.jam is not None:
-            w.jam.removed = True
-            fx_x, fx_z = w.jam.x, w.jam.z
+    if iss.kind == "jam":
+        if iss.jam is not None:
+            fx_x, fx_z = iss.jam.x, iss.jam.z
         sfx("fix_jam", 0.95)
         burst("jam_pop", fx_x, GEAR_Y + 0.12, fx_z)
         burst("fix_gold", fx_x, GEAR_Y + 0.15, fx_z)
         label = "JAM CLEARED!"
-    elif w.fault_type == "broken":
+    elif iss.kind == "broken":
         sfx("fix_gear", 0.95)
         burst("fix_gold", fx_x, GEAR_Y + 0.15, fx_z)
         label = "GEAR REPLACED!"
@@ -419,8 +445,19 @@ def fix_current_watch():
         burst("fix_gold", fx_x, GEAR_Y + 0.15, fx_z)
         label = "PINION SEATED!"
 
-    g.fixed_count += 1
     g.fix_hits += 1
+    rem = count_unfixed(w)
+    if rem > 0:
+        # Still another issue left on this watch!
+        g.shake = 0.08
+        g.flash = 0.12
+        g.flash_col = 0x8cd4f8
+        show_popup(label, str(rem) + " MORE ISSUE LEFT!", 0xffe066, 0.95)
+        return
+
+    # All issues on this watch are fixed!
+    w.fixed = True
+    g.fixed_count += 1
     g.streak += 1
     if g.streak > g.best_streak:
         g.best_streak = g.streak
@@ -429,7 +466,6 @@ def fix_current_watch():
 
     g.phase = "fixed_spin"
     g.phase_t = 0.0
-    g.zoom_toggle = False
     g.shake = 0.10
     g.flash = 0.18
     g.flash_col = 0xffe066
@@ -468,20 +504,9 @@ def update_cursor(d):
     ky = (1.0 if btn(3) else 0.0) - (1.0 if btn(2) else 0.0)
     if kx != 0.0 or ky != 0.0:
         g.using_mouse = False
-        spd = 135.0 if g.zoom > 0.4 else 185.0
+        spd = 185.0
         g.cur_x = clamp(g.cur_x + kx * spd * d, 12.0, 308.0)
         g.cur_y = clamp(g.cur_y + ky * spd * d, 16.0, 224.0)
-
-
-def want_loupe():
-    if g.state != "play" or g.phase != "inspect":
-        return False
-    # Hold Right-Click OR Hold X/K OR toggled via wheel/HUD button
-    if btn(5):
-        return True
-    if HAS_MOUSE and mouse_btn(1):
-        return True
-    return g.zoom_toggle
 
 
 def update_camera(d):
@@ -496,55 +521,22 @@ def update_camera(d):
         # Glide toward the FIXED tray to admire all repaired watches
         el = min(1.0, (t() - g.over_t) * 0.9)
         f = smoothstep(el)
-        g.cam_pos = (lerp(0.0, 2.75, f), lerp(4.55, 3.75, f), lerp(2.45, 3.45, f))
+        g.cam_pos = (lerp(0.0, 2.75, f), lerp(4.15, 3.75, f), lerp(2.05, 3.45, f))
         g.cam_tgt = (lerp(0.0, 2.85, f), 0.24, 0.15)
         g.cam_fov = 46.0
         return
 
-    zoom_on = want_loupe()
-    if zoom_on and not g.was_zoomed:
-        sfx("loupe_in", 0.72)
-    elif not zoom_on and g.was_zoomed:
-        sfx("loupe_out", 0.60)
-    g.was_zoomed = zoom_on
-
-    target_z = 1.0 if zoom_on else 0.0
-    g.zoom = lerp(g.zoom, target_z, min(1.0, d * 13.0))
-
-    # Pan loupe smoothly across the open watch face based on cursor position
-    if g.zoom > 0.02:
-        nx = clamp((g.cur_x - 160.0) / 115.0, -1.0, 1.0)
-        nz = clamp((g.cur_y - 120.0) / 92.0, -1.0, 1.0)
-        tgt_px = nx * 1.24
-        tgt_pz = nz * 1.24
-    else:
-        tgt_px = 0.0
-        tgt_pz = 0.0
-    g.pan_x = lerp(g.pan_x, tgt_px, min(1.0, d * 14.0))
-    g.pan_z = lerp(g.pan_z, tgt_pz, min(1.0, d * 14.0))
-
-    zf = smoothstep(g.zoom)
     # Pull back gracefully when grabbing/stacking watches so both trays are visible!
     wide = 1.0 if g.phase in ("need_grab", "slide_out", "grab_in") else 0.0
-    if not hasattr(g, "wide_cam"):
-        g.wide_cam = 0.0
     g.wide_cam = lerp(g.wide_cam, wide, min(1.0, d * 8.0))
     wf = smoothstep(g.wide_cam)
 
-    # Bench view vs wide tray view vs tight 2.5X Loupe inspection view
+    # Crisp close bench inspection view vs wide tray view
     bx = 0.0
-    by = lerp(4.65, 5.85, wf)
-    bz = lerp(2.35, 4.35, wf)
-    btx, bty, btz = 0.0, 0.18, lerp(0.05, 0.12, wf)
-    bfov = lerp(46.0, 56.0, wf)
-
-    lx = g.pan_x
-    ly = 2.65
-    lz = g.pan_z + 0.44
-    ltx = g.pan_x
-    lty = GEAR_Y
-    ltz = g.pan_z
-    lfov = 27.5
+    by = lerp(4.15, 5.85, wf)
+    bz = lerp(2.05, 4.35, wf)
+    btx, bty, btz = 0.0, 0.18, lerp(0.04, 0.12, wf)
+    bfov = lerp(44.0, 56.0, wf)
 
     sx = 0.0
     sy = 0.0
@@ -552,9 +544,9 @@ def update_camera(d):
         sx = (rnd(2.0) - 1.0) * g.shake * 0.25
         sy = (rnd(2.0) - 1.0) * g.shake * 0.18
 
-    g.cam_pos = (lerp(bx, lx, zf) + sx, lerp(by, ly, zf) + sy, lerp(bz, lz, zf))
-    g.cam_tgt = (lerp(btx, ltx, zf) + sx * 0.4, lerp(bty, lty, zf), lerp(btz, ltz, zf))
-    g.cam_fov = lerp(bfov, lfov, zf)
+    g.cam_pos = (bx + sx, by + sy, bz)
+    g.cam_tgt = (btx + sx * 0.4, bty, btz)
+    g.cam_fov = bfov
 
 
 def update_gears(d):
@@ -562,84 +554,92 @@ def update_gears(d):
     if w is None:
         return
     now = t()
+    active_issues = [iss for iss in w.issues if not iss.fixed]
+    has_jam = False
+    has_broken = False
+    for iss in active_issues:
+        if iss.kind == "jam":
+            has_jam = True
+        elif iss.kind == "broken":
+            has_broken = True
+
     for gr in w.gears:
-        if w.fixed:
+        if w.fixed or not active_issues:
             # Smooth gleaming synchronized rotation!
             gr.angle += gr.omega * 1.55 * d
-        elif w.fault_type == "jam":
+        elif gr.fault == "broken":
+            # Broken gear slips and kicks erratically!
+            if math.sin(now * 8.5) > 0.25:
+                gr.angle += gr.omega * 0.35 * d
+            else:
+                gr.angle -= gr.omega * 0.20 * d
+        elif gr.fault == "loose":
+            # Unseated gear spins chaotically fast & rattles
+            gr.angle += gr.omega * 1.8 * d
+        elif has_jam:
             # Whole movement strains & buzzes against the jam!
             buzz = math.sin(now * 44.0 + gr.phase * 0.2) * 2.2
             gr.angle += buzz * d * 2.0
-        elif w.fault_type == "broken":
-            if gr.fault == "broken":
-                # Broken gear slips and kicks erratically!
-                if math.sin(now * 8.5) > 0.25:
-                    gr.angle += gr.omega * 0.35 * d
-                else:
-                    gr.angle -= gr.omega * 0.20 * d
-            else:
-                # Healthy gears stutter unevenly as they lose engagement
-                stutter = 0.55 + 0.45 * math.sin(now * 8.5)
-                gr.angle += gr.omega * stutter * d
-        elif w.fault_type == "loose":
-            if gr.fault == "loose":
-                # Unseated gear spins chaotically fast & rattles
-                gr.angle += gr.omega * 1.8 * d
-            else:
-                gr.angle += gr.omega * 0.45 * d
+        elif has_broken:
+            # Healthy gears stutter unevenly as they lose engagement
+            stutter = 0.55 + 0.45 * math.sin(now * 8.5)
+            gr.angle += gr.omega * stutter * d
+        else:
+            gr.angle += gr.omega * 0.45 * d
 
-    # Emit subtle friction sparks on the faulty part during inspection
-    if g.state == "play" and g.phase == "inspect" and not w.fixed:
+    # Emit subtle friction sparks across all remaining faulty parts during inspection
+    if g.state == "play" and g.phase == "inspect" and active_issues:
         g.spark_acc += d
-        interval = 0.28 if g.zoom > 0.4 else 0.72
+        interval = 0.42 if len(active_issues) > 1 else 0.58
         if g.spark_acc >= interval:
             g.spark_acc = 0.0
-            if w.fault_type == "jam" and w.jam is not None:
-                burst("friction_spark", w.jam.x, GEAR_Y + 0.14, w.jam.z)
-            elif w.fault_gear is not None:
-                burst("friction_spark", w.fault_gear.x, GEAR_Y + 0.12, w.fault_gear.z)
+            if not hasattr(g, "spark_idx"):
+                g.spark_idx = 0
+            iss = active_issues[g.spark_idx % len(active_issues)]
+            g.spark_idx += 1
+            if iss.kind == "jam" and iss.jam is not None:
+                burst("friction_spark", iss.jam.x, GEAR_Y + 0.14, iss.jam.z)
+            else:
+                burst("friction_spark", iss.gear.x, GEAR_Y + 0.12, iss.gear.z)
 
 
 def find_hover_target(wx, wz):
     w = g.watch
     if w is None or g.phase != "inspect":
-        return (None, False)
-    # Check jam first if present
-    if w.fault_type == "jam" and w.jam is not None and not w.jam.removed:
-        dj = math.sqrt((wx - w.jam.x) ** 2 + (wz - w.jam.z) ** 2)
-        if dj <= 0.30:
-            return (w.fault_gear, True)
+        return (None, None)
+    # Check active jams first
+    best_jam = None
+    best_jd = 999.0
+    for iss in w.issues:
+        if not iss.fixed and iss.kind == "jam" and iss.jam is not None:
+            dj = math.sqrt((wx - iss.jam.x) ** 2 + (wz - iss.jam.z) ** 2)
+            if dj <= 0.32 and dj < best_jd:
+                best_jd = dj
+                best_jam = iss
+    if best_jam is not None:
+        return (best_jam.gear, best_jam.jam)
+
     best = None
     best_d = 999.0
     for gr in w.gears:
         d = math.sqrt((wx - gr.x) ** 2 + (wz - gr.z) ** 2)
-        hit_r = max(gr.r * 1.12, 0.22)
+        hit_r = max(gr.r * 1.15, 0.23)
         if d <= hit_r and d < best_d:
             best_d = d
             best = gr
-    return (best, False)
-
-
-def on_loupe_hud_btn(sx, sy):
-    return sx >= 238 and sx <= 314 and sy >= 216 and sy <= 235
+    return (best, None)
 
 
 def handle_click():
     g.pinch_t = t()
-    sx, sy = g.cur_x, g.cur_y
 
     if g.state == "title":
         start_shift()
         return
 
     if g.state == "over":
-        if t() - g.over_t > 0.55:
+        if not challenge_mode() and t() - g.over_t > 0.55:
             start_shift()
-        return
-
-    # Clicking the HUD LOUPE toggle button during inspect
-    if g.phase == "inspect" and g.using_mouse and on_loupe_hud_btn(sx, sy):
-        g.zoom_toggle = not g.zoom_toggle
         return
 
     if g.phase == "need_grab":
@@ -654,39 +654,39 @@ def handle_click():
         return
 
     if g.phase == "inspect":
-        # Check if clicking on the physical 3D loupe resting on the mat while unzoomed
-        if g.zoom < 0.2 and g.loupe_rest is not None:
-            dl = math.sqrt((g.aim_wx - g.loupe_rest.x) ** 2 + (g.aim_wz - g.loupe_rest.z) ** 2)
-            if dl < 0.72:
-                g.zoom_toggle = True
-                return
-
         w = g.watch
         wx, wz = g.aim_wx, g.aim_wz
 
-        # Generous check for jam or faulty gear!
-        if w.fault_type == "jam" and w.jam is not None and not w.jam.removed:
-            dj = math.sqrt((wx - w.jam.x) ** 2 + (wz - w.jam.z) ** 2)
-            dg = math.sqrt((wx - w.fault_gear.x) ** 2 + (wz - w.fault_gear.z) ** 2)
-            if dj <= 0.34 or dg <= max(w.fault_gear.r * 1.15, 0.26):
-                fix_current_watch()
-                return
+        # Find the closest unfixed issue under the click (generous hit radius!)
+        best_iss = None
+        best_d = 999.0
+        for iss in w.issues:
+            if iss.fixed:
+                continue
+            if iss.kind == "jam" and iss.jam is not None:
+                dj = math.sqrt((wx - iss.jam.x) ** 2 + (wz - iss.jam.z) ** 2)
+                dg = math.sqrt((wx - iss.gear.x) ** 2 + (wz - iss.gear.z) ** 2)
+                if dj <= 0.36 or dg <= max(iss.gear.r * 1.18, 0.27):
+                    d = min(dj, dg)
+                    if d < best_d:
+                        best_d = d
+                        best_iss = iss
+            else:
+                dg = math.sqrt((wx - iss.gear.x) ** 2 + (wz - iss.gear.z) ** 2)
+                if dg <= max(iss.gear.r * 1.20, 0.27):
+                    if dg < best_d:
+                        best_d = dg
+                        best_iss = iss
 
-        if w.fault_gear is not None and w.fault_type in ("broken", "loose"):
-            dg = math.sqrt((wx - w.fault_gear.x) ** 2 + (wz - w.fault_gear.z) ** 2)
-            if dg <= max(w.fault_gear.r * 1.18, 0.26):
-                fix_current_watch()
-                return
+        if best_iss is not None:
+            fix_issue(best_iss)
+            return
 
-        # Otherwise, did they click a DIFFERENT (healthy) gear inside the watch?
+        # Otherwise, did they click a healthy gear inside the watch?
         if g.hovered_gear is not None:
             register_wrong_click(g.hovered_gear.x, g.hovered_gear.z)
         else:
-            # Clicked empty watch metal or outside: tiny gentle clink, hint to zoom if unzoomed
             sfx("tick", 0.55)
-            if g.zoom < 0.3 and math.sqrt(wx * wx + wz * wz) < 1.6:
-                hint = "RIGHT-CLICK / X TO ZOOM" if HAS_MOUSE else ("HOLD X OR TAB TO ZOOM" if HAS_KEY else "HOLD X / K TO ZOOM")
-                show_popup("USE LOUPE!", hint, 0xffd858, 0.85)
 
 
 def _update():
@@ -696,24 +696,9 @@ def _update():
 
     update_cursor(d)
 
-    # Mouse scroll wheel or TAB key toggles loupe zoom cleanly
-    if g.state == "play" and g.phase == "inspect":
-        if HAS_MOUSE:
-            wh = mouse_wheel()
-            if wh > 0.1:
-                g.zoom_toggle = True
-            elif wh < -0.1:
-                g.zoom_toggle = False
-        if HAS_KEY and keyp("tab"):
-            g.zoom_toggle = not g.zoom_toggle
-
     # Update camera first so aim raycast matches this frame's view
     update_camera(d)
-    if g.zoom > 0.35 and g.phase == "inspect":
-        # When peering through the loupe, the optical center crosshair IS your surgical aim!
-        g.aim_wx, g.aim_wz = g.pan_x, g.pan_z
-    else:
-        g.aim_wx, g.aim_wz = screen_to_plane(g.cur_x, g.cur_y, GEAR_Y)
+    g.aim_wx, g.aim_wz = screen_to_plane(g.cur_x, g.cur_y, GEAR_Y)
     g.hovered_gear, g.hovered_jam = find_hover_target(g.aim_wx, g.aim_wz)
 
     # Trigger action via Left-Click or Z/Space/J
@@ -736,7 +721,7 @@ def _update():
             g.tick_acc -= tick_step
             g.tick_odd = not g.tick_odd
             if g.phase == "inspect" and not g.watch.fixed:
-                sfx("tick" if g.tick_odd else "tock", 0.38 if g.zoom > 0.4 else 0.22)
+                sfx("tick" if g.tick_odd else "tock", 0.26)
 
         sec_rem = int(math.ceil(g.time_left))
         if sec_rem <= 5 and sec_rem >= 1 and sec_rem < g.last_sec_beep:
@@ -773,10 +758,11 @@ def _update():
         if g.time_left <= 0.0:
             g.state = "over"
             g.over_t = t()
-            g.zoom = 0.0
-            g.zoom_toggle = False
             music(None)
             sfx("bell", 0.95)
+            if challenge_mode():
+                sc = int(round(min(6000.0, g.fixed_count * 360.0 + g.best_streak * 50.0)))
+                challenge_submit(sc, str(g.fixed_count) + " WATCHES")
 
     update_gears(d)
 
@@ -814,11 +800,12 @@ def draw_watch_interior(w, ox, oy, oz):
             # Authentic Swiss crimson ruby jewel bearing at the axle!
             cyl(gx, gy + 0.06, gz, clamp(gr.r * 0.20, 0.038, 0.072), 0.055, 0xd8284c)
 
-    # Draw the wedged rusty screw JAM if present!
-    if w.fault_type == "jam" and w.jam is not None and not w.jam.removed:
-        jm = w.jam
-        jiggle = math.sin(now * 48.0) * 2.5
-        model("jam_debris", ox + jm.x, oy + GEAR_Y - 0.02, oz + jm.z, s=jm.s, ry=jm.ry + jiggle, color=0xffffff)
+    # Draw every active wedged rusty screw JAM!
+    for iss in w.issues:
+        if not iss.fixed and iss.kind == "jam" and iss.jam is not None:
+            jm = iss.jam
+            jiggle = math.sin(now * 48.0 + jm.ry) * 2.5
+            model("jam_debris", ox + jm.x, oy + GEAR_Y - 0.02, oz + jm.z, s=jm.s, ry=jm.ry + jiggle, color=0xffffff)
 
 
 def draw_trays():
@@ -854,64 +841,6 @@ def draw_trays():
             model("watch_mini", tx + dx, ly, tz + dz, s=0.82, ry=(idx * 27) % 360, color=col)
 
 
-def draw_loupe_vignette():
-    # Crisp 2D brass circular jeweler's loupe aperture (smooth 2px scanlines!)
-    if g.zoom < 0.05:
-        return
-    zf = smoothstep(g.zoom)
-    r_inner = lerp(210.0, 92.0, zf)
-    r_outer = r_inner + 9.0
-    cx = 160.0
-    cy = 120.0
-    step = 2
-    for y in range(0, 240, step):
-        dy = (y + 1.0) - cy
-        if abs(dy) >= r_outer:
-            rect(0, y, 320, step, 0x0b0e16)
-        else:
-            dx_out = math.sqrt(max(0.0, r_outer * r_outer - dy * dy))
-            x_lo = int(cx - dx_out)
-            x_ro = int(cx + dx_out)
-            if x_lo > 0:
-                rect(0, y, x_lo, step, 0x0b0e16)
-            if x_ro < 320:
-                rect(x_ro, y, 320 - x_ro, step, 0x0b0e16)
-
-            # Smooth vertical antique-brass shading across the bezel ring
-            if dy < -52.0:
-                rim_l, rim_r = 0xf4d274, 0xd8ae4e
-            elif dy < -10.0:
-                rim_l, rim_r = 0xe4ba58, 0xc2923c
-            elif dy < 44.0:
-                rim_l, rim_r = 0xc6943c, 0xa27428
-            else:
-                rim_l, rim_r = 0xa27428, 0x825a1c
-
-            if abs(dy) >= r_inner:
-                rect(max(0, x_lo), y, min(320, x_ro) - max(0, x_lo), step, rim_l)
-            else:
-                dx_in = math.sqrt(max(0.0, r_inner * r_inner - dy * dy))
-                x_li = int(cx - dx_in)
-                x_ri = int(cx + dx_in)
-                rect(max(0, x_lo), y, max(1, x_li - max(0, x_lo)), step, rim_l)
-                rect(x_ri, y, max(1, min(320, x_ro) - x_ri), step, rim_r)
-                # Crisp dark machined inner bezel lip
-                rect(x_li, y, 2, step, 0x241a10)
-                rect(x_ri - 2, y, 2, step, 0x241a10)
-
-    if zf > 0.55:
-        # Center optical crosshair (your surgical click point while zoomed!)
-        rect(152, 119, 6, 2, 0x80dcff)
-        rect(163, 119, 6, 2, 0x80dcff)
-        rect(159, 112, 2, 6, 0x80dcff)
-        rect(159, 123, 2, 6, 0x80dcff)
-        rect(159, 119, 2, 2, 0xffe066)
-        # Subtle lens glint arc top-left
-        rect(104, 54, 14, 2, 0x98e4ff)
-        rect(98, 58, 8, 2, 0x98e4ff)
-        text("LOUPE 2.5X", 125, 224, 0xf2ca62)
-
-
 def draw_cursor_and_brackets():
     if g.state != "play":
         return
@@ -920,14 +849,14 @@ def draw_cursor_and_brackets():
     # (never reveals whether it is faulty — YOU decide by inspecting!)
     if g.phase == "inspect":
         target_pt = None
-        if g.hovered_jam and g.watch.jam is not None:
-            target_pt = world_to_screen(g.watch.jam.x, GEAR_Y + 0.08, g.watch.jam.z)
+        if g.hovered_jam is not None:
+            target_pt = world_to_screen(g.hovered_jam.x, GEAR_Y + 0.08, g.hovered_jam.z)
         elif g.hovered_gear is not None:
             target_pt = world_to_screen(g.hovered_gear.x, GEAR_Y + 0.08, g.hovered_gear.z)
         if target_pt is not None:
             bx = int(target_pt[0])
             by = int(target_pt[1])
-            s = 14 if g.zoom > 0.4 else 8
+            s = 9
             col = 0xfff0a0
             rect(bx - s, by - s, 4, 1, col)
             rect(bx - s, by - s, 1, 4, col)
@@ -938,15 +867,13 @@ def draw_cursor_and_brackets():
             rect(bx + s - 3, by + s, 4, 1, col)
             rect(bx + s, by + s - 3, 1, 4, col)
 
-    # Only draw floating cursor crosshair when NOT in full loupe lens (in loupe mode, center reticle is your aim!)
-    if g.zoom <= 0.35 or g.phase != "inspect":
-        cx = int(g.cur_x)
-        cy = int(g.cur_y)
-        rect(cx - 5, cy, 3, 1, 0xffffff)
-        rect(cx + 3, cy, 3, 1, 0xffffff)
-        rect(cx, cy - 5, 1, 3, 0xffffff)
-        rect(cx, cy + 3, 1, 3, 0xffffff)
-        rect(cx, cy, 1, 1, 0xffd040)
+    cx = int(g.cur_x)
+    cy = int(g.cur_y)
+    rect(cx - 5, cy, 3, 1, 0xffffff)
+    rect(cx + 3, cy, 3, 1, 0xffffff)
+    rect(cx, cy - 5, 1, 3, 0xffffff)
+    rect(cx, cy + 3, 1, 3, 0xffffff)
+    rect(cx, cy, 1, 1, 0xffd040)
 
 
 def draw_centered_text(s, y, col, shadow=True):
@@ -966,13 +893,13 @@ def draw_hud():
 
         rect(26, 152, 268, 74, 0x10141e)
         rect(26, 152, 268, 1, 0x6c7c98)
-        draw_centered_text("CRACK WATCH  ->  ZOOM LOUPE  ->  FIX!", 160, 0x70f098)
+        draw_centered_text("CRACK WATCH  ->  SPOT & FIX  ->  NEXT!", 160, 0x70f098)
         if HAS_MOUSE:
             draw_centered_text("L-CLICK: CRACK / FIX / GRAB NEXT", 177, 0xd8dce6)
-            draw_centered_text("R-CLICK or WHEEL (or X): LOUPE ZOOM", 192, 0x8cd4f8)
+            draw_centered_text("WATCH OUT: SOME HAVE 2 ISSUES!", 192, 0xf4b266)
         else:
-            draw_centered_text("ARROWS/WASD: AIM   X/K: LOUPE ZOOM", 177, 0x8cd4f8)
-            draw_centered_text("SPACE / Z: CRACK / FIX / GRAB NEXT", 192, 0xd8dce6)
+            draw_centered_text("ARROWS/WASD: AIM   SPACE/Z: FIX", 177, 0x8cd4f8)
+            draw_centered_text("WATCH OUT: SOME HAVE 2 ISSUES!", 192, 0xf4b266)
         if int(t() * 2.5) % 2 == 0:
             draw_centered_text("CLICK OR PRESS SPACE TO START", 209, 0xffe066)
         if g.best_fixed > 0:
@@ -1019,18 +946,21 @@ def draw_hud():
             rect(44, 204, 232, 2, 0x70f098)
             prompt = "CLICK / SPACE: GRAB NEXT WATCH!" if HAS_MOUSE else "SPACE / Z: GRAB NEXT WATCH!"
             draw_centered_text(prompt, 211, 0x70f098)
-        elif g.phase == "inspect" and g.zoom < 0.35:
-            rect(6, 216, 222, 19, 0x10141e)
-            text("FIND JAM OR BROKEN GEAR!", 12, 219, 0xd8e2f0)
-            # Clickable LOUPE toggle pill on bottom right
-            rect(238, 216, 76, 19, 0x2c425c)
-            rect(238, 216, 76, 1, 0x8cd4f8)
-            text("LOUPE [R]" if HAS_MOUSE else "LOUPE [X]", 244, 219, 0xffe066)
-        elif g.phase == "inspect" and g.zoom >= 0.35:
-            # Clickable EXIT LOUPE pill
-            rect(238, 216, 76, 19, 0x463218)
-            rect(238, 216, 76, 1, 0xffe066)
-            text("OUT  [R]" if HAS_MOUSE else "OUT  [X]", 246, 219, 0xffe066)
+        elif g.phase == "inspect":
+            rem = count_unfixed(g.watch)
+            total = len(g.watch.issues) if g.watch is not None else 1
+            if total >= 2 and rem >= 2:
+                rect(38, 212, 244, 21, 0x261614)
+                rect(38, 212, 244, 1, 0xffa848)
+                draw_centered_text("2 ISSUES! FIX BOTH GEARS/JAMS!", 216, 0xffc858)
+            elif total >= 2 and rem == 1:
+                rect(46, 212, 228, 21, 0x12222c)
+                rect(46, 212, 228, 1, 0x8cd4f8)
+                draw_centered_text("1 MORE ISSUE LEFT TO FIX!", 216, 0x8cd4f8)
+            else:
+                rect(48, 212, 224, 21, 0x10141e)
+                rect(48, 212, 224, 1, 0x6c7c98)
+                draw_centered_text("CLICK THE JAM OR BROKEN GEAR!", 216, 0xd8e2f0)
 
         # Center popup feedback (JAM CLEARED / GEAR REPLACED / WRONG GEAR)
         pop_age = t() - g.pop_t
@@ -1098,12 +1028,6 @@ def _draw():
 
     draw_trays()
 
-    # Physical 3D Loupe resting on mat (lifts up smoothly when you zoom in!)
-    if g.loupe_rest is not None and g.zoom < 0.85:
-        lift = smoothstep(g.zoom) * 2.4
-        model("loupe", g.loupe_rest.x, g.loupe_rest.y + lift, g.loupe_rest.z,
-              s=0.95, ry=g.loupe_rest.yaw + g.zoom * 40.0)
-
     # Current active pocket watch on the bench (or flying in/out)
     if g.watch is not None and g.phase != "need_grab":
         w = g.watch
@@ -1132,14 +1056,13 @@ def _draw():
     if g.state == "play" and g.phase in ("closed", "inspect"):
         pinch_age = t() - g.pinch_t
         tz_y = (WATCH_Y + 0.54) if g.phase == "closed" else (GEAR_Y + 0.14)
-        tz_s = 0.62 if g.zoom > 0.45 else 0.92
+        tz_s = 0.88
         if pinch_age < 0.16:
             model("tweezers", g.aim_wx, tz_y, g.aim_wz, s=tz_s, ry=0.0, anim="pinch", t=pinch_age)
         else:
             model("tweezers", g.aim_wx, tz_y, g.aim_wz, s=tz_s, ry=0.0)
 
-    # 2D Loupe optical vignette + reticle + HUD
-    draw_loupe_vignette()
+    # Reticle + HUD
     draw_cursor_and_brackets()
 
     # Screen flash border on fix / wrong click

@@ -22,8 +22,17 @@ CONTACT = 0.12       # seconds from pressing swing until the bat is over the pla
 WINDOW = 0.14        # how early/late you can be and still hit it
 RELEASE = 0.75       # when the pitcher lets go, in the "pitch" animation
 OUTS = 10
+CHALLENGE_STRIKES = 3
 FEET = 4.2           # world units -> feet, for the distance readout
 AUTO_SWING = False   # True = the CPU swings for you (handy for testing)
+
+
+def max_outs():
+    return CHALLENGE_STRIKES if challenge_mode() else OUTS
+
+
+def out_word():
+    return "strike" if challenge_mode() else "out"
 
 
 class Game:
@@ -226,20 +235,21 @@ def finish():
         say("HOME RUN!", str(feet) + " FT", 0xffd040)
     else:
         g.outs += 1
+        ow = out_word() + " " + str(g.outs)
         if not g.land_fair:
-            say("FOUL BALL", "out " + str(g.outs), 0xc0cbdc)
+            say("FOUL BALL", ow, 0xc0cbdc)
         elif g.ground_rule:
-            say("BOUNCED OVER", "doesn't count - out " + str(g.outs), 0xe8a040)
+            say("BOUNCED OVER", "doesn't count - " + ow, 0xe8a040)
         elif g.comeback:
-            say("OFF THE PITCHER!", "out " + str(g.outs), 0xe8a040)
+            say("OFF THE PITCHER!", ow, 0xe8a040)
         elif g.wall:
-            say("OFF THE WALL!", "so close - out " + str(g.outs), 0xe8a040)
+            say("OFF THE WALL!", "so close - " + ow, 0xe8a040)
         elif g.launch > 50:
-            say("POP OUT", "out " + str(g.outs), 0xc0cbdc)
+            say("POP OUT", ow, 0xc0cbdc)
         elif g.land_d < 38:
-            say("GROUND OUT", "out " + str(g.outs), 0xc0cbdc)
+            say("GROUND OUT", ow, 0xc0cbdc)
         else:
-            say("FLY OUT", str(feet) + " FT - out " + str(g.outs), 0xc0cbdc)
+            say("FLY OUT", str(feet) + " FT - " + ow, 0xc0cbdc)
         sfx("out")
     g.state = "result"
     g.timer = 0.0
@@ -247,7 +257,7 @@ def finish():
 
 def strike_out(msg):
     g.outs += 1
-    say(msg, "out " + str(g.outs), 0xc84a3a)
+    say(msg, out_word() + " " + str(g.outs), 0xc84a3a)
     sfx("out")
     g.state = "result"
     g.timer = 0.0
@@ -261,7 +271,11 @@ def _update():
     if g.state == "title" or g.state == "over":
         if btnp(4):
             if g.state == "over":
+                if challenge_mode():
+                    return
                 _init()
+            if challenge_mode():
+                seed_rnd(challenge_seed())
             start_pitch()
         return
 
@@ -297,9 +311,13 @@ def _update():
             track_ball()                           # it keeps rolling
         wait = 3.0 if g.homer and g.msg == "HOME RUN!" else 2.2
         if g.timer > wait or (g.timer > 0.6 and btnp(4)):
-            if g.outs >= OUTS:
+            if g.outs >= max_outs():
                 g.state = "over"
                 say("GAME OVER", str(g.homers) + " HOME RUNS", 0xffd040)
+                if challenge_mode():
+                    sc = min(6000, g.homers * 320 + int(g.best * 1.4)) if g.homers > 0 else int(g.best * 0.5)
+                    detail = str(g.homers) + " HR" + (" " + str(g.best) + "FT" if g.best > 0 else "")
+                    challenge_submit(sc, detail)
             else:
                 start_pitch()
 
@@ -377,8 +395,11 @@ def _draw():
             plane(b[0], floor + 0.06, b[2], 0.3, 0.3, 0x2a3a2a, tex=False)
 
     # HUD
-    rect(4, 4, 140, 16, 0x1c2238)
-    text("HR " + str(g.homers) + "   OUTS " + str(g.outs) + "/" + str(OUTS), 9, 6, 0xffd040)
+    lim = max_outs()
+    hud_lbl = "STRIKES " if challenge_mode() else "OUTS "
+    hud_str = "HR " + str(g.homers) + "   " + hud_lbl + str(g.outs) + "/" + str(lim)
+    rect(4, 4, len(hud_str) * 7 + 12, 16, 0x1c2238)
+    text(hud_str, 9, 6, 0xffd040)
     if g.best > 0:
         best = "BEST " + str(g.best) + " FT"
         rect(312 - len(best) * 7, 4, len(best) * 7 + 8, 16, 0x1c2238)
@@ -390,7 +411,10 @@ def _draw():
         banner("HOME RUN DERBY", 70, 0xffd040)
         ctext("SPACE to swing - time it with the pitch", 100, 0xffffff)
         ctext("early = pull left   late = push right", 116, 0xc0cbdc)
-        ctext(str(OUTS) + " outs. how many can you hit out?", 132, 0xc0cbdc)
+        if challenge_mode():
+            ctext("3 strikes. how many can you hit out?", 132, 0xc0cbdc)
+        else:
+            ctext(str(OUTS) + " outs. how many can you hit out?", 132, 0xc0cbdc)
         if int(t() * 2) % 2 == 0:
             ctext("press SPACE to play ball", 170, 0xffd040)
         return
