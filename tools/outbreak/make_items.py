@@ -1,16 +1,17 @@
-# Draws the OUTBREAK item icons (discs/outbreak/textures/items.png): pixel art, one 40 x 40 tile per item.
+# Draws the OUTBREAK item icons (discs/outbreak/textures/items.png): pixel art, one 80 x 80 tile per item.
 #
 #   python tools/outbreak/make_items.py
 #
-# Tile i holds item i of ICONS (the order the game's ITEMS use for "icon"): upright in row 0 at (i*40, 0),
-# turned on its side in row 1 at (i*40, 40). An icon fills its item's cells, less a pixel all round:
-# 18 x 18 for 1x1, 18 x 38 for 1x2, 38 x 38 for 2x2. Magazines are drawn by the game itself.
+# Tile i holds item i of ICONS (the order the game's ITEMS use for "icon"): as it lies by default in row 0 at (i*80, 0),
+# turned on its side in row 1 at (i*80, 80). An icon fills its item's cells, less a pixel all round:
+# 18 x 18 for 1x1, 18 x 38 for 1x2, 38 x 38 for 2x2, 78 x 18 for 4x1.
+# Weapons lie flat (w > h), handle or stock on the left. Magazines are drawn by the game itself.
 import os
 
 from PIL import Image, ImageDraw
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "discs", "outbreak", "textures", "items.png")
-T = 40
+T = 80
 CLEAR = (0, 0, 0, 0)
 
 
@@ -91,6 +92,49 @@ def hoodie(d):
     shirt(d, (70, 90, 120), (46, 60, 84), hood=True)
 
 
+def tshirt_white(d):
+    shirt(d, (226, 224, 218), (176, 174, 168))
+
+
+def bottle_empty(d):  # the water bottle with nothing in it
+    d.rectangle((7, 2, 10, 4), fill=(40, 100, 200))
+    d.rectangle((6, 5, 11, 8), fill=(196, 214, 226))
+    d.rectangle((4, 9, 13, 35), fill=(186, 206, 220))
+    d.rectangle((4, 16, 13, 24), fill=(60, 140, 210))
+    d.rectangle((6, 18, 11, 21), fill=(230, 240, 250))
+    d.line((5, 10, 5, 34), fill=(236, 244, 250))
+    d.line((12, 26, 12, 33), fill=(160, 180, 196))      # a crumple
+    d.rectangle((4, 34, 13, 35), fill=(160, 180, 196))
+
+
+def backpack(d, w, h, body, dark, strap, extra=None):
+    """A pack seen from the front, filling a w x h pixel tile."""
+    d.rounded_rectangle((3, 6, w - 4, h - 3), 4, fill=body)
+    d.rectangle((3, 6, w - 4, 12), fill=dark)                       # the lid
+    d.rectangle((w // 2 - 2, 10, w // 2 + 1, 14), fill=(200, 190, 150))  # buckle
+    d.rounded_rectangle((8, h // 2 + 2, w - 9, h - 7), 3, fill=dark)   # front pocket
+    d.line((9, h // 2 + 5, w - 10, h // 2 + 5), fill=body)              # its zip
+    d.arc((w // 2 - 6, 0, w // 2 + 5, 10), 180, 360, fill=strap, width=2)  # grab handle
+    if extra:
+        extra(d)
+
+
+def daypack(d):
+    backpack(d, 58, 58, (52, 80, 110), (40, 62, 86), (34, 48, 62))
+
+
+def pack30(d):
+    backpack(d, 58, 78, (106, 80, 56), (84, 62, 42), (58, 44, 32))
+
+
+def pack60(d):
+    def bedroll(d):
+        d.rounded_rectangle((6, 0, 71, 7), 3, fill=(74, 106, 58))
+        d.line((20, 0, 20, 7), fill=(40, 40, 44))
+        d.line((57, 0, 57, 7), fill=(40, 40, 44))
+    backpack(d, 78, 78, (168, 64, 46), (122, 44, 32), (42, 42, 46), bedroll)
+
+
 def jeans(d):  # folded jeans, 2x2
     blue, dark, stitch = (60, 84, 130), (42, 60, 98), (200, 160, 80)
     d.rectangle((5, 3, 33, 9), fill=dark)              # waistband
@@ -125,8 +169,69 @@ def ammo_rifle(d):  # long and pointed
     rounds(d, 4, 11, 4, 1, 0)
 
 
-ICONS = [None, None, beans, chips, water, bandage, pills, tshirt, hoodie, jeans, ammo_pistol, ammo_rifle]  # 0, 1: mags
-SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2), (1, 1), (1, 1)]
+def bat(d):  # 4x1: knob, taped handle, the barrel thickening to the right
+    wood, light, dark, tape = (176, 138, 88), (206, 172, 120), (130, 100, 62), (44, 44, 50)
+    d.rectangle((1, 6, 3, 12), fill=dark)                      # knob
+    d.rectangle((4, 8, 26, 10), fill=tape)                     # handle
+    for x in range(6, 26, 4):
+        d.line((x, 8, x + 1, 10), fill=(70, 70, 78))
+    d.polygon([(27, 8), (46, 6), (46, 12), (27, 10)], fill=wood)  # taper
+    d.rectangle((46, 5, 75, 13), fill=wood)                    # barrel
+    d.rectangle((76, 6, 76, 12), fill=dark)
+    d.line((30, 8, 75, 6), fill=light)                         # shine
+    d.line((46, 13, 76, 13), fill=dark)
+
+
+def axe(d):  # 4x2: a yellow haft, red head, steel edge up top, the pick below
+    haft, haft_d, red, red_d, steel = (216, 176, 48), (170, 136, 30), (178, 42, 34), (130, 28, 24), (196, 200, 208)
+    d.rectangle((2, 18, 66, 21), fill=haft)
+    d.line((2, 21, 66, 21), fill=haft_d)
+    d.rectangle((2, 17, 12, 22), fill=(44, 44, 50))            # rubber grip
+    d.polygon([(60, 15), (70, 15), (73, 6), (75, 2), (75, 17), (70, 24), (60, 24)], fill=red)  # head + blade
+    d.polygon([(73, 3), (76, 1), (77, 1), (77, 18), (75, 18)], fill=steel)                   # the edge
+    d.polygon([(60, 24), (70, 24), (66, 34), (64, 34)], fill=red_d)                          # the pick
+    d.line((65, 34, 65, 36), fill=steel)
+
+
+def crowbar(d):  # 3x1: red bar, the hook curling up at the right, chisel at the left
+    red, red_d, light, steel = (148, 38, 32), (100, 24, 20), (190, 80, 70), (100, 104, 112)
+    d.rectangle((4, 11, 48, 13), fill=red)
+    d.line((4, 11, 48, 11), fill=light)
+    d.line((4, 13, 48, 13), fill=red_d)
+    d.polygon([(1, 13), (4, 11), (4, 13)], fill=steel)        # chisel end
+    d.arc((44, 3, 56, 15), 270, 90, fill=red, width=3)         # the hook
+    d.rectangle((47, 2, 50, 4), fill=steel)                    # claw
+
+
+def pistol(d):  # 2x1: slide on top, grip down at the left
+    steel, light, dark, grip = (78, 82, 92), (120, 124, 134), (44, 46, 52), (90, 70, 54)
+    d.rectangle((5, 3, 34, 8), fill=steel)
+    d.line((5, 3, 34, 3), fill=light)
+    for x in range(8, 16, 2):
+        d.line((x, 4, x, 7), fill=dark)                        # slide serrations
+    d.rectangle((9, 9, 30, 10), fill=dark)                     # frame
+    d.polygon([(7, 10), (16, 10), (14, 17), (6, 17)], fill=grip)
+    d.arc((16, 8, 24, 15), 0, 180, fill=dark)                  # trigger guard
+    d.point((33, 2), fill=light)                               # front sight
+
+
+def rifle(d):  # 4x2: wood stock left, receiver, magazine down, barrel right
+    wood, wood_d, steel, light, dark = (138, 92, 54), (100, 66, 38), (80, 84, 94), (110, 114, 124), (40, 42, 48)
+    d.polygon([(1, 14), (22, 12), (22, 22), (1, 26)], fill=wood)        # stock
+    d.line((1, 14, 22, 12), fill=(168, 118, 74))
+    d.line((1, 26, 22, 22), fill=wood_d)
+    d.rectangle((22, 10, 52, 20), fill=steel)                  # receiver + handguard
+    d.line((22, 10, 52, 10), fill=light)
+    d.rectangle((30, 6, 44, 8), fill=dark)                     # sight rail
+    d.polygon([(26, 21), (32, 21), (30, 30), (25, 30)], fill=dark)       # pistol grip
+    d.polygon([(36, 21), (43, 21), (46, 33), (39, 34)], fill=(62, 64, 72))  # curved magazine
+    d.rectangle((52, 13, 75, 15), fill=dark)                   # barrel
+    d.rectangle((72, 11, 74, 12), fill=dark)                   # front sight
+
+
+ICONS = [None, None, beans, chips, water, bandage, pills, tshirt, hoodie, jeans, ammo_pistol, ammo_rifle, bat, axe, crowbar,
+         pistol, rifle, tshirt_white, bottle_empty, daypack, pack30, pack60]  # 0, 1: mags
+SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2), (1, 1), (1, 1), (4, 1), (4, 2), (3, 1), (2, 1), (4, 2), (2, 2), (1, 2), (3, 3), (3, 4), (4, 4)]
 
 
 def main():

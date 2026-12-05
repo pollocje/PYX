@@ -428,6 +428,8 @@ Three extras let one model do several things at once:
   `"group": (rx, ry, rz)` in degrees. Use it for things worked out in code, like tipping the body to aim up and down.
 - **`attach=`** draws another model at a group's pivot, so it moves with that group. It takes a dict of
   `"group": "model"`, such as a gun in a hand. Build the held model around its own origin, which lands on the pivot.
+  The value can also be a list of model names, all drawn on that group: `{"torso": ["shirt_torso", "jacket_torso"]}`
+  puts on layers of clothing.
 
 ```python
 model("player", px, py, pz, ry=face,

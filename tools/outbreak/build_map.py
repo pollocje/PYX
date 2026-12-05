@@ -339,13 +339,16 @@ FURNITURE = {
     "gun_locker": (2, 1, 1.8, 0x4a5040, "-"),
     "shelf": (4, 1, 1.8, 0x7a7e86, "-"),
     "desk": (3, 2, 0.75, 0x7a5a3c, "wood"),
+    "sink": (2, 1, 0.9, 0xd0ccc4, "-"),   # not a container: "thing sink - x y z yaw"; the game decides if it works
 }
 # what goes in each kind of building: (kind, how many per room, chance each), the first room getting the kitchen
 ROOM_SETS = {
-    "home": [[("fridge", 1, 0.9), ("cupboard", 2, 0.9)], [("drawers", 1, 0.8), ("cupboard", 1, 0.3), ("gun_locker", 1, 0.08)]],
-    "retail": [[("shelf", 4, 0.9), ("cupboard", 1, 0.5)], [("shelf", 2, 0.8), ("desk", 1, 0.5)]],
-    "office": [[("desk", 2, 0.9), ("cupboard", 1, 0.6)], [("desk", 2, 0.8), ("drawers", 1, 0.3), ("gun_locker", 1, 0.03)]],
-    "church": [[("cupboard", 2, 0.8)], [("drawers", 1, 0.5), ("cupboard", 1, 0.5)]],
+    "home": [[("sink", 1, 0.9), ("fridge", 1, 0.9), ("cupboard", 2, 0.9)],
+             [("sink", 1, 0.3), ("drawers", 1, 0.8), ("cupboard", 1, 0.3), ("gun_locker", 1, 0.08)]],
+    "retail": [[("shelf", 4, 0.9), ("cupboard", 1, 0.5)], [("sink", 1, 0.4), ("shelf", 2, 0.8), ("desk", 1, 0.5)]],
+    "office": [[("desk", 2, 0.9), ("cupboard", 1, 0.6)], [("sink", 1, 0.5), ("desk", 2, 0.8), ("drawers", 1, 0.3),
+                                                          ("gun_locker", 1, 0.03)]],
+    "church": [[("sink", 1, 0.5), ("cupboard", 2, 0.8)], [("drawers", 1, 0.5), ("cupboard", 1, 0.5)]],
 }
 N4_ = ((1, 0), (-1, 0), (0, 1), (0, -1))
 FACE_YAW = {(0, 1): 180, (0, -1): 0, (1, 0): 90, (-1, 0): 270}  # the way it faces -> game yaw
@@ -415,6 +418,19 @@ def furnish(out, kind, rooms, inner, partitions, keep_clear, y_floor):
                         strip(y_floor + 0.1 + k * 0.45, span + 0.1, 0.04, 0x5a5e66)
                 elif fk == "desk":
                     strip(y_floor + h - 0.18, span * 0.4, 0.12, 0x5a4028)  # drawer
+                elif fk == "sink":
+                    strip(y_floor + 0.05, 0.02, h - 0.15, dark)        # cupboard doors underneath
+                    # on top: a steel basin, and the tap at the back of it
+                    bx, bz = cx - fx * 0.05, cz - fz * 0.05
+                    out.box(bx - 0.26, y_floor + h, bz - 0.26, bx + 0.26, y_floor + h + 0.025, bz + 0.26, 0x9aa0a8, "-", 0)
+                    out.box(bx - 0.2, y_floor + h + 0.005, bz - 0.2, bx + 0.2, y_floor + h + 0.03, bz + 0.2, 0x5a6068, "-", 0)
+                    tx, tz = cx - fx * (hx - 0.06), cz - fz * (hz - 0.06)
+                    out.box(tx - 0.025, y_floor + h, tz - 0.025, tx + 0.025, y_floor + h + 0.22, tz + 0.025, 0xb8bcc4, "-", 0)
+                    sx_, sz_ = tx + fx * 0.09, tz + fz * 0.09                    # the spout, reaching over the basin
+                    out.box(min(tx, sx_) - 0.02, y_floor + h + 0.19, min(tz, sz_) - 0.02, max(tx, sx_) + 0.02,
+                            y_floor + h + 0.22, max(tz, sz_) + 0.02, 0xb8bcc4, "-", 0)
+                    out.thing("sink", "-", round(cx, 2), y_floor, round(cz, 2), FACE_YAW[(fx, fz)])
+                    continue
                 out.thing("container", fk, round(cx, 2), y_floor, round(cz, 2), FACE_YAW[(fx, fz)])
 
 

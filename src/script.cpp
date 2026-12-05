@@ -880,20 +880,26 @@ bool f_model(int argc, py_StackRef argv) {
         Matrix base = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), MatrixRotateY(-ry * DEG2RAD)), MatrixTranslate(x, y, z));
         std::vector<Matrix> gm = pm->groupMatrices(anim, at, layer, lt, pc.turns.empty() ? nullptr : &pc.turns);
         pm->drawPosed(*R, base, c, gm);
-        // attach={"group": "model"}: another model drawn at that group's pivot, following it (a gun in a hand)
+        // attach={"group": "model"}: another model drawn at that group's pivot, following it (a gun in a hand).
+        // The value can also be a list of model names, all drawn on that group (layers of clothing).
         if (!py_isnone(py_arg(12))) {
             PY_CHECK_ARG_TYPE(12, tp_dict);
             struct AttachCtx { const PyxModel* m; const std::vector<Matrix>* gm; Matrix base; Color c; } ac{pm, &gm, base, c};
             bool ok = py_dict_apply(py_arg(12), [](py_Ref k, py_Ref v, void* ctx) -> bool {
                 auto* a = (AttachCtx*)ctx;
-                if (!py_isstr(k) || !py_isstr(v)) return TypeError("attach must map group names to model names");
+                if (!py_isstr(k)) return TypeError("attach must map group names to model names");
                 int g = a->m->groupIndex(py_tostr(k));
                 if (g < 0) return ValueError("attach: no group named '%s'", py_tostr(k));
-                const PyxModel* held = getModel(py_tostr(v));
-                if (!held) return ValueError("attach: no model named '%s'", py_tostr(v));
                 Vector3 pv = a->m->groups[g].pivot;
                 Matrix at = MatrixMultiply(MatrixMultiply(MatrixTranslate(pv.x, pv.y, pv.z), (*a->gm)[g]), a->base);
-                held->draw(*R, at, a->c);
+                int n = py_islist(v) ? py_list_len(v) : (py_istuple(v) ? py_tuple_len(v) : 1);
+                for (int i = 0; i < n; i++) {
+                    py_Ref item = py_islist(v) ? py_list_getitem(v, i) : (py_istuple(v) ? py_tuple_getitem(v, i) : v);
+                    if (!py_isstr(item)) return TypeError("attach values must be model names (or lists of them)");
+                    const PyxModel* held = getModel(py_tostr(item));
+                    if (!held) return ValueError("attach: no model named '%s'", py_tostr(item));
+                    held->draw(*R, at, a->c);
+                }
                 return true;
             }, &ac);
             if (!ok) return false;
