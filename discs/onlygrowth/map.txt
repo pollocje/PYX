@@ -1,0 +1,377 @@
+pyxmap 1
+world 1a1510 4 30 0.6 35 -60
+brush -14 -8.3 -2 28 0.3 32 b8aa98 lino 1
+brush -14 -4.4 -2 22 0.4 32 5a5650 slab 1
+brush 10 -4.4 -2 4 0.4 32 5a5650 slab 1
+brush 8 -4.4 2 2 0.4 28 5a5650 slab 1
+brush -14 -8 29.85 28 3.6 0.3 8a6a50 oldwall 1
+brush -14.15 -8 -2 0.3 3.6 32 8a6a50 oldwall 1
+brush 13.85 -8 -2 0.3 3.6 32 8a6a50 oldwall 1
+brush -14 -8 -2.15 22 3.6 0.3 8a6a50 oldwall 1
+brush 10 -8 -2.15 4 3.6 0.3 8a6a50 oldwall 1
+brush -8.3 -8 3.7 0.6 3.6 0.6 9a8e7c column 1
+brush -8.3 -8 11.7 0.6 3.6 0.6 9a8e7c column 1
+brush -8.3 -8 19.7 0.6 3.6 0.6 c8382c column 1
+brush -8.3 -8 25.7 0.6 3.6 0.6 c8382c column 1
+brush -2.3 -8 3.7 0.6 3.6 0.6 9a8e7c column 1
+brush -2.3 -8 11.7 0.6 3.6 0.6 9a8e7c column 1
+brush -2.3 -8 19.7 0.6 3.6 0.6 c8382c column 1
+brush -2.3 -8 25.7 0.6 3.6 0.6 c8382c column 1
+brush 3.7 -8 3.7 0.6 3.6 0.6 9a8e7c column 1
+brush 3.7 -8 11.7 0.6 3.6 0.6 9a8e7c column 1
+brush 3.7 -8 19.7 0.6 3.6 0.6 c8382c column 1
+brush 3.7 -8 25.7 0.6 3.6 0.6 c8382c column 1
+brush -13.5 -8 21 3.5 1.1 8.5 6a6660 slab 1
+brush -13.5 -6.9 23 2.5 0.7 6.5 6a6660 slab 1
+brush -6 -8 29.4 12 3.2 0.4 ffffff marquee 1
+brush -13.8 -6.8 6 0.2 1.4 6 ffffff slogan1 1
+brush -13.8 -6.8 14 0.2 1.4 6 ffffff slogan2 1
+brush 13.6 -6.8 10 0.2 1.4 6 ffffff slogan3 1
+brush 13.6 -6.8 18 0.2 1.4 6 ffffff slogan4 1
+brush -4 -7.1 -1.85 6 2 0.2 ffffff board 1
+brush 8 -8 26.5 5.8 0.95 3.3 7a6a58 wood 1
+brush 13 -8 18.5 0.8 2.4 7 6a5a48 shelf 1
+brush -10.2 -8 7.3 2.4 0.8 1.4 c84030 bin 1
+brush -10.2 -8 14.3 2.4 0.8 1.4 c84030 bin 1
+brush -1.2 -8 15.3 2.4 0.8 1.4 c84030 bin 1
+brush 4.8 -8 8.3 2.4 0.8 1.4 c84030 bin 1
+brush 4.8 -8 17.3 2.4 0.8 1.4 c84030 bin 1
+brush 11.2 -8 3 2.4 0.45 1 5a6a48 cot 1
+brush 11.2 -8 6.2 2.4 0.45 1 5a6a48 cot 1
+brush 11.2 -8 9.4 2.4 0.45 1 5a6a48 cot 1
+brush 11.2 -8 12.6 2.4 0.45 1 5a6a48 cot 1
+brush 8 -8.3 -2.5 2 0.55 0.5 6a665e concrete 1
+brush 8 -5.25 -2.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -7.75 -3 2 0.25 0.5 6a665e concrete 1
+brush 8 -5 -3 2 0.4 0.5 4a4842 concrete 1
+brush 8 -7.5 -3.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -4.75 -3.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -7.25 -4 2 0.25 0.5 6a665e concrete 1
+brush 8 -4.5 -4 2 0.4 0.5 4a4842 concrete 1
+brush 8 -7 -4.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -4.25 -4.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -6.75 -5 2 0.25 0.5 6a665e concrete 1
+brush 8 -4 -5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -6.5 -5.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -3.75 -5.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -6.25 -6 2 0.25 0.5 6a665e concrete 1
+brush 8 -3.5 -6 2 0.4 0.5 4a4842 concrete 1
+brush 8 -6 -6.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -3.25 -6.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -5.75 -7 2 0.25 0.5 6a665e concrete 1
+brush 8 -3 -7 2 0.4 0.5 4a4842 concrete 1
+brush 8 -5.5 -7.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.75 -7.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -5.25 -8 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.5 -8 2 0.4 0.5 4a4842 concrete 1
+brush 8 -5 -8.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.25 -8.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -4.75 -9 2 0.25 0.5 6a665e concrete 1
+brush 8 -2 -9 2 0.4 0.5 4a4842 concrete 1
+brush 8 -4.5 -9.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.75 -9.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -4.25 -10 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.5 -10 2 0.4 0.5 4a4842 concrete 1
+brush 8 -4 -10.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.25 -10.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -3.75 -11 2 0.25 0.5 6a665e concrete 1
+brush 8 -1 -11 2 0.4 0.5 4a4842 concrete 1
+brush 8 -3.5 -11.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -0.75 -11.5 2 0.4 0.5 4a4842 concrete 1
+brush 8 -3.25 -12 2 0.25 0.5 6a665e concrete 1
+brush 8 -0.5 -12 2 0.4 0.5 4a4842 concrete 1
+brush 8 -3 -12.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.75 -13 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.5 -13.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -2.25 -14 2 0.25 0.5 6a665e concrete 1
+brush 8 -2 -14.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.75 -15 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.5 -15.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -1.25 -16 2 0.25 0.5 6a665e concrete 1
+brush 8 -1 -16.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -0.75 -17 2 0.25 0.5 6a665e concrete 1
+brush 8 -0.5 -17.5 2 0.25 0.5 6a665e concrete 1
+brush 8 -0.25 -18 2 0.25 0.5 6a665e concrete 1
+brush 7.7 -8 -18 0.3 8 16 5a5650 concrete 1
+brush 10 -8 -18 0.3 8 16 5a5650 concrete 1
+brush -16 -0.4 -32 24 0.4 32 c8c2b4 tile 1
+brush 10 -0.4 -32 6 0.4 32 a8a89c concrete 1
+brush 8 -0.4 -32 2 0.4 14 a8a89c concrete 1
+brush 8 -0.4 -12 2 0.4 12 a8a89c concrete 1
+brush -40 -0.6 0 80 0.5 30 3a3a3c asphalt 1
+brush -40 -0.6 0 80 0.6 4 8a8680 sidewalk 1
+brush -40 -0.6 16 80 0.6 6 8a8680 sidewalk 1
+brush 16 -0.6 -40 10 0.5 40 3a3a3c asphalt 1
+brush -40 -0.6 -40 24 0.5 40 3a3a3c asphalt 1
+brush -16 0 -32.15 6 6 0.3 d8d2c4 panel 1
+brush -10 2.6 -32.15 3 3.4 0.3 d8d2c4 panel 1
+brush -7 0 -32.15 19 6 0.3 d8d2c4 panel 1
+brush 12 2.6 -32.15 3 3.4 0.3 d8d2c4 panel 1
+brush 15 0 -32.15 1 6 0.3 d8d2c4 panel 1
+brush -16.15 0 -32 0.3 6 32 d8d2c4 panel 1
+brush 15.85 0 -32 0.3 6 24 9a968a panel 1
+brush 15.85 3.6 -8 0.3 2.4 5 9a968a panel 1
+brush 15.85 0 -3 0.3 6 3 9a968a panel 1
+brush 2 0 -0.15 14 6 0.3 9a968a panel 1
+brush -16 0 -0.15 18 0.15 0.3 2a2a2a - 1
+brush -16 5.4 -0.15 18 0.6 0.3 d8d2c4 panel 1
+brush -16.1 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush -12.1 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush -8.6 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush -5.6 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush -2.1 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush 1.9 0 -0.15 0.2 6 0.3 3a3a3a - 1
+brush -16 7.2 -32 18 0.4 32 e0dcd2 - 1
+brush 2 3.2 -32 14 0.4 32 b4b8a8 ceiltile 1
+brush 2 3.6 -32 14 4 32 8a8a80 - 1
+brush 1.85 0 -32 0.3 7.2 26 d8d2c4 panel 1
+brush 1.85 2.2 -6 0.3 5 1.2 d8d2c4 panel 1
+brush 1.85 0 -4.8 0.3 7.2 4.8 d8d2c4 panel 1
+brush -12 0 -16 6 1.1 1.4 d8d0c0 marble 1
+brush -12 1.1 -16.1 6 0.08 1.6 2a2826 - 1
+brush -15.6 0 -30 1 1.4 10 6a7a58 livewall 1
+brush -15.9 1.5 -30 0.2 4 10 6a7a58 livewall 1
+brush -10.1 -0.4 -34.6 3.2 0.4 2.6 6a645c - 1
+brush -10.1 2.6 -34.6 3.2 0.4 2.6 d8d4cc - 1
+brush -10.25 0 -34.6 0.25 2.6 2.6 b8a88a chrome 1
+brush -7 0 -34.6 0.25 2.6 2.6 b8a88a chrome 1
+brush -10.1 0 -34.9 3.2 2.6 0.3 b8a88a chrome 1
+brush 4.85 0 -32 0.3 3.2 0.5 b0b4a0 panel2 1
+brush 4.85 0 -22.5 0.3 3.2 7 b0b4a0 panel2 1
+brush 4.85 2.3 -15.5 0.3 0.9 1.2 b0b4a0 panel2 1
+brush 4.85 0 -14.3 0.3 3.2 4.3 b0b4a0 panel2 1
+brush 5 0 -10.15 11 3.2 0.3 b0b4a0 panel2 1
+brush 5 0 -12.15 11 3.2 0.3 b0b4a0 panel2 1
+brush 5 0 -20.15 11 3.2 0.3 b0b4a0 panel2 1
+brush 5 0 -22.15 1 3.2 0.3 b0b4a0 panel2 1
+brush 11 0 -22.15 5 3.2 0.3 b0b4a0 panel2 1
+brush 11.85 0 -20 0.3 3.2 3 b0b4a0 panel2 1
+brush 11.85 2.3 -17 0.3 0.9 1.2 b0b4a0 panel2 1
+brush 11.85 0 -15.8 0.3 3.2 3.8 b0b4a0 panel2 1
+brush 7.8 0 -18 0.2 1 6 6a6a60 - 1
+brush 10 0 -18 0.2 1 6 6a6a60 - 1
+brush 8 0 -11.9 2 1 0.2 6a6a60 - 1
+brush 15 0 -9.8 1 0.1 9.6 5a5a52 - 1
+brush 5.3 0 -19.6 1.2 2.2 1.2 8a9088 - 1
+brush 5.3 0 -13.6 2.1 0.8 1.2 7a6a58 wood 1
+brush 11.9 -0.4 -34.6 3.2 0.4 2.6 6a645c - 1
+brush 11.9 2.6 -34.6 3.2 0.4 2.6 d8d4cc - 1
+brush 11.75 0 -34.6 0.25 2.6 2.6 8a8e88 panel2 1
+brush 15 0 -34.6 0.25 2.6 2.6 8a8e88 panel2 1
+brush 11.9 0 -34.9 3.2 2.6 0.3 8a8e88 panel2 1
+brush -38 0 22 9 7 8 8a6a58 shopfront 1
+brush -28.5 0 22 9 7 8 9a7a5a shopfront 1
+brush -19 0 22 9 7 8 6a5a5a shopfront 1
+brush -9.5 0 22 9 7 8 7a6a50 shopfront 1
+brush 0 0 22 9 7 8 8a6a58 shopfront 1
+brush 9.5 0 22 9 7 8 9a7a5a shopfront 1
+brush 19 0 22 9 7 8 6a5a5a shopfront 1
+brush 28.5 0 22 9 7 8 7a6a50 shopfront 1
+brush 26 0 -40 1 4 70 5a5a5a fence 1
+brush -40 0 -40 66 10 2 4a4a48 brick 1
+brush -41 0 -40 1 10 70 4a4a48 brick 1
+brush -40 0 30 67 10 1 4a4a48 brick 1
+brush -40 0 -38 12 14 32 6a5a50 shopfront 1
+brush -16 59.6 -32 32 0.4 32 d0c8b8 oak 1
+brush -16.5 64.2 -32.5 33 0.4 33 eeeae2 - 1
+brush -16 60 -0.15 32 0.55 0.3 e8e4da - 1
+brush -16 63.9 -0.15 32 0.3 0.3 e8e4da - 1
+brush -16.08 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush -12.08 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush -8.08 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush -4.08 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush -0.08 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush 3.92 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush 7.92 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush 11.92 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush 15.92 60 -0.15 0.16 4.2 0.3 b8b4aa - 1
+brush -16.15 60 -32 0.3 0.55 32 e8e4da - 1
+brush -16.15 63.9 -32 0.3 0.3 32 e8e4da - 1
+brush -16.08 60 -32.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -28.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -24.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -20.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -16.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -12.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -8.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -4.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16.08 60 -0.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.85 60 -32 0.3 0.55 32 e8e4da - 1
+brush 15.85 63.9 -32 0.3 0.3 32 e8e4da - 1
+brush 15.92 60 -32.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -28.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -24.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -20.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -16.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -12.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -8.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -4.08 0.16 4.2 0.16 b8b4aa - 1
+brush 15.92 60 -0.08 0.16 4.2 0.16 b8b4aa - 1
+brush -16 60 -32.15 5 0.55 0.3 e8e4da - 1
+brush -16 63.9 -32.15 5 0.3 0.3 e8e4da - 1
+brush -16.08 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush -12.08 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush -6 60 -32.15 17.5 0.55 0.3 e8e4da - 1
+brush -6 63.9 -32.15 17.5 0.3 0.3 e8e4da - 1
+brush -6.08 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush -2.08 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush 1.92 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush 5.92 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush 9.92 60 -32.15 0.16 4.2 0.3 b8b4aa - 1
+brush -11 4.2 -32.15 1 55.8 0.3 d8d2c4 panel 1
+brush -10 4.2 -32.15 3 58.4 0.3 d8d2c4 panel 1
+brush -7 4.2 -32.15 1 55.8 0.3 d8d2c4 panel 1
+brush 11.5 4.2 -32.15 0.5 55.8 0.3 b0b4a0 panel2 1
+brush 12 4.2 -32.15 3 58.4 0.3 b0b4a0 panel2 1
+brush 15 4.2 -32.15 1 55.8 0.3 b0b4a0 panel2 1
+brush -10.1 59.6 -34.6 3.2 0.4 2.6 6a645c - 1
+brush -10.1 62.6 -34.6 3.2 0.4 2.6 d8d4cc - 1
+brush -10.25 60 -34.6 0.25 2.6 2.6 b8a88a chrome 1
+brush -7 60 -34.6 0.25 2.6 2.6 b8a88a chrome 1
+brush -10.1 60 -34.9 3.2 2.6 0.3 b8a88a chrome 1
+brush 11.9 59.6 -34.6 3.2 0.4 2.6 6a645c - 1
+brush 11.9 62.6 -34.6 3.2 0.4 2.6 d8d4cc - 1
+brush 11.75 60 -34.6 0.25 2.6 2.6 8a8e88 panel2 1
+brush 15 60 -34.6 0.25 2.6 2.6 8a8e88 panel2 1
+brush 11.9 60 -34.9 3.2 2.6 0.3 8a8e88 panel2 1
+brush -4.15 4.2 -32 0.3 55.8 5 e6e0d4 panel 1
+brush -4.15 4.2 -27 0.3 58.1 1.2 e6e0d4 panel 1
+brush -4.15 4.2 -25.8 0.3 55.8 1.8 e6e0d4 panel 1
+brush -4 4.2 -24.15 4 55.8 0.3 e6e0d4 panel 1
+brush 0 4.2 -24.15 1.4 58.1 0.3 e6e0d4 panel 1
+brush 1.4 4.2 -24.15 4.6 55.8 0.3 e6e0d4 panel 1
+brush 5.85 4.2 -32 0.3 55.8 12 e6e0d4 panel 1
+brush 5.85 4.2 -20 0.3 58.1 1.8 e6e0d4 panel 1
+brush 5.85 4.2 -18.2 0.3 55.8 11.2 e6e0d4 panel 1
+brush 5.85 4.2 -7 0.3 58.1 1.2 e6e0d4 panel 1
+brush 5.85 4.2 -5.8 0.3 55.8 5.8 e6e0d4 panel 1
+brush 6 4.2 -14.15 10 55.8 0.3 e6e0d4 panel 1
+brush -1 60 -3 5 0.4 1.5 f0ece4 - 1
+brush -1 60 -1.5 5 0.9 0.4 f0ece4 - 1
+brush -13 60 -20 3 1.05 1 d8d0c0 marble 1
+brush -1 60 -30 5 0.8 1.2 2a2420 - 1
+brush 7 60 -31.6 9 0.95 1 c8ccd0 chrome 1
+brush 9 60 -26 4 0.95 2 c8ccd0 chrome 1
+brush 6.9 60.95 -31.5 1 0.35 0.7 dde0e4 chrome 1
+brush 8.1 60.95 -31.5 1 0.35 0.7 dde0e4 chrome 1
+brush 14.3 60.95 -31.5 1 1.05 0.7 dde0e4 chrome 1
+brush 6.3 60 -13.6 1.7 0.5 3.6 d8e0e0 - 1
+thing board mission -1 -8 -0.5 0 0
+thing player_start - -1 -8 2.5 180 0
+thing hideout - 0 -8 14 0 0
+thing comrade mara 9.5 -8 27.5 200 0
+thing comrade jules 12.3 -8 6 270 0
+thing comrade old_sam -6.5 -8 2 160 0
+thing bulbs - -12 -4.7 4 0 0
+thing bulbs - -9 -4.7 13 0 0
+thing bulbs - -6 -4.7 22 0 0
+thing bulbs - -3 -4.7 4 0 0
+thing bulbs - 0 -4.7 13 0 0
+thing bulbs - 3 -4.7 22 0 0
+thing bulbs - 6 -4.7 4 0 0
+thing bulbs - 9 -4.7 13 0 0
+thing bulbs - 12 -4.7 22 0 0
+thing light_tube - 9 -5.5 -6 0 0
+thing light_tube - 9 -3 -11 0 0
+thing glass lobby -16 0.15 0 7.5 5.25
+thing glass lobby -5.5 0.15 0 7.5 5.25
+thing door_gap lobby -8.5 0 -5.5 0 0
+thing door staff 2 0 -5.4 90 0
+thing guard desk -9 0 -17 0 0
+thing sculpture lobby -6.5 0 -7 0 0
+thing elevator main -8.5 0 -33 0 0
+thing light_tube - -8.5 2.55 -33.3 0 0
+thing art ugly_lobby -15.8 3.6 -10 90 0
+thing light_tube - 3.5 3.1 -4 0 0
+thing light_tube - 3.5 3.1 -12 0 0
+thing light_tube - 3.5 3.1 -20 0 0
+thing light_tube - 3.5 3.1 -28 0 0
+thing light_tube - 8.5 3.1 -16 0 0
+thing light_tube - 14 3.1 -16 0 0
+thing light_tube - 10 3.1 -27 0 0
+thing light_tube - 10 3.1 -5 0 0
+thing boxes - 7 0 -8 4 0
+thing boxes - 8.5 0 -8 3 0
+thing boxes - 7 0 -6.5 2 0
+thing boxes - 12.5 0 -2 5 0
+thing boxes - 13.8 0 -2 4 0
+thing boxes - 12.5 0 -0.8 3 0
+thing boxes - 12.6 0 -19.4 2 0
+thing boxes - 13.5 0 -19.4 3 0
+thing boxes - 14.4 0 -19.4 4 0
+thing boxes - 15.3 0 -19.4 2 0
+thing boxes - 12.6 0 -17.6 3 0
+thing boxes - 13.5 0 -17.6 4 0
+thing boxes - 14.4 0 -17.6 2 0
+thing boxes - 15.3 0 -17.6 3 0
+thing boxes - 12.6 0 -15.8 4 0
+thing boxes - 13.5 0 -15.8 2 0
+thing boxes - 14.4 0 -15.8 3 0
+thing boxes - 15.3 0 -15.8 4 0
+thing boxes - 12.6 0 -14 2 0
+thing boxes - 13.5 0 -14 3 0
+thing cart - 7 0 -28 0 0
+thing cart - 8.4 0 -28.3 0 0
+thing cart - 13 0 -24 0 0
+thing uniform caterer 15.4 0 -25.5 0 0
+thing elevator service 13.5 0 -33 0 0
+thing light_tube - 13.5 2.55 -33.3 0 0
+thing boxes - 5.8 0 -31 3 0
+thing boxes - 6.6 0 -31.2 2 0
+thing boxes - 15.3 0 -31 4 0
+thing guard dock 10 0 -5 270 0
+thing worker - 7.5 0 -24.5 120 0
+thing worker - 3.5 0 -9 0 0
+thing stall - -30 0 18.5 0 0
+thing stringlight - -30 3.6 10 0 0
+thing stall - -21 0 18.5 0 0
+thing stringlight - -21 3.6 10 0 0
+thing stall - -12 0 18.5 0 0
+thing stringlight - -12 3.6 10 0 0
+thing stall - -3 0 18.5 0 0
+thing stringlight - -3 3.6 10 0 0
+thing stall - 6 0 18.5 0 0
+thing stringlight - 6 3.6 10 0 0
+thing stall - 15 0 18.5 0 0
+thing stringlight - 15 3.6 10 0 0
+thing people - -20 0 18 0 0
+thing people - -4 0 19 0 0
+thing people - 12 0 18 0 0
+thing outside - 0 0 10 0 0
+thing glass - -16 60.55 0 32 3.35
+thing glass x -16 60.55 -32 32 3.35
+thing glass x 16 60.55 -32 32 3.35
+thing glass - -16 60.55 -32 5 3.35
+thing glass - -6 60.55 -32 17.5 3.35
+thing elevator main -8.5 60 -33 0 0
+thing elevator service 13.5 60 -33 0 0
+thing light_tube - -8.5 62.55 -33.3 0 0
+thing light_tube - 13.5 62.55 -33.3 0 0
+thing art ugly_foyer -15.75 62 -28 90 0
+thing sculpture dog -5 60 -12 0 0
+thing panel_art emperor 3 60 -16 270 0
+thing panel_art nft -12 60 -6 45 0
+thing guest - -9 60 -18 30 0
+thing guest - -8.2 60 -17.2 210 0
+thing guest - -2 60 -8 90 0
+thing guest - -0.8 60 -8.4 270 0
+thing guest - -12 60 -3 150 0
+thing guest - 2.5 60 -21 0 0
+thing guest - -14 60 -14 80 0
+thing guest - -7 60 -2.5 180 0
+thing waiter - -11.5 60 -21 0 0
+thing guard party -4.6 60 -22.6 200 0
+thing music - 0 60 -12 0 0
+thing art portrait 1 62.2 -31.8 0 0
+thing guard study -3 60 -26 120 0
+thing appliance fridge 15.3 60 -28 270 0
+thing appliance juicer 11 60.95 -25 0 0
+thing waiter - 10 60 -21 300 0
+thing sauna cryo 12 60 -6 0 0
+thing route 0 -8 60 -27 6 0
+thing route 1 -6 60 -15 9 0
+thing route 2 0 60 -6 8 0
+thing route 3 9 60 -19 7 0
+thing route 4 11 60 -8 10 0
+thing route 5 1 60 -27 12 0
+thing target developer -8 60 -27 180 0

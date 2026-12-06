@@ -1,0 +1,3 @@
+# PYX disc metadata
+creator venty
+highscore false
