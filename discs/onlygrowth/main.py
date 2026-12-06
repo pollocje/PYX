@@ -111,6 +111,7 @@ def _init():
         px, py, pz, yaw, pv = DEBUG_VIEWS[DEBUG_VIEW]
         global pitch
         pitch = pv
+    psx(warp=0, wobble=0)  # no PSX texture warping or vertex wobble: too dizzying in first person
     start_t = t()
     say("THE BOARD. (E)", 6)
 
@@ -133,7 +134,8 @@ _dbg = {"step": 0}
 
 
 def debug_test():
-    """Scripted checks for testing without a keyboard (DEBUG_TEST = 1: shoot Vale; 2: ride the service lift)."""
+    """Scripted checks for testing without a keyboard (DEBUG_TEST = 1: shoot Vale; 2: ride the service lift
+    and walk out; 3: walk up the tunnel; 4: follow Vale round his route)."""
     global px, py, pz, yaw, pitch
     s = _dbg["step"]
     k = t() - start_t
@@ -159,6 +161,13 @@ def debug_test():
         elif int(k) != _dbg.get("sec") and k > 0.5:
             _dbg["sec"] = int(k)
             print("DBG t", int(k), "pos", round(px, 2), round(py, 2), round(pz, 2), "zone", zone())
+    elif DEBUG_TEST == 4:  # stand in the penthouse and follow Vale round his route
+        if s == 0:
+            px, py, pz = -14.0, 60.0, -2.0
+            _dbg["step"] = 1
+        elif int(k / 3) != _dbg.get("sec"):
+            _dbg["sec"] = int(k / 3)
+            print("DBG t", int(k), "vale", round(target["x"], 1), round(target["z"], 1), "leg", target["leg"])
     elif DEBUG_TEST == 2:
         if s == 0 and k > 0.3:
             px, py, pz = 13.5, 0.0, -33.3
@@ -172,6 +181,9 @@ def debug_test():
         elif s == 2 and k > 3.5:
             print("DBG after ride y", py, "x", px, "z", pz, "zone", zone(), "floor", map_floor(px, pz, py + 0.5))
             _dbg["step"] = 3
+        elif s == 3 and int(k) != _dbg.get("sec"):  # walking out of the doors
+            _dbg["sec"] = int(k)
+            print("DBG t", int(k), "pos", round(px, 2), round(py, 2), round(pz, 2), "zone", zone())
 
 
 MODELS = {"guest": ("guest_a", "guest_b", "guest_c"), "waiter": ("waiter",), "guard": ("guard",),
@@ -244,7 +256,7 @@ def _update():
     fx, fz = forward()
     rx, rz = -fz, fx
     mx = mz = 0.0
-    if btn(2) or DEBUG_TEST == 3: mx += fx; mz += fz
+    if btn(2) or DEBUG_TEST == 3 or (DEBUG_TEST == 2 and _dbg["step"] >= 3): mx += fx; mz += fz
     if btn(3): mx -= fx; mz -= fz
     if btn(1): mx += rx; mz += rz
     if btn(0): mx -= rx; mz -= rz
@@ -729,6 +741,17 @@ def draw_glass():
             cube(g.x + L / 2, g.y + H / 2, g.z, L, H, 0.05, 0x48a8b8c0)
 
 
+def axes_to_euler(xa, ya, za):
+    """cube() angles (degrees) that turn a box's own x, y, z axes onto these three directions.
+    The engine applies its rotations in its own fixed order, so a camera's pitch and yaw can't be passed
+    straight through once both are non-zero: work them out from the axes instead."""
+    sy = max(-1.0, min(1.0, -za[0]))
+    ry = math.asin(sy)
+    rx = math.atan2(za[1], za[2])
+    rz = math.atan2(ya[0], xa[0])
+    return -math.degrees(rx), math.degrees(ry), -math.degrees(rz)
+
+
 def draw_viewmodel():
     if dead_t or ride:
         return
@@ -750,14 +773,21 @@ def draw_viewmodel():
     def at(f, r, u):
         return (cx + dx * f + rx * r + ux * u, cy + dy * f + uy * u, cz + dz * f + rz * r + uz * u)
 
+    # every piece turns with the camera, so the gun stays one solid thing
+    rot = axes_to_euler((rx, 0.0, rz), (ux, uy, uz), (-dx, -dy, -dz))
+    tl = math.radians(-12)  # the grip tilts back
+    c, s_ = math.cos(tl), math.sin(tl)
+    grip_rot = axes_to_euler((rx, 0.0, rz), (ux * c - dx * s_, uy * c - dy * s_, uz * c - dz * s_),
+                             (-ux * s_ - dx * c, -uy * s_ - dy * c, -uz * s_ - dz * c))
+
     x, y, z = at(0.5 - back, 0.2 + sw, -0.19 - rl)
-    cube(x, y, z, 0.035, 0.035, 0.26, 0x5a5650, pitch, yaw, 0)
+    cube(x, y, z, 0.035, 0.035, 0.26, 0x5a5650, *rot)
     x, y, z = at(0.41 - back, 0.2 + sw, -0.24 - rl)
-    cube(x, y, z, 0.04, 0.1, 0.055, 0x3a2a20, pitch - 12, yaw, 0)
+    cube(x, y, z, 0.04, 0.1, 0.055, 0x3a2a20, *grip_rot)
     x, y, z = at(0.44 - back, 0.2 + sw, -0.18 - rl)
-    cube(x, y, z, 0.045, 0.03, 0.05, 0x2a2a2a, pitch, yaw, 0)
+    cube(x, y, z, 0.045, 0.03, 0.05, 0x2a2a2a, *rot)
     x, y, z = at(0.62 - back, 0.2 + sw, -0.19 - rl)
-    cube(x, y, z, 0.04, 0.04, 0.016, 0x8a8478, pitch, yaw, 0)
+    cube(x, y, z, 0.04, 0.04, 0.016, 0x8a8478, *rot)
     if since < 0.05:
         x, y, z = at(0.66, 0.2, -0.18)
         sphere(x, y, z, 0.04, 0xfff0b0)

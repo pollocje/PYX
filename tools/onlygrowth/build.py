@@ -279,18 +279,18 @@ glass_run(16, -32, 16, 0)
 glass_run(-16, -32, -11, -32)
 glass_run(-6, -32, 11.5, -32)
 # the cores: solid wall either side of each elevator door
-wall_z(-32, -11, -6, PY, PH, 0xd8d2c4, "panel", gaps=[(-10, -7, PY + 2.6)])
-wall_z(-32, 11.5, 16, PY, PH, 0xb0b4a0, "panel2", gaps=[(12, 15, PY + 2.6)])
+wall_z(-32, -11, -6, PY, PY + PH, 0xd8d2c4, "panel", gaps=[(-10, -7, PY + 2.6)])
+wall_z(-32, 11.5, 16, PY, PY + PH, 0xb0b4a0, "panel2", gaps=[(12, 15, PY + 2.6)])
 thing("elevator", "main", -8.5, PY, -33)
 thing("elevator", "service", 13.5, PY, -33)
 cab(-8.5, PY, 0xb8a88a, "chrome")
 cab(13.5, PY, 0x8a8e88, "panel2")
 # interior walls: the study (x -4..6, z -32..-24), kitchen (x 6..16, z -32..-14), sauna (x 6..16, z -14..0)
 W = 0xe6e0d4
-wall_x(-4, -32, -24, PY, PH, W, "panel", gaps=[(-27, -25.8)])
-wall_z(-24, -4, 6, PY, PH, W, "panel", gaps=[(0, 1.4)])
-wall_x(6, -32, 0, PY, PH, W, "panel", gaps=[(-20, -18.2), (-7, -5.8)])
-wall_z(-14, 6, 16, PY, PH, W, "panel")
+wall_x(-4, -32, -24, PY, PY + PH, W, "panel", gaps=[(-27, -25.8)])
+wall_z(-24, -4, 6, PY, PY + PH, W, "panel", gaps=[(0, 1.4)])
+wall_x(6, -32, 0, PY, PY + PH, W, "panel", gaps=[(-20, -18.2), (-7, -5.8)])
+wall_z(-14, 6, 16, PY, PY + PH, W, "panel")
 # --- foyer (x -16..-4, z -32..-24)
 thing("art", "ugly_foyer", -15.75, PY + 2.0, -28, 90)
 # --- party room (x -16..6, z -24..0)
@@ -316,9 +316,9 @@ brush(-1, PY, -30, 4, PY + 0.8, -28.8, 0x2a2420, "-")
 thing("art", "portrait", 1, PY + 2.2, -31.8, 0)
 thing("guard", "study", -3, PY, -26, 120)
 # --- kitchen: chrome everything
-brush(7, PY, -31.6, 16, PY + 0.95, -30.6, 0xc8ccd0, "chrome")
+brush(7, PY, -31.6, 11.5, PY + 0.95, -30.6, 0xc8ccd0, "chrome")  # stops short of the service lift
 brush(9, PY, -26, 13, PY + 0.95, -24, 0xc8ccd0, "chrome")                 # island
-for i, x in enumerate((7.4, 8.6, 14.8)):
+for i, x in enumerate((7.6, 8.8, 10.8)):
     brush(x - 0.5, PY + 0.95, -31.5, x + 0.5, PY + (2.0 if i == 2 else 1.3), -30.8, 0xdde0e4, "chrome")
 thing("appliance", "fridge", 15.3, PY, -28, 270)
 thing("appliance", "juicer", 11, PY + 0.95, -25, 0)
@@ -327,7 +327,14 @@ thing("waiter", "-", 10, PY, -21, 300)
 thing("sauna", "cryo", 12, PY, -6, 0)
 brush(6.3, PY, -13.6, 8, PY + 0.5, -10, 0xd8e0e0, "-")                    # a bench
 # --- the Developer's route: he walks the party, stops at each mark
-for i, (x, z, wait) in enumerate(((-8, -27, 6), (-6, -15, 9), (0, -6, 8), (9, -19, 7), (11, -8, 10), (1, -27, 12))):
+# (wait 0 = just passing through a doorway)
+for i, (x, z, wait) in enumerate(((-8, -27, 6), (-6, -15, 9), (0, -6, 8),
+                                  (4.5, -19.1, 0), (7.5, -19.1, 0), (9, -19, 7),        # into the kitchen
+                                  (7.5, -19.1, 0), (4.5, -19.1, 0), (4.5, -6.4, 0), (7.5, -6.4, 0),
+                                  (11, -8, 10),                                          # the sauna
+                                  (7.5, -6.4, 0), (4.5, -6.4, 0), (0.7, -22.5, 0), (0.7, -25.5, 0),
+                                  (1, -27, 12),                                          # his study
+                                  (-2.5, -26.4, 0), (-5.5, -26.4, 0))):                 # out to the foyer
     thing("route", str(i), x, PY, z, wait)
 thing("target", "developer", -8, PY, -27, 180)
 
