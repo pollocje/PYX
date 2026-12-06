@@ -219,6 +219,13 @@ void Renderer::meshTex(Mesh* m, Matrix transform, Color c, Texture2D t, bool glo
     q3d.back().glow = glow;
 }
 
+void Renderer::transformSince(size_t from, Matrix m) {
+    for (size_t i = from; i < q3d.size(); i++) {
+        q3d[i].transform = MatrixMultiply(q3d[i].transform, m);
+        if (q3d[i].cull) q3d[i].cull = false;  // its sphere is in the old space
+    }
+}
+
 void Renderer::primCustom(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, Texture2D t) {
     prim(p, pos, size, rotDeg, c, 0);
     q3d.back().hasCustom = true;

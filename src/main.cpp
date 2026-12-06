@@ -272,7 +272,8 @@ struct App {
         soundEd.stopPlayback();
         audio::stopAll();
         mode = Mode::Discs;
-        discCase.open(&renderer, discs, discName);
+        if (fromHub) discCase.open(&renderer, discs, discName, [this] { hub.drawDeskForCase(); });
+        else discCase.open(&renderer, discs, discName);
     }
 
     void discFrame() {
@@ -866,6 +867,7 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--hub" && i + 1 < argc) { app.openHub(false); app.hub.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--hub-discs") { app.fromHub = true; app.openDiscs(); }  // the case, opened from the desk
         else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--splash" && i + 1 < argc) { app.startSplash(); app.splash.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }

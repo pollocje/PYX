@@ -76,6 +76,11 @@ public:
     void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
     void text(const std::string& s, int x, int y, Color c, bool small = false);
 
+    // Moves everything queued since mark() by `m` (applied after each draw's own transform),
+    // e.g. to draw one scene's props inside another scene's coordinates.
+    size_t mark() const { return q3d.size(); }
+    void transformSince(size_t from, Matrix m);
+
     void resetFrameState();
     // Executes queued commands into the low-res target.
     void flush();

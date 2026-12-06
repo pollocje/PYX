@@ -280,8 +280,9 @@ void DiscCase::makeLabel(Disc& d) {
     d.tex = makeDiscLabel(d.folder);
 }
 
-void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur) {
+void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur, std::function<void()> bd) {
     R = r;
+    backdrop = std::move(bd);
     makeAssets();
     for (Disc& d : discs) UnloadTexture(d.tex);
     discs.clear();
@@ -306,7 +307,7 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
         if (c == cur) at = (int)discs.size();
         discs.push_back(d);
     }
-    spreads = std::max(3, ((int)discs.size() + 3) / 4);
+    spreads = spreadsFor((int)discs.size());
     spread = at / 4;
     side = (at / 2) % 2;
     row = at % 2;
@@ -320,6 +321,7 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     sparkle.clear();
     lastMouse = GetMousePosition();
     set(OPENING);
+    if (backdrop) time = 0.25f;  // arriving from the desk: already in view, so the lid starts sooner
     sound(3);
 }
 
@@ -334,6 +336,7 @@ void DiscCase::unload() {
 
 void DiscCase::debugState(const std::string& s) {
     if (s == "open") return;
+    if (s.rfind("opening:", 0) == 0) { time = (float)std::atof(s.c_str() + 8); return; }  // opening:0.6 = 0.6 s in
     lid = PI;
     set(BROWSE);
     if (s == "flip" && spread < spreads - 1) {
@@ -370,9 +373,17 @@ void DiscCase::sound(int kind) {
 }
 
 // ---------- layout ----------
-Camera3D DiscCase::camera() const {
+Camera3D DiscCase::camera() const { return cameraAt(ease(lid / PI)); }
+
+Camera3D DiscCase::closedCamera() { return cameraAt(0); }
+
+float DiscCase::closedTop(int discCount) {
+    // the lid's shell is 0.2 thick, sitting on the stack of sleeves (see drawScene)
+    return BASE_Y + (spreadsFor(discCount) - 1) * LEAF_GAP + 0.14f + 0.1f;
+}
+
+Camera3D DiscCase::cameraAt(float k) {
     Camera3D c{};
-    float k = ease(lid / PI);
     // closed: look at the lid; open: centered over both pages
     // open, the case sits between the title bar and the bottom bar, so aim a little below its middle
     float dz = k * 0.4f;
@@ -669,14 +680,17 @@ void DiscCase::drawDisc(int i, Matrix m, float shine) {
 }
 
 void DiscCase::drawScene() {
-    R->clearColor = R->fogColor = ui::hex(0x0c0d12);
-    R->fogNear = 7;
-    R->fogFar = 14;
-    R->ambient = 0.45f;
-    R->lightDir = {-0.35f, -1, -0.5f};
     R->camera = camera();
-
-    R->primCustom(Prim::Plane, {0, -0.12f, 0}, {16, 1, 16}, {0, 0, 0}, WHITE, tableTex);
+    if (backdrop) {
+        backdrop();  // the hub's desk, CRT and lighting
+    } else {
+        R->clearColor = R->fogColor = ui::hex(0x0c0d12);
+        R->fogNear = 7;
+        R->fogFar = 14;
+        R->ambient = 0.45f;
+        R->lightDir = {-0.35f, -1, -0.5f};
+        R->primCustom(Prim::Plane, {0, -0.12f, 0}, {16, 1, 16}, {0, 0, 0}, WHITE, tableTex);
+    }
 
     // the two halves of the case
     float k = lid / PI;
@@ -819,6 +833,6 @@ void DiscCase::drawHud() {
         float k = Clamp((time - 0.55f) / 0.5f, 0, 1);
         R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * k)});
     }
-    if (state == OPENING && time >= 0 && time < 0.25f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * (1 - time / 0.25f))});
+    if (state == OPENING && !backdrop && time >= 0 && time < 0.25f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * (1 - time / 0.25f))});
     if (state == CLOSING && time > 0.5f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * Clamp((time - 0.5f) / 0.25f, 0, 1))});
 }

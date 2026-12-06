@@ -1,6 +1,7 @@
 #include "highscore.h"
 #include "audio.h"
 #include "boot.h"
+#include "disc_case.h"
 #include "raymath.h"
 #include "renderer.h"
 #include "sound.h"
@@ -22,6 +23,10 @@ constexpr int CRT_W = 160;
 constexpr int CRT_H = 120;
 constexpr float PAGE_X = 1.34f;
 constexpr float SHELL_R = 1.36f, SHELL_H = 2.56f;
+constexpr float ZOOM_WALLET_TIME = 0.75f;  // the camera's glide from the desk to over the wallet
+// Where the wallet rests on the desk (with the mouse on it, minus the lift): scale, turn, spot.
+constexpr float WALLET_SCALE = 0.76f, WALLET_YAW = 11.0f;
+constexpr Vector3 WALLET_AT{-1.68f, 0.08f, 0.35f};
 
 float ease(float t) { t = Clamp(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 float easeOutBack(float t) {
@@ -642,7 +647,10 @@ void HighScoreHub::abortChallenge() {
 }
 
 void HighScoreHub::debugState(const std::string& s) {
-    if (s == "desk") {
+    if (s.rfind("zoom:", 0) == 0) {  // zoom:0.4 = 0.4 s into the glide onto the wallet
+        beginZoom(ZOOM_WALLET);
+        time = (float)std::atof(s.c_str() + 5);
+    } else if (s == "desk") {
         deskSel = 1; deskBlend = 1.0f; walletLift = 0.0f; crtGlow = 1.0f;
         set(DESK);
     } else if (s == "crt") {
@@ -768,9 +776,12 @@ Camera3D HighScoreHub::zoomDeskCamera(bool toCrt, float k) const {
     Vector3 destPos, destTgt;
     float destFov;
     if (!toCrt) {
-        destPos = {-1.65f, 5.1f, 2.35f};
-        destTgt = {-1.65f, 0.25f, 0.25f};
-        destFov = 44.0f;
+        // ends exactly where the disc case's camera starts, so the case can take over without a cut
+        Camera3D c0 = DiscCase::closedCamera();
+        Matrix m = caseToDesk();
+        destPos = Vector3Transform(c0.position, m);
+        destTgt = Vector3Transform(c0.target, m);
+        destFov = c0.fovy;
     } else {
         float crtYaw = -16.0f * DEG2RAD;
         Vector3 crtCenter{1.58f, 1.54f, -0.18f};
@@ -805,7 +816,30 @@ void HighScoreHub::drawDisc3D(int allIdx, Matrix m, float shine) {
     }
 }
 
-void HighScoreHub::drawDesk3D(const Camera3D& cam) {
+// The disc case's own space, placed on the desk: its closed shell lands exactly on the wallet,
+// and its table (y = -0.12) on the desk's.
+Matrix HighScoreHub::caseToDesk() {
+    Matrix m = MatrixTranslate(-PAGE_X, 0, 0);
+    m = MatrixMultiply(m, MatrixScale(WALLET_SCALE, WALLET_SCALE, WALLET_SCALE));
+    m = MatrixMultiply(m, MatrixRotateY(WALLET_YAW * DEG2RAD));
+    return MatrixMultiply(m, MatrixTranslate(WALLET_AT.x, -0.12f + 0.12f * WALLET_SCALE, WALLET_AT.z));
+}
+
+// The desk around the open case (everything but the wallet), so leaving the desk for the case is one shot.
+void HighScoreHub::drawDeskForCase() {
+    if (!R || !made) return;
+    Camera3D cam = R->camera;  // the case's camera, in the case's space
+    size_t from = R->mark();
+    drawDesk3D(cam, false);
+    R->camera = cam;
+    R->transformSince(from, MatrixInvert(caseToDesk()));
+    // distances in the case's space are bigger by 1/scale, and its axes are turned the other way
+    R->fogNear /= WALLET_SCALE;
+    R->fogFar /= WALLET_SCALE;
+    R->lightDir = Vector3Transform(R->lightDir, MatrixRotateY(-WALLET_YAW * DEG2RAD));
+}
+
+void HighScoreHub::drawDesk3D(const Camera3D& cam, bool wallet) {
     R->clearColor = R->fogColor = ui::hex(0x0c0e14);
     R->fogNear = 9.0f;
     R->fogFar = 18.0f;
@@ -818,15 +852,22 @@ void HighScoreHub::drawDesk3D(const Camera3D& cam) {
     R->prim(Prim::Cube, {0, 3.2f, -3.4f}, {18, 7.0f, 0.2f}, {0, 0, 0}, ui::hex(0x161922), 0);
 
     // ---- LEFT: PYX CD Wallet (smoothly lifts & tilts on hover, ZERO UI overlays!) ----
-    {
+    if (wallet) {
         float w = ease(walletLift);
-        float bob = w * (0.11f + 0.03f * std::sin(time * 3.0f));
-        Matrix m = MatrixTranslate(-PAGE_X, 0, 0);
-        m = MatrixMultiply(m, MatrixScale(0.76f, 0.76f, 0.76f));
-        m = MatrixMultiply(m, MatrixRotateX(-0.075f * w));
-        m = MatrixMultiply(m, MatrixRotateY((14.0f - 3.0f * w) * DEG2RAD));
-        m = MatrixMultiply(m, MatrixTranslate(-1.68f, 0.08f + bob, 0.35f));
         Color tint = lerpColor(Color{205, 208, 218, 255}, WHITE, w);
+        // zooming in, it settles flat and takes the closed disc case's shape, which takes over from it
+        float k = state == ZOOM_WALLET ? ease(time / (ZOOM_WALLET_TIME * 0.8f)) : 0.0f;
+        float yaw = Lerp(WALLET_YAW + 3.0f * (1 - w), WALLET_YAW, k);
+        w *= 1 - k;
+        float bob = w * (0.11f + 0.03f * std::sin(time * 3.0f));
+        float top = DiscCase::closedTop((int)allDiscs.size()), shellH = 0.24f;
+        Matrix m = MatrixMultiply(MatrixScale(1, Lerp(1, (top + 0.1f) / (2 * shellH), k), 1), MatrixTranslate(0, Lerp(0, (top - 0.1f) / 2, k), 0));
+        m = MatrixMultiply(m, MatrixTranslate(-PAGE_X, 0, 0));
+        m = MatrixMultiply(m, MatrixScale(WALLET_SCALE, WALLET_SCALE, WALLET_SCALE));
+        m = MatrixMultiply(m, MatrixRotateX(-0.075f * w));
+        m = MatrixMultiply(m, MatrixRotateY(yaw * DEG2RAD));
+        float rest = -0.12f + 0.12f * WALLET_SCALE;  // where caseToDesk puts it
+        m = MatrixMultiply(m, MatrixTranslate(WALLET_AT.x, Lerp(WALLET_AT.y + bob, rest, k), WALLET_AT.z));
         R->meshTex(&shellMesh, m, tint, coverTex);
     }
 
@@ -1515,12 +1556,8 @@ HighScoreHub::Result HighScoreHub::frame() {
             break;
         case ZOOM_WALLET:
             while (GetCharPressed()) {}
-            drawDesk3D(zoomDeskCamera(false, time / 0.42f));
-            if (time > 0.22f) {
-                float k = Clamp((time - 0.22f) / 0.20f, 0.0f, 1.0f);
-                R->rect(0, 0, SCREEN_W, SCREEN_H, Color{0, 0, 0, (unsigned char)(255 * k)});
-            }
-            if (time >= 0.42f) res = OPEN_DISCS;
+            drawDesk3D(zoomDeskCamera(false, time / ZOOM_WALLET_TIME));
+            if (time >= ZOOM_WALLET_TIME) res = OPEN_DISCS;
             break;
         case ZOOM_CRT:
             while (GetCharPressed()) {}
