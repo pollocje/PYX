@@ -574,18 +574,32 @@ tower("tower3", (176, 170, 160), (255, 220, 170), 3)
 tex_fill("box", (170, 130, 86), 10, lambda d, i: [d.rectangle([28, 0, 36, 63], fill=(200, 170, 110)), d.arc([10, 30, 26, 44], 0, 180, fill=(40, 40, 40), width=2)])
 tex_fill("disc", (20, 20, 20), 0)
 
-# the disc label: a red-and-yellow store sign seen from underneath, the tower above it
-img = Image.new("RGB", (64, 64), (210, 200, 186))
+# the disc label (128x128, the size the disc case draws it): an Honest Ed's sign, yellow with a ring of bulbs,
+# hand-painted red letters: TAKE SOMETHING above the hub, BACK! below it
+img = Image.new("RGB", (128, 128), (232, 200, 40))
 d = ImageDraw.Draw(img)
-d.rectangle([0, 34, 63, 63], fill=(60, 50, 44))
-d.rectangle([4, 40, 59, 54], fill=(230, 200, 40))
-d.text((7, 41), "HONEST", font=font(FONT_B, 11), fill=(200, 30, 30))
-for x in range(6, 60, 6):
-    d.point((x, 52), fill=(255, 240, 180))
-d.rectangle([22, 2, 42, 34], fill=(232, 228, 218))
-for y in range(4, 34, 4):
-    d.line([24, y, 40, y], fill=(190, 186, 176))
-d.rectangle([22, 2, 42, 8], fill=(250, 230, 170))   # the party, lit
+d.fontmode = "1"  # crisp pixels, no smoothing
+for r, c in ((60, (200, 30, 30)), (52, (232, 200, 40))):
+    d.ellipse([64 - r, 64 - r, 64 + r, 64 + r], fill=c)
+import math as _m
+for i in range(28):  # the bulbs, a few dead
+    a = i / 28 * 2 * _m.pi
+    x, y = 64 + _m.cos(a) * 56, 64 + _m.sin(a) * 56
+    on = (i * 5) % 7 != 0
+    d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=(255, 244, 200) if on else (110, 60, 30))
+
+
+def painted(s, cy, size):
+    f = font(FONT_B, size)
+    w = d.textlength(s, font=f)
+    x = 64 - w / 2
+    d.text((x + 1, cy + 1), s, font=f, fill=(90, 20, 20))       # a cheap drop shadow
+    d.text((x, cy), s, font=f, fill=(200, 30, 30))
+
+
+painted("TAKE", 15, 15)
+painted("SOMETHING", 31, 12)
+painted("BACK!", 86, 18)
 save(img, "disc")
 
 # =====================================================================================
