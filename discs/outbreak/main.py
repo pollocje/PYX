@@ -205,6 +205,7 @@ DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, 
 
 def _init():
     global px, py, pz, yaw, GX0, GZ0, GNX, GNZ, hunger, thirst
+    psx(warp=0, wobble=0)  # no PSX texture warping or vertex wobble: steadier to look around in
     s = map_thing("player_start")
     if s:
         px, pz, yaw = s.x, s.z, s.yaw

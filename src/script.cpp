@@ -286,6 +286,13 @@ bool f_fog(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_psx(int argc, py_StackRef argv) {
+    GETF(0, warp); GETF(1, wobble);
+    R->warp = std::clamp(warp, 0.0f, 1.0f);
+    R->wobble = std::clamp(wobble, 0.0f, 1.0f);
+    RET_NONE();
+}
+
 bool f_light(int argc, py_StackRef argv) {
     GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, amb);
     R->lightDir = {x, y, z}; R->ambient = amb;
@@ -1252,6 +1259,7 @@ void registerApi() {
     py_bind(m, "cls(color=0)", f_cls);
     py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60)", f_cam);
     py_bind(m, "fog(color, near=10, far=40)", f_fog);
+    py_bind(m, "psx(warp=1, wobble=1)", f_psx);
     py_bind(m, "light(dx, dy, dz, ambient=0.35)", f_light);
     py_bind(m, "cube(x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)", f_cube);
     py_bind(m, "sphere(x, y, z, r=0.5, color=0xffffff, tex=False)", f_sphere);

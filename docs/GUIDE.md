@@ -644,6 +644,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `cls(color=0)` | background color |
 | `cam(x, y, z, tx=0, ty=0, tz=0, fov=60)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees |
 | `fog(color, near=10, far=40)` | fog starts at `near` and is solid at `far` (match `color` to `cls` for a PSX look) |
+| `psx(warp=1, wobble=1)` | how PSX it looks: `warp=0` stops textures bending as you turn (perspective-correct), `wobble=0` stops vertices snapping to the pixel grid. Set once, in `_init` |
 | `light(dx, dy, dz, ambient=0.35)` | sun direction (e.g. `-0.4, -1, -0.3` = from above) and how bright shadows are (0 to 1) |
 
 ### 3D shapes

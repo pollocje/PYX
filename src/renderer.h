@@ -56,6 +56,7 @@ public:
     Camera3D camera{};
     Color fogColor{0, 0, 0, 255};
     float fogNear = 10.0f, fogFar = 40.0f;
+    float warp = 1.0f, wobble = 1.0f;  // PSX texture warping and vertex wobble (0 = off), set by psx()
     Vector3 lightDir{-0.4f, -1.0f, -0.3f};
     float ambient = 0.35f;
 
@@ -109,5 +110,5 @@ private:
     std::vector<Particle3D> qfx;
     Mesh fxMesh{};  // refilled for every batch of particles
     void drawParticles();
-    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale, locGlow;
+    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale, locGlow, locWarp, locWobble;
 };

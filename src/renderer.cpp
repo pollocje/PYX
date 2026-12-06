@@ -22,8 +22,10 @@ uniform vec3 viewPos;
 uniform float fogNear;
 uniform float fogFar;
 uniform vec2 uvScale;
+uniform float wobble;  // 1 = snap vertices to the pixel grid (PSX), 0 = smooth
 
 noperspective out vec2 fragTexCoord;   // affine texture mapping (no perspective correction)
+out vec2 fragTexCoordP;                // the same, perspective-correct (see "warp")
 out vec4 fragColor;
 out float fogAmt;
 
@@ -32,7 +34,7 @@ void main() {
     vec4 clip = mvp * vec4(vertexPosition, 1.0);
 
     // Vertex snapping: lock vertices to the low-res pixel grid (the PSX "wobble").
-    if (clip.w > 0.0) {
+    if (clip.w > 0.0 && wobble > 0.5) {
         vec2 grid = resolution * 0.5;
         clip.xy = floor(clip.xy / clip.w * grid + 0.5) / grid * clip.w;
     }
@@ -45,25 +47,28 @@ void main() {
 
     fragColor = vertexColor * colDiffuse * vec4(vec3(l), 1.0);
     fragTexCoord = vertexTexCoord * uvScale;
+    fragTexCoordP = fragTexCoord;
     fogAmt = clamp((distance(world.xyz, viewPos) - fogNear) / max(fogFar - fogNear, 0.001), 0.0, 1.0);
 }
 )";
 
 static const char* FS = R"(#version 330
 noperspective in vec2 fragTexCoord;
+in vec2 fragTexCoordP;
 in vec4 fragColor;
 in float fogAmt;
 
 uniform sampler2D texture0;
 uniform vec3 fogColor;
 uniform float glow;  // 1 = additive: fade to black instead of to the fog color
+uniform float warp;  // 1 = affine textures (PSX warping), 0 = perspective-correct
 
 out vec4 finalColor;
 
 const float bayer[16] = float[](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
 
 void main() {
-    vec4 tex = texture(texture0, fragTexCoord);
+    vec4 tex = texture(texture0, mix(fragTexCoordP, fragTexCoord, warp));
     if (tex.a < 0.5) discard;
     vec3 c = tex.rgb * fragColor.rgb;
     ivec2 p = ivec2(gl_FragCoord.xy) & 3;
@@ -97,6 +102,8 @@ void Renderer::init() {
     locFogFar = GetShaderLocation(shader, "fogFar");
     locGlow = GetShaderLocation(shader, "glow");
     locUvScale = GetShaderLocation(shader, "uvScale");
+    locWarp = GetShaderLocation(shader, "warp");
+    locWobble = GetShaderLocation(shader, "wobble");
     Vector2 res{(float)SCREEN_W, (float)SCREEN_H};
     SetShaderValue(shader, locResolution, &res, SHADER_UNIFORM_VEC2);
 
@@ -178,6 +185,8 @@ void Renderer::resetFrameState() {
     fogFar = 40;
     lightDir = {-0.4f, -1.0f, -0.3f};
     ambient = 0.35f;
+    warp = 1.0f;
+    wobble = 1.0f;
     camera.position = {0, 2, 6};
     camera.target = {0, 0, 0};
     camera.up = {0, 1, 0};
@@ -455,6 +464,8 @@ void Renderer::flush() {
         return true;
     };
 
+    SetShaderValue(shader, locWarp, &warp, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader, locWobble, &wobble, SHADER_UNIFORM_FLOAT);
     BeginTextureMode(target);
     ClearBackground(clearColor);
     BeginMode3D(camera);
