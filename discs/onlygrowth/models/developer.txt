@@ -1,41 +1,54 @@
 pyxmodel 1
-part box 0 0.95 0 0.35 0.17 0.21 0 0 0 e8e2d0 - hips
-part box 0.1 0.71 0 0.14 0.42 0.16 0 0 0 e8e2d0 - thigh_r
-part box 0.1 0.29 0 0.12 0.42 0.14 0 0 0 e8e2d0 - shin_r
-part box 0.1 0.06 -0.035 0.15 0.12 0.27 0 0 0 6a4a30 - shin_r
-part box -0.1 0.71 0 0.14 0.42 0.16 0 0 0 e8e2d0 - thigh_l
-part box -0.1 0.29 0 0.12 0.42 0.14 0 0 0 e8e2d0 - shin_l
-part box -0.1 0.06 -0.035 0.15 0.12 0.27 0 0 0 6a4a30 - shin_l
-part box 0 1.26 0 0.4 0.46 0.22 0 0 0 efe8d6 - torso
-part box 0 1.53 0 0.1 0.12 0.1 0 0 0 e6b494 - head
-part box 0 1.68 -0.005 0.22 0.25 0.23 0 0 0 e6b494 - head
-part box 0 1.8 0.015 0.24 0.07 0.25 0 0 0 c0b8a8 - head
-part box 0 1.7 0.11 0.24 0.2 0.04 0 0 0 c0b8a8 - head
-part box 0.115 1.72 0.03 0.02 0.12 0.17 0 0 0 c0b8a8 - head
-part box -0.115 1.72 0.03 0.02 0.12 0.17 0 0 0 c0b8a8 - head
-part box 0.05 1.69 -0.118 0.04 0.025 0.01 0 0 0 202020 - head
-part box -0.05 1.69 -0.118 0.04 0.025 0.01 0 0 0 202020 - head
-part box 0 1.65 -0.125 0.035 0.05 0.03 0 0 0 b88460 - head
-part box 0 1.585 -0.118 0.08 0.015 0.01 0 0 0 8a5a48 - head
-part box 0.27 1.3 0 0.11 0.28 0.12 0 0 0 efe8d6 - arm_r
-part box 0.27 1.02 0 0.1 0.27 0.11 0 0 0 efe8d6 - forearm_r
-part box 0.27 0.83 0 0.09 0.1 0.1 0 0 0 e6b494 - hand_r
-part box -0.27 1.3 0 0.11 0.28 0.12 0 0 0 efe8d6 - arm_l
-part box -0.27 1.02 0 0.1 0.27 0.11 0 0 0 efe8d6 - forearm_l
-part box -0.27 0.83 0 0.09 0.1 0.1 0 0 0 e6b494 - hand_l
-group hips 0 0.95 0 -
-group thigh_r 0.1 0.92 0 hips
-group shin_r 0.1 0.5 0 thigh_r
-group thigh_l -0.1 0.92 0 hips
-group shin_l -0.1 0.5 0 thigh_l
-group torso 0 1.02 0 hips
-group head 0 1.52 0 torso
-group arm_r 0.27 1.45 0 torso
-group forearm_r 0.27 1.16 0 arm_r
-group hand_r 0.27 0.88 0 forearm_r
-group arm_l -0.27 1.45 0 torso
-group forearm_l -0.27 1.16 0 arm_l
-group hand_l -0.27 0.88 0 forearm_l
+part cyl 0.09 0.77 0 0.13 0.5 0.14 0 0 0 e8e2d0 - thigh_r
+part cyl 0.09 0.3 0 0.105 0.47 0.115 0 0 0 e8e2d0 - shin_r
+part box 0.09 0.035 -0.025 0.1 0.07 0.2 0 0 0 6a4a30 - shin_r
+part wedge 0.09 0.035 -0.155 0.1 0.07 0.07 0 0 0 6a4a30 - shin_r
+part cyl -0.09 0.77 0 0.13 0.5 0.14 0 0 0 e8e2d0 - thigh_l
+part cyl -0.09 0.3 0 0.105 0.47 0.115 0 0 0 e8e2d0 - shin_l
+part box -0.09 0.035 -0.025 0.1 0.07 0.2 0 0 0 6a4a30 - shin_l
+part wedge -0.09 0.035 -0.155 0.1 0.07 0.07 0 0 0 6a4a30 - shin_l
+part cyl 0 1 0 0.29 0.16 0.19 0 0 0 e8e2d0 - hips
+part cyl 0 0.98 0 0.32 0.2 0.22 0 0 0 efe8d6 - hips
+part cyl 0 1.18 0 0.28 0.22 0.19 0 0 0 efe8d6 - torso
+part cyl 0 1.41 0 0.35 0.3 0.21 0 0 0 efe8d6 - torso
+part cyl 0 1.545 0 0.3 0.08 0.19 0 0 0 efe8d6 - torso
+part ball 0.155 1.535 0 0.13 0.11 0.15 0 0 0 efe8d6 - torso
+part ball -0.155 1.535 0 0.13 0.11 0.15 0 0 0 efe8d6 - torso
+part box 0 1.47 -0.104 0.075 0.17 0.01 0 0 0 f8f6f0 - torso
+part box 0.056 1.43 -0.106 0.04 0.17 0.012 0 0 16 d8d0bc - torso
+part box -0.056 1.43 -0.106 0.04 0.17 0.012 0 0 -16 d8d0bc - torso
+part box 0.115 1.455 -0.106 0.04 0.022 0.01 0 0 0 b83a2a - torso
+part box 0 1.27 -0.097 0.016 0.016 0.01 0 0 0 d8d0bc - torso
+part cyl 0 1.665 0 0.08 0.11 0.085 0 0 0 e2b096 - head
+part ball 0 1.79 0 0.165 0.225 0.185 0 0 0 e2b096 - head
+part ball 0 1.83 0.022 0.175 0.17 0.19 0 0 0 c8c2b6 - head
+part ball 0.084 1.785 0.01 0.025 0.05 0.04 0 0 0 e2b096 - head
+part box 0.036 1.8 -0.088 0.026 0.011 0.012 0 0 0 1e1a18 - head
+part ball -0.084 1.785 0.01 0.025 0.05 0.04 0 0 0 e2b096 - head
+part box -0.036 1.8 -0.088 0.026 0.011 0.012 0 0 0 1e1a18 - head
+part box 0 1.772 -0.094 0.02 0.042 0.02 0 0 0 d09c82 - head
+part box 0 1.737 -0.084 0.04 0.006 0.01 0 0 0 a86a60 - head
+part cyl 0.22 1.4 0 0.1 0.32 0.105 0 0 0 efe8d6 - arm_r
+part cyl 0.22 1.1 0 0.085 0.29 0.09 0 0 0 efe8d6 - forearm_r
+part cyl 0.22 0.965 0 0.072 0.025 0.075 0 0 0 f8f6f0 - forearm_r
+part ball 0.22 0.9 -0.005 0.06 0.12 0.08 0 0 0 e2b096 - hand_r
+part cyl -0.22 1.4 0 0.1 0.32 0.105 0 0 0 efe8d6 - arm_l
+part cyl -0.22 1.1 0 0.085 0.29 0.09 0 0 0 efe8d6 - forearm_l
+part cyl -0.22 0.965 0 0.072 0.025 0.075 0 0 0 f8f6f0 - forearm_l
+part ball -0.22 0.9 -0.005 0.06 0.12 0.08 0 0 0 e2b096 - hand_l
+group hips 0 1.02 0 -
+group thigh_r 0.09 1 0 hips
+group shin_r 0.09 0.53 0 thigh_r
+group thigh_l -0.09 1 0 hips
+group shin_l -0.09 0.53 0 thigh_l
+group torso 0 1.08 0 hips
+group head 0 1.66 0 torso
+group arm_r 0.22 1.55 0 torso
+group forearm_r 0.22 1.25 0 arm_r
+group hand_r 0.22 0.96 0 forearm_r
+group arm_l -0.22 1.55 0 torso
+group forearm_l -0.22 1.25 0 arm_l
+group hand_l -0.22 0.96 0 forearm_l
 anim idle 3 1
 key idle torso 0 0 0 0 0 0 0
 key idle torso 1.5 -2 0 0 0 0.006 0

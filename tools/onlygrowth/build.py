@@ -610,6 +610,202 @@ painted("BACK!", 86, 18)
 save(img, "disc")
 
 # =====================================================================================
+# the menus: title tower, the logo, Auntie on tape, floor plans, the contract photos
+# =====================================================================================
+FONT_L = "C:/Windows/Fonts/segoeuil.ttf"
+FONT_S = "C:/Windows/Fonts/segoeui.ttf"
+
+# the title tower's face: tall, mostly dark glass, a handful of lit windows (the cube stretches one texture
+# over each face, so this one is tall)
+img = Image.new("RGB", (64, 256), (58, 62, 66))
+d = ImageDraw.Draw(img)
+rr = random.Random(5)
+for y in range(2, 254, 4):
+    for x in range(2, 62, 4):
+        lit = rr.random() < 0.035
+        c = (226, 196, 130) if lit else (34 + rr.randint(0, 10), 40 + rr.randint(0, 10), 48 + rr.randint(0, 12))
+        d.rectangle([x, y, x + 2, y + 2], fill=c)
+for y in range(0, 256, 32):  # mechanical floors: a band of louvres
+    d.rectangle([0, y, 63, y + 1], fill=(80, 82, 82))
+save(noisy(img, 5, 41), "title_tower")
+
+# the tower again, taller (the wide title shot): 512 rows of windows, almost all dark
+img = Image.new("RGB", (64, 512), (52, 56, 60))
+d = ImageDraw.Draw(img)
+rr = random.Random(9)
+for y in range(1, 511, 3):
+    for x in range(1, 63, 3):
+        lit = rr.random() < 0.02
+        c = (230, 200, 140) if lit else (30 + rr.randint(0, 10), 36 + rr.randint(0, 10), 44 + rr.randint(0, 12))
+        d.rectangle([x, y, x + 1, y + 1], fill=c)
+for y in range(0, 512, 48):
+    d.rectangle([0, y, 63, y + 1], fill=(76, 78, 78))
+save(noisy(img, 4, 43), "title_tower_tall")
+
+
+# the sprawl under it: corrugated tin, plywood, cinder block painted once and never again
+def corrugated(d, img, base, stripe, rust):
+    for x in range(0, 64, 4):
+        d.line([x, 0, x, 63], fill=stripe)
+    rr = random.Random(sum(base))
+    for i in range(14):
+        x, y = rr.randint(0, 60), rr.randint(0, 60)
+        d.ellipse([x, y, x + rr.randint(3, 9), y + rr.randint(5, 14)], fill=rust)
+
+
+def shack_window(d, rr, lit):
+    x, y = rr.randint(8, 40), rr.randint(14, 30)
+    d.rectangle([x - 1, y - 1, x + 13, y + 11], fill=(50, 40, 34))
+    d.rectangle([x, y, x + 12, y + 10], fill=(236, 190, 110) if lit else (40, 44, 48))
+    if lit:  # a curtain, half drawn
+        d.rectangle([x, y, x + 4, y + 10], fill=(190, 90, 70))
+
+
+for name, base, stripe, rust in (("tin", (120, 104, 88), (96, 82, 70), (138, 84, 50)),
+                                 ("tin2", (92, 108, 120), (74, 88, 100), (126, 88, 60)),
+                                 ("tin3", (150, 140, 120), (120, 112, 96), (140, 96, 60))):
+    tex_fill(name, base, 10, lambda d, i, b=base, s=stripe, r=rust: corrugated(d, i, b, s, r))
+tex_fill("ply", (168, 136, 96), 12, lambda d, i: [d.line([0, y, 63, y], fill=(130, 100, 70)) for y in (21, 42)])
+for name, base in (("block", (170, 150, 130)), ("block2", (120, 150, 140)), ("block3", (196, 170, 120))):
+    tex_fill(name, base, 12, lambda d, i, b=base: [d.line([0, y, 63, y], fill=tuple(c - 30 for c in b)) for y in range(0, 64, 8)])
+for k in range(4):  # walls with a window in them, lit or not
+    def win(d, i, k=k):
+        corrugated(d, i, (120, 104, 88) if k % 2 else (150, 140, 120), (96, 82, 70) if k % 2 else (120, 112, 96), (138, 84, 50))
+        shack_window(d, random.Random(k), k < 3)
+    tex_fill("shackwin" + str(k), (120, 104, 88), 8, win)
+for k in range(2):  # a cinder-block flat with rows of windows (the old low-rise the camp grew round)
+    def flats(d, i, k=k):
+        rr = random.Random(20 + k)
+        for y in range(4, 60, 14):
+            for x in range(4, 60, 14):
+                lit = rr.random() < 0.3
+                d.rectangle([x, y, x + 7, y + 8], fill=(232, 188, 120) if lit else (36, 40, 46))
+    tex_fill("flats" + str(k), (150, 136, 116) if k else (128, 134, 128), 10, flats)
+
+# the shanty's tarps: blue, a faded orange, a patterned bedsheet
+tex_fill("tarp", (60, 90, 130), 14, lambda d, i: [d.line([0, y, 63, y + 6], fill=(80, 112, 150)) for y in range(0, 64, 9)])
+tex_fill("sheet", (190, 140, 110), 10, lambda d, i: [d.ellipse([x, y, x + 5, y + 5], fill=(150, 70, 60))
+                                                     for x in range(2, 64, 12) for y in range(2, 64, 12)])
+
+# the logo: Vale Holdings' corporate wordmark, thin and wide, with a little rising bar chart
+img = Image.new("RGBA", (256, 44), (0, 0, 0, 0))
+d = ImageDraw.Draw(img)
+f = font(FONT_L, 24)
+s = "ONLY GROWTH"
+x = 30
+for ch in s:  # spaced out, the way brand people like it
+    d.text((x, 2), ch, font=f, fill=(236, 230, 214, 255))
+    x += d.textlength(ch, font=f) + (5 if ch != " " else 4)
+for i, h in enumerate((6, 10, 15, 21)):  # the bars
+    d.rectangle([4 + i * 6, 30 - h, 7 + i * 6, 30], fill=(236, 230, 214, 255))
+img.save(os.path.join(TEX, "title_logo.png"))
+
+
+# Auntie: Ruth, seventies, a cashier at Honest Ed's for thirty years. Grey hair in a bun, reading glasses
+# on a chain, a mustard cardigan. Recorded on a camcorder in the hideout. Three frames: mouth shut, mouth
+# open, eyes shut (a blink).
+def auntie(name, mouth, blink):
+    W, H = 56, 64
+    img = Image.new("RGB", (W, H), (70, 52, 40))
+    d = ImageDraw.Draw(img)
+    for y in range(H):  # the hideout wall behind her, warm and dim, a bulb off to the left
+        for x in range(W):
+            k = max(0.0, 1 - ((x - 6) ** 2 + (y - 8) ** 2) / 1800)
+            d.point((x, y), fill=(int(62 + 60 * k), int(46 + 40 * k), int(36 + 22 * k)))
+    d.rectangle([40, 6, 55, 24], fill=(220, 190, 50))      # a corner of a slogan board
+    d.rectangle([42, 10, 53, 12], fill=(30, 30, 30))
+    d.rectangle([42, 15, 50, 17], fill=(30, 30, 30))
+    sk, skd = (196, 146, 112), (168, 118, 90)
+    d.polygon([(6, 64), (10, 48), (20, 43), (36, 43), (46, 48), (50, 64)], fill=(196, 152, 48))   # cardigan
+    d.polygon([(22, 43), (28, 54), (34, 43)], fill=(226, 220, 204))                               # blouse
+    for y in (49, 53, 57, 61):
+        d.point((28, y), fill=(120, 90, 40))                                                         # buttons
+    d.rectangle([24, 36, 32, 44], fill=skd)                                                       # neck
+    d.ellipse([16, 12, 40, 40], fill=sk)                                                          # face
+    d.ellipse([15, 7, 41, 24], fill=(184, 182, 176))                                              # hair
+    d.ellipse([22, 1, 34, 11], fill=(196, 194, 188))                                              # the bun
+    d.rectangle([17, 16, 39, 20], fill=(184, 182, 176))
+    d.rectangle([18, 19, 21, 30], fill=(176, 174, 168))
+    d.rectangle([35, 19, 38, 30], fill=(176, 174, 168))
+    ey = 26
+    for ex in (24, 32):  # eyes behind big glasses
+        d.rectangle([ex - 4, ey - 3, ex + 3, ey + 3], outline=(70, 50, 40))
+        if blink:
+            d.line([ex - 2, ey, ex + 1, ey], fill=(90, 60, 50))
+        else:
+            d.rectangle([ex - 1, ey - 1, ex, ey], fill=(40, 30, 26))
+    d.line([27, ey - 1, 28, ey - 1], fill=(70, 50, 40))
+    d.line([18, ey + 3, 16, 40, 22, 47, 28, 50, 34, 47, 40, 40, 38, ey + 3], fill=(190, 170, 90))  # the chain
+    d.line([27, 28, 26, 32, 28, 32], fill=skd)                                                     # nose
+    d.line([22, 31, 23, 33], fill=skd)                                                             # lines, she's earned
+    d.line([34, 31, 33, 33], fill=skd)
+    if mouth:
+        d.ellipse([25, 34, 31, 38], fill=(90, 40, 40))
+    else:
+        d.line([25, 35, 31, 35], fill=(130, 70, 60))
+    save(noisy(img, 7, 9), name)
+
+
+auntie("auntie_0", False, False)
+auntie("auntie_1", True, False)
+auntie("auntie_2", False, True)
+
+# floor plans: photocopies, the walls in ink, the floors in grey, everything else lighter.
+# main.py has the same bounds (PLANS) so it can put its markers on them. Keep the two in step.
+PLANS = {"hideout": (-9, -4, -15, -19, 15, 31), "ground": (-1, 5, -30, -36, 30, 24),
+         "penthouse": (59, 65, -17, -36, 17, 1)}
+PLAN_W, PLAN_H = 108, 92
+for lvl, (y0, y1, x0, z0, x1, z1) in PLANS.items():
+    sc = min(PLAN_W / (x1 - x0), PLAN_H / (z1 - z0))
+    W, H = int((x1 - x0) * sc), int((z1 - z0) * sc)
+    img = Image.new("RGB", (W, H), (232, 228, 214))
+    d = ImageDraw.Draw(img)
+    floors, stuff, walls = [], [], []
+    for l in lines:
+        p = l.split()
+        bx, by, bz, bw, bh, bd = map(float, p[1:7])
+        F = y0 + 1  # the level's floor
+        if by + bh <= y0 or by > F + 2.2:  # below it, or ceilings and the bits over doors
+            continue
+        r = [(bx - x0) * sc, (bz - z0) * sc, (bx + bw - x0) * sc - 1, (bz + bd - z0) * sc - 1]
+        if r[2] < r[0]: r[2] = r[0]
+        if r[3] < r[1]: r[3] = r[1]
+        if by + bh <= F + 0.05:
+            floors.append(r)
+        elif bh > 1.8 and p[9] == "1":
+            walls.append(r)
+        else:
+            stuff.append(r)
+    for r in floors:
+        d.rectangle(r, fill=(204, 200, 188))
+    for r in stuff:
+        d.rectangle(r, fill=(168, 164, 152))
+    for r in walls:
+        d.rectangle(r, fill=(46, 44, 50))
+    save(noisy(img, 9, len(lvl)), "plan_" + lvl)
+
+
+# the contract photos on the mission cards (48x34): Vale is a press photo; the rest are still to come
+def mug(name, bg, suit, skin, hair, scrawl=None):
+    img = Image.new("RGB", (48, 34), bg)
+    d = ImageDraw.Draw(img)
+    d.polygon([(8, 34), (14, 24), (34, 24), (40, 34)], fill=suit)
+    d.rectangle([21, 20, 27, 25], fill=skin)
+    d.ellipse([17, 5, 31, 22], fill=skin)
+    d.chord([16, 3, 32, 16], 180, 360, fill=hair)
+    if scrawl:  # a marker scribble over the face: not ours yet
+        d.rectangle([13, 10, 35, 15], fill=(12, 12, 12))
+    save(noisy(img, 8, sum(map(ord, name))), name)
+
+
+mug("mug_1", (150, 170, 190), (236, 230, 212), (228, 182, 150), (196, 190, 176))
+mug("mug_2", (120, 150, 150), (40, 70, 90), (200, 160, 130), (60, 50, 40), True)
+mug("mug_3", (140, 140, 130), (40, 44, 50), (170, 120, 90), (30, 26, 22), True)
+mug("mug_4", (170, 150, 140), (110, 30, 40), (230, 190, 160), (200, 170, 90), True)
+mug("mug_5", (200, 210, 214), (240, 240, 240), (236, 220, 210), (240, 240, 240), True)
+mug("mug_6", (60, 60, 64), (20, 20, 24), (140, 140, 140), (20, 20, 20), True)
+
+# =====================================================================================
 # models: people (from OUTBREAK's survivor rig, re-dressed), and a few props
 # =====================================================================================
 MOD = os.path.join(DISC, "models")
@@ -650,7 +846,82 @@ def person(name, trousers, shoes, top, skin, hair, hair_style="short"):
         f.write("\n".join(out) + "\n")
 
 
-person("developer", "e8e2d0", "6a4a30", "efe8d6", "e6b494", "c0b8a8")    # the cream suit, the silver hair
+# ---- figures: the new people. Same 13 groups and the same animations as the old rig, but built from
+# cylinders and balls, and drawn a little wrong on purpose: too tall, too thin, heads too small, faces
+# nearly blank. Everything is measured in metres; the front is -z.
+ANIMS = [l for l in src if not l.startswith("part ") and not l.startswith("group ") and not l.startswith("pyxmodel")]
+FIG_GROUPS = [("hips", 0, 1.02, 0, "-"), ("thigh_r", 0.09, 1.0, 0, "hips"), ("shin_r", 0.09, 0.53, 0, "thigh_r"),
+              ("thigh_l", -0.09, 1.0, 0, "hips"), ("shin_l", -0.09, 0.53, 0, "thigh_l"), ("torso", 0, 1.08, 0, "hips"),
+              ("head", 0, 1.66, 0, "torso"), ("arm_r", 0.22, 1.55, 0, "torso"), ("forearm_r", 0.22, 1.25, 0, "arm_r"),
+              ("hand_r", 0.22, 0.96, 0, "forearm_r"), ("arm_l", -0.22, 1.55, 0, "torso"),
+              ("forearm_l", -0.22, 1.25, 0, "arm_l"), ("hand_l", -0.22, 0.96, 0, "forearm_l")]
+
+
+def figure(name, f):
+    """f: colours (skin, hair, top, top2 = lapels/trim, shirt, legs, shoes, accent) and style
+    (hair: slick / short / bald / bun, coat: True for a long hem, tie: True)."""
+    out = ["pyxmodel 1"]
+
+    def p(shape, g, x, y, z, w, h, d, col, rx=0, ry=0, rz=0):
+        out.append("part %s %g %g %g %g %g %g %g %g %g %s - %s" % (shape, x, y, z, w, h, d, rx, ry, rz, col, g))
+
+    sk, top, legs = f["skin"], f["top"], f["legs"]
+    for s, g1, g2 in ((1, "thigh_r", "shin_r"), (-1, "thigh_l", "shin_l")):
+        x = 0.09 * s
+        p("cyl", g1, x, 0.77, 0, 0.13, 0.5, 0.14, legs)
+        p("cyl", g2, x, 0.3, 0, 0.105, 0.47, 0.115, legs)
+        p("box", g2, x, 0.035, -0.025, 0.1, 0.07, 0.2, f["shoes"])
+        p("wedge", g2, x, 0.035, -0.155, 0.1, 0.07, 0.07, f["shoes"])
+    p("cyl", "hips", 0, 1.0, 0, 0.29, 0.16, 0.19, legs)
+    if f.get("coat"):  # the jacket's hem, hanging past the hips
+        p("cyl", "hips", 0, 0.98, 0, 0.32, 0.2, 0.22, top)
+    # torso: a narrow waist, a chest, shoulders laid across
+    p("cyl", "torso", 0, 1.18, 0, 0.28, 0.22, 0.19, top)
+    p("cyl", "torso", 0, 1.41, 0, 0.35, 0.3, 0.21, top)
+    p("cyl", "torso", 0, 1.545, 0, 0.3, 0.08, 0.19, top)                       # the top of the chest
+    for s in (1, -1):
+        p("ball", "torso", 0.155 * s, 1.535, 0, 0.13, 0.11, 0.15, top)          # shoulders, sloping
+    p("box", "torso", 0, 1.47, -0.104, 0.075, 0.17, 0.01, f["shirt"])            # the shirt, in the V
+    for s in (1, -1):
+        p("box", "torso", 0.056 * s, 1.43, -0.106, 0.04, 0.17, 0.012, f["top2"], 0, 0, 16 * s)  # lapels
+    if f.get("tie"):
+        p("box", "torso", 0, 1.44, -0.11, 0.025, 0.14, 0.01, f["accent"])
+    else:
+        p("box", "torso", 0.115, 1.455, -0.106, 0.04, 0.022, 0.01, f["accent"])  # a pocket square
+    p("box", "torso", 0, 1.27, -0.097, 0.016, 0.016, 0.01, f["top2"])            # a button
+    # the head: small, on a long neck, the face almost blank
+    p("cyl", "head", 0, 1.665, 0, 0.08, 0.11, 0.085, sk)
+    p("ball", "head", 0, 1.79, 0, 0.165, 0.225, 0.185, sk)
+    hs = f.get("hair_style", "short")
+    if hs == "slick":
+        p("ball", "head", 0, 1.83, 0.022, 0.175, 0.17, 0.19, f["hair"])
+    elif hs == "short":
+        p("ball", "head", 0, 1.835, 0.015, 0.172, 0.16, 0.19, f["hair"])
+    elif hs == "bun":
+        p("ball", "head", 0, 1.83, 0.02, 0.175, 0.17, 0.19, f["hair"])
+        p("ball", "head", 0, 1.9, 0.06, 0.08, 0.07, 0.08, f["hair"])
+    for s in (1, -1):
+        p("ball", "head", 0.084 * s, 1.785, 0.01, 0.025, 0.05, 0.04, sk)            # ears
+        p("box", "head", 0.036 * s, 1.8, -0.088, 0.026, 0.011, 0.012, "1e1a18")     # eyes, small and far apart
+    p("box", "head", 0, 1.772, -0.094, 0.02, 0.042, 0.02, f["skin2"])                # the nose, barely
+    p("box", "head", 0, 1.737, -0.084, 0.04, 0.006, 0.01, f["mouth"])                # a mouth like a slot
+    # arms: long, thin; cuffs; hands that are just mittens
+    for s, ga, gf, gh in ((1, "arm_r", "forearm_r", "hand_r"), (-1, "arm_l", "forearm_l", "hand_l")):
+        x = 0.22 * s
+        p("cyl", ga, x, 1.4, 0, 0.1, 0.32, 0.105, top)
+        p("cyl", gf, x, 1.1, 0, 0.085, 0.29, 0.09, top)
+        p("cyl", gf, x, 0.965, 0, 0.072, 0.025, 0.075, f["shirt"])
+        p("ball", gh, x, 0.9, -0.005, 0.06, 0.12, 0.08, sk)
+    for g in FIG_GROUPS:
+        out.append("group %s %g %g %g %s" % g)
+    out += ANIMS
+    with open(os.path.join(MOD, name + ".txt"), "w", newline="\n") as fo:
+        fo.write("\n".join(out) + "\n")
+
+
+figure("developer", {"skin": "e2b096", "skin2": "d09c82", "hair": "c8c2b6", "hair_style": "slick", "top": "efe8d6",
+                     "top2": "d8d0bc", "shirt": "f8f6f0", "legs": "e8e2d0", "shoes": "6a4a30", "accent": "b83a2a",
+                     "mouth": "a86a60", "coat": True})
 person("guest_a", "2a2a2e", "141414", "3a3a40", "d8a888", "2a2018")
 person("guest_b", "c8c0b0", "8a7a60", "a89a88", "c08868", "6a5040")
 person("guest_c", "1a1a1a", "101010", "e0dcd4", "e8c0a0", "b0a080", "bald")
@@ -669,7 +940,8 @@ person("street_b", "7a6a50", "4a3a2a", "3a7a8a", "d0a080", "8a6040")
 SND = os.path.join(DISC, "sounds")
 os.makedirs(SND, exist_ok=True)
 OB = os.path.join(HERE, "..", "..", "discs", "outbreak", "sounds")
-for n in ("shot_pistol", "shot_pistol_boom", "reload", "dry_fire", "hit_wall", "flesh", "door_open", "hurt", "glass"):
+for n in ("shot_pistol", "shot_pistol_boom", "reload", "dry_fire", "hit_wall", "flesh", "door_open", "hurt", "glass",
+          "shot_shotgun", "shot_shotgun_boom", "shell", "locked"):
     with open(os.path.join(OB, n + ".txt")) as fi, open(os.path.join(SND, n + ".txt"), "w", newline="\n") as fo:
         fo.write(fi.read())
 
@@ -692,11 +964,34 @@ sound("lounge", "sine 0.16 0.05 0.3 0.5 0.3 0.25 0.6", 32, 92,
 sound("wind", "noise 0.08 0.6 0.6 0.6 0.6 0 0.12", 16, 40, [(0, 40, 16)])
 sound("elevator", "sine 0.2 0.02 0.3 0 0.2 0 1", 4, 120, [(0, 79, 1), (1, 76, 2)])
 sound("ding", "sine 0.3 0 0.6 0 0.4 0 1", 4, 200, [(0, 84, 1)])
+# the menus
+sound("title", "tri 0.14 1.2 0.6 0.7 2.0 0.15 0.4", 64, 40,              # low, slow, unresolved
+      [(0, 38, 16), (0, 45, 16), (16, 37, 16), (16, 44, 16), (32, 38, 16), (32, 46, 12), (48, 36, 16), (48, 43, 16)])
+sound("blip", "square 0.05 0 0.03 0 0.02 0 0.35", 2, 600, [(0, 70, 1)])  # Auntie's words coming up
+sound("menu_move", "square 0.12 0 0.04 0 0.03 0 0.5", 2, 600, [(0, 76, 1)])
+sound("menu_ok", "square 0.14 0 0.06 0 0.05 0 0.5", 4, 600, [(0, 72, 1), (1, 79, 1)])
+sound("menu_no", "square 0.12 0 0.06 0 0.05 0 0.4", 4, 500, [(0, 52, 1), (1, 47, 1)])
+sound("tape", "noise 0.03 0.1 0.5 0.8 0.3 0 0.5", 16, 60, [(0, 84, 16)])  # tape hiss under the briefing
+sound("deploy", "noise 0.4 0 0.3 0 0.4 0 0.5", 8, 300, [(0, 50, 2), (3, 44, 3)])
+# the new guns and gadgets
+sound("nail", "noise 0.5 0 0.06 0 0.05 0 0.7", 4, 600, [(0, 66, 1), (1, 80, 1)])           # pneumatic: tsk-chk
+sound("clock", "square 0.12 0 0.05 0.6 0.02 0 0.8", 8, 480, [(0, 93, 1), (2, 93, 1), (4, 93, 1)])  # brrring
+sound("hiss", "noise 0.25 0.05 0.4 0.4 0.6 0 0.6", 8, 120, [(0, 72, 8)])
+sound("throw", "noise 0.2 0 0.08 0 0.05 0 0.5", 4, 600, [(0, 60, 1)])
+sound("card", "square 0.12 0 0.04 0 0.03 0 0.6", 4, 700, [(0, 84, 1), (1, 88, 1)])
 PART = os.path.join(DISC, "particles")
 os.makedirs(PART, exist_ok=True)
 for n in ("muzzle", "impact", "blood", "glass", "spark"):
     with open(os.path.join(HERE, "..", "..", "discs", "outbreak", "particles", n + ".txt")) as fi, open(os.path.join(PART, n + ".txt"), "w", newline=chr(10)) as fo:
         fo.write(fi.read())
+with open(os.path.join(PART, "smoke.txt"), "w", newline=chr(10)) as fo:  # the smoke tin: thick, slow, grey
+    fo.write("# PYX particle effect\ncount 1\nrate 30\nlife 4\nvary 0.4\nspeed 0.8\ncone 80\naim 90\ndrag 1\n"
+             "gravity -0.3\narea 0.6\nspin 40\nbounce 0\nsize 1.2\nsize_end 2.6\nshape square\ncollide 0\nglow 0\n"
+             "fade 1\ncolors 8a8680 a29e96 6e6a64\n")
+with open(os.path.join(PART, "plume.txt"), "w", newline=chr(10)) as fo:  # cooking fires, far off: tall grey plumes
+    fo.write("# PYX particle effect\ncount 1\nrate 3\nlife 9\nvary 0.3\nspeed 1.5\ncone 20\naim 90\ndrag 0.2\n"
+             "gravity -0.4\narea 1\nspin 10\nbounce 0\nsize 3\nsize_end 14\nshape square\ncollide 0\nglow 0\n"
+             "fade 1\ncolors 6a665e 5e5a54 76726a\n")
 with open(os.path.join(DISC, "disc.txt"), "w", newline=chr(10)) as f:
     f.write("# PYX disc metadata" + chr(10) + "creator venty" + chr(10) + "highscore false" + chr(10))
 print("done")
