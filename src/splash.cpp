@@ -60,7 +60,7 @@ audio::Buffer riff() {
     for (int i = 0; i < n; i++) out[i] *= std::clamp((LENGTH - 0.05f - (float)i / sr) / FADE, 0.0f, 1.0f);
     float peak = 0.001f;
     for (float v : out) peak = std::max(peak, std::fabs(v));
-    for (float& v : out) v *= 0.5f / peak;
+    for (float& v : out) v *= 0.0625f / peak;
     cached = std::make_shared<const std::vector<float>>(std::move(out));
     return cached;
 }

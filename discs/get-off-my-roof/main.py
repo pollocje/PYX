@@ -1,7 +1,6 @@
-# GET OFF MY ROOF
-# Walk the roof to position your ladder safely, then survive a QWOP descent!
-#   Phase 1 (Roof):    A/D or Arrows to walk roof; SPACE to drop ladder on safe pad
-#   Phase 2 (Ladder):  Q/W = Left/Right Hand, O/P = Left/Right Foot (alternate!)
+# EASY LADDER
+# Survive a physics ladder descent from the roof!
+#   Controls: Q/W = Left/Right Hand, O/P = Left/Right Foot (pace & balance!)
 import math
 
 TIME_LIMIT = 55.0
@@ -10,7 +9,8 @@ GROUND_Y = 214
 NUM_RUNGS = 10
 RUNG_TOP = 70.0
 RUNG_STEP = 14.2
-REACH_DUR = 0.17
+REACH_DUR = 0.22
+PACE_WINDOW = 0.34
 
 # Yard zones across the house facade (center x positions)
 YARD_SLOTS = [76, 160, 244]
@@ -137,8 +137,8 @@ def add_sparks(sx, sy, col, count=10):
 
 def reset_run():
     g.elapsed = 0.0
-    g.phase = "roof"     # "roof" -> "hook" -> "climb" -> "falling"
-    g.safe_slot = rint(3)
+    g.phase = "climb"    # "climb" -> "falling"
+    g.safe_slot = 1
     g.safe_x = float(YARD_SLOTS[g.safe_slot])
 
     # Assign funny obstacles to the two non-safe slots
@@ -174,10 +174,17 @@ def reset_run():
         "lf": [2, 2, 0.0],
         "rf": [2, 2, 0.0],
     }
-    g.tilt = 0.0          # degrees (-50..+50)
+    g.tilt = 0.0          # degrees (-44..+44)
     g.ang_vel = 0.0
     g.ladder_sway = 0.0
     g.grip = 100.0        # 0..100
+    g.rush = 0.0          # 0..100 spam/momentum heat
+    g.last_step_t = -1.0
+    g.last_group = ""     # "hand" or "foot"
+    g.same_group_streak = 0
+    g.slip_limb = ""
+    g.slip_t = 0.0
+    g.fail_cause = ""     # "spam", "tilt", "stretch", "grip"
     g.rungs_cleared = 0   # 0..10
     g.creak_cd = 0.0
     g.prev_keys = {"q": False, "w": False, "o": False, "p": False}
@@ -216,6 +223,7 @@ def start_game():
         seed_rnd(challenge_seed())
     g.state = "play"
     reset_run()
+    g.prev_keys = {"q": key("q"), "w": key("w"), "o": key("o"), "p": key("p")}
     sfx("step", 0.65)
 
 
@@ -318,64 +326,155 @@ def trigger_fall():
 
 def step_limb(name):
     limb = g.limbs[name]
+    is_hand = (name == "lh" or name == "rh")
+    is_left = (name == "lh" or name == "lf")
+    side = -1.0 if is_left else 1.0
+
+    # Punish mashing a limb that is already mid-reach!
     if limb[2] > 0.0:
-        return  # already mid-reach
+        g.rush = min(100.0, g.rush + 16.0)
+        g.grip = max(0.0, g.grip - 6.0)
+        g.ang_vel += side * 14.0 * g.base_wobble
+        g.shake = max(g.shake, 0.14)
+        g.slip_limb = name
+        g.slip_t = 0.24
+        if g.creak_cd <= 0.0:
+            sfx("creak", 0.72)
+            g.creak_cd = 0.18
+        add_popup("WAIT FOR GRIP!", 160, 42, 0xff8c52, 0.65)
+        g.fail_cause = "spam"
+        return
 
     lh = g.limbs["lh"][0]
     rh = g.limbs["rh"][0]
     lf = g.limbs["lf"][0]
     rf = g.limbs["rf"][0]
 
-    is_hand = (name == "lh" or name == "rh")
-    is_left = (name == "lh" or name == "lf")
+    # Count how many OTHER limbs are currently off the ladder
+    other_moving = 0
+    same_pair_moving = False
+    pair_name = ("rh" if name == "lh" else "lh") if is_hand else ("rf" if name == "lf" else "lf")
+    for lname in ("lh", "rh", "lf", "rf"):
+        if lname != name and g.limbs[lname][2] > 0.0:
+            other_moving += 1
+            if lname == pair_name:
+                same_pair_moving = True
+
+    # Track input pacing / spam heat
+    dt_step = (g.elapsed - g.last_step_t) if g.last_step_t >= 0.0 else 1.0
+    g.last_step_t = g.elapsed
+    if dt_step < PACE_WINDOW:
+        g.rush = min(100.0, g.rush + (PACE_WINDOW - dt_step) * 115.0 + 10.0)
+    else:
+        g.rush = min(100.0, g.rush + 6.0)
+
+    # Multi-limb release penalty (violating 3-point contact!)
+    if other_moving >= 1:
+        g.rush = min(100.0, g.rush + 24.0 * other_moving)
+        g.grip = max(0.0, g.grip - (20.0 if same_pair_moving else 13.0) * other_moving)
+        jolt = (28.0 if same_pair_moving else 18.0) * g.base_wobble
+        g.ang_vel += (side if abs(g.tilt) < 4.0 else (1.0 if g.tilt > 0.0 else -1.0)) * jolt
+        g.shake = max(g.shake, 0.24)
+        g.slip_limb = name
+        g.slip_t = 0.30
+        if g.creak_cd <= 0.0:
+            sfx("creak", 0.88)
+            g.creak_cd = 0.18
+        msg = "BOTH " + ("HANDS" if is_hand else "FEET") + " OFF!!" if same_pair_moving else "1 LIMB AT A TIME!"
+        add_popup(msg, 160, 40, 0xff4858, 0.75)
+        g.fail_cause = "spam"
+        # Moving both hands or both feet simultaneously causes a missed rung slip!
+        if same_pair_moving:
+            add_sparks(160 + side * 14, rung_y(limb[0]), 0xff4858, 8)
+            return
+
+    # High rush / spam causes missed rungs & peeling off the ladder!
+    if g.rush >= 72.0:
+        g.grip = max(0.0, g.grip - 18.0)
+        g.ang_vel += (1.0 if g.tilt >= 0.0 else -1.0) * 32.0 * g.base_wobble
+        g.shake = max(g.shake, 0.28)
+        g.slip_limb = name
+        g.slip_t = 0.34
+        sfx("creak", 0.92)
+        g.creak_cd = 0.18
+        add_sparks(160 + side * 14, rung_y(limb[0]), 0xff4858, 10)
+        add_popup("TOO FAST! SLIPPED!", 160, 40, 0xff4858, 0.8)
+        g.fail_cause = "spam"
+        return
+
     cur = limb[0]
     nxt = cur + 1
 
-    # Anatomical checks
+    # Anatomical checks (stricter anti-over-extension so you can't spam legs twice!)
     if is_hand:
         other = rh if name == "lh" else lh
         min_foot = min(lf, rf)
         if nxt > min_foot - 1 or nxt > NUM_RUNGS - 2:
             # Too cramped — feet need to move down first!
-            g.ang_vel += (-18.0 if is_left else 18.0)
-            g.grip = max(0.0, g.grip - 7.0)
-            g.shake = 0.16
+            g.ang_vel += side * 22.0
+            g.grip = max(0.0, g.grip - 11.0)
+            g.rush = min(100.0, g.rush + 14.0)
+            g.shake = 0.18
+            g.slip_limb = name
+            g.slip_t = 0.24
             if g.creak_cd <= 0.0:
-                sfx("creak", 0.72)
-                g.creak_cd = 0.22
+                sfx("creak", 0.75)
+                g.creak_cd = 0.20
             add_popup("MOVE FEET (O/P)!", 160, 42, 0xffa652, 0.75)
+            g.fail_cause = "stretch"
             return
-        if nxt - other > 2:
-            g.ang_vel += (-26.0 if is_left else 26.0)
-            g.grip = max(0.0, g.grip - 10.0)
+        if nxt - other > 1:
+            g.ang_vel += side * 30.0
+            g.grip = max(0.0, g.grip - 14.0)
+            g.rush = min(100.0, g.rush + 16.0)
+            g.slip_limb = name
+            g.slip_t = 0.26
             if g.creak_cd <= 0.0:
-                sfx("creak", 0.78)
-                g.creak_cd = 0.22
+                sfx("creak", 0.82)
+                g.creak_cd = 0.20
             add_popup("ALTERNATE HANDS!", 160, 42, 0xff7a82, 0.75)
+            g.fail_cause = "tilt"
             return
     else:
         other = rf if name == "lf" else lf
         max_hand = max(lh, rh)
+        min_hand = min(lh, rh)
         if nxt > NUM_RUNGS:
             return
-        if nxt > max_hand + 4:
-            # Stretched too far — hands need to climb down!
-            g.ang_vel += (-20.0 if is_left else 20.0)
-            g.grip = max(0.0, g.grip - 9.0)
-            g.shake = 0.18
+        if nxt > max_hand + 3 or nxt > min_hand + 3:
+            # Stretched too far — hands MUST climb down before feet can drop further!
+            g.ang_vel += side * 26.0
+            g.grip = max(0.0, g.grip - 14.0)
+            g.rush = min(100.0, g.rush + 18.0)
+            g.shake = 0.22
+            g.slip_limb = name
+            g.slip_t = 0.28
             if g.creak_cd <= 0.0:
-                sfx("creak", 0.75)
-                g.creak_cd = 0.22
-            add_popup("MOVE HANDS (Q/W)!", 160, 42, 0xffa652, 0.75)
+                sfx("creak", 0.82)
+                g.creak_cd = 0.20
+            add_popup("OVER-EXTENDED! Q/W!", 160, 42, 0xffa652, 0.8)
+            g.fail_cause = "stretch"
             return
-        if nxt - other > 2:
-            g.ang_vel += (-26.0 if is_left else 26.0)
-            g.grip = max(0.0, g.grip - 10.0)
+        if nxt - other > 1:
+            g.ang_vel += side * 30.0
+            g.grip = max(0.0, g.grip - 14.0)
+            g.rush = min(100.0, g.rush + 16.0)
+            g.slip_limb = name
+            g.slip_t = 0.26
             if g.creak_cd <= 0.0:
-                sfx("creak", 0.78)
-                g.creak_cd = 0.22
+                sfx("creak", 0.82)
+                g.creak_cd = 0.20
             add_popup("ALTERNATE FEET!", 160, 42, 0xff7a82, 0.75)
+            g.fail_cause = "tilt"
             return
+
+    # Track consecutive same-group moves (legs-legs-legs without hands)
+    grp = "hand" if is_hand else "foot"
+    if grp == g.last_group:
+        g.same_group_streak += 1
+    else:
+        g.same_group_streak = 1
+        g.last_group = grp
 
     # Execute step down 1 rung!
     limb[1] = cur
@@ -383,20 +482,28 @@ def step_limb(name):
     limb[2] = REACH_DUR
     sfx("grab", 0.75)
 
-    # Slight goofy weight shift when stepping!
-    # Moving the higher (lagging) side stabilizes you; moving the lower (leading) side tilts you!
+    # Weight shift physics:
+    # Rush amplifies wobble; catching up with the lagging side counter-balances cleanly!
+    rush_mult = 1.0 + (g.rush / 100.0) * 1.45
     other_r = (rh if name == "lh" else lh) if is_hand else (rf if name == "lf" else lf)
     if cur < other_r:
-        # Catching up — counteracts lean!
-        g.ang_vel *= 0.65
-        g.ang_vel += (14.0 if is_left else -14.0)
+        # Catching up — counteracts lean! (left limb pulls right? No: left limb catching up stabilizes right lean)
+        g.ang_vel *= 0.62
+        g.ang_vel += (-15.0 if is_left else 15.0)
+        # Clean, calm catch-up rewards careful climbing!
+        if other_moving == 0 and g.rush < 38.0 and abs(g.tilt) < 18.0:
+            g.grip = min(100.0, g.grip + 4.0)
+            add_sparks(160 + side * 10, rung_y(nxt), 0x62f29c, 4)
     else:
-        # Extending ahead — adds lean toward stepping side
-        g.ang_vel += (-17.0 if is_left else 17.0) * g.base_wobble
+        # Extending ahead — adds lean toward stepping side (amplified by rush!)
+        g.ang_vel += (side * 22.0) * g.base_wobble * rush_mult
+
+    # Stepping the same pair back-to-back rapidly causes a vertical drop jolt
+    if g.same_group_streak >= 2 and dt_step < 0.42:
+        g.ang_vel += (1.0 if g.tilt >= 0.0 else -1.0) * 14.0 * g.base_wobble
+        g.rush = min(100.0, g.rush + 10.0)
 
     # Check rung milestone progress
-    prog = min(g.limbs["lf"][0], g.limbs["rf"][0])
-    # Also award partial credit for leading foot up to 10
     best_prog = clamp(int((g.limbs["lf"][0] + g.limbs["rf"][0]) // 2), 0, NUM_RUNGS)
     if best_prog > g.rungs_cleared:
         g.rungs_cleared = best_prog
@@ -452,61 +559,84 @@ def update_climb(d):
         finish_run(True, "SAFE LANDING!")
         return
 
-    # Torso physics: asymmetry torque + mid-air release wobble + gentle breeze sway
+    # Torso physics: asymmetry torque + mid-air release wobble + breeze + rush instability
+    rush_mult = 1.0 + (g.rush / 100.0) * 1.4
     hand_diff = lh - rh    # >0 means left hand lower -> pulls left (-)
     foot_diff = lf - rf    # >0 means left foot lower -> pulls left (-)
-    asym_torque = -(hand_diff * 24.0 + foot_diff * 20.0) * g.base_wobble
+    asym_torque = -(hand_diff * 30.0 + foot_diff * 26.0) * g.base_wobble * rush_mult
 
     # Release imbalance while limbs are off the rung
     rel_torque = 0.0
     if g.limbs["lh"][2] > 0.0:
-        rel_torque += 14.0
+        rel_torque += 20.0
     if g.limbs["rh"][2] > 0.0:
-        rel_torque -= 14.0
+        rel_torque -= 20.0
     if g.limbs["lf"][2] > 0.0:
-        rel_torque += 10.0
+        rel_torque += 15.0
     if g.limbs["rf"][2] > 0.0:
-        rel_torque -= 10.0
+        rel_torque -= 15.0
 
-    # Mild wind / aluminum ladder wobble
-    breeze = math.sin(g.elapsed * 2.9) * 7.0 * g.base_wobble
+    # Aluminum ladder sway + breeze gusts (amplified by rush!)
+    breeze = (math.sin(g.elapsed * 2.9) * 9.5 + math.sin(g.elapsed * 6.3) * 4.5) * g.base_wobble * rush_mult
 
-    # Stabilizing pull when limbs are symmetrically balanced
-    if hand_diff == 0 and foot_diff == 0 and gripping >= 3:
-        spring = -g.tilt * 3.2
+    # Stabilizing pull only when planted & calm; once leaning past 15 deg gravity pulls outward!
+    if hand_diff == 0 and foot_diff == 0 and gripping == 4 and g.rush < 45.0:
+        spring = -g.tilt * 2.6
+    elif abs(g.tilt) < 15.0:
+        spring = -g.tilt * 0.75
     else:
-        # Unstable lean pulls harder once tilted past 18 deg
-        spring = -g.tilt * 1.1 if abs(g.tilt) < 18.0 else g.tilt * 1.15
+        spring = g.tilt * (1.45 + (g.rush / 100.0) * 0.9)
 
     g.ang_vel += (asym_torque + rel_torque + breeze + spring) * d
-    g.ang_vel *= max(0.0, 1.0 - 2.6 * d)
-    g.ang_vel = clamp(g.ang_vel, -110.0, 110.0)
+    g.ang_vel *= max(0.0, 1.0 - (2.3 if gripping == 4 else 1.4) * d)
+    g.ang_vel = clamp(g.ang_vel, -135.0, 135.0)
     g.tilt += g.ang_vel * d
-    g.ladder_sway = lerp(g.ladder_sway, g.tilt * 0.16, min(1.0, d * 8.0))
+    rattle = math.sin(g.elapsed * 38.0) * (g.rush / 100.0) * 4.5 if g.rush > 35.0 else 0.0
+    g.ladder_sway = lerp(g.ladder_sway, g.tilt * 0.22 + rattle, min(1.0, d * 10.0))
+
+    # Rush cooldown when planted vs staying hot when scrambling
+    cool_rate = 44.0 if (gripping == 4 and abs(g.tilt) < 20.0) else (20.0 if gripping >= 3 else 4.0)
+    g.rush = max(0.0, g.rush - cool_rate * d)
 
     # Grip integrity drain / recovery
     span = max(lf, rf) - min(lh, rh)
     drain = 0.0
     if gripping <= 1:
-        drain += 62.0   # Letting go with 3-4 limbs at once = instant slip!
+        drain += 95.0   # Letting go with 3-4 limbs at once = instant peel off!
+        g.fail_cause = "spam"
         if g.creak_cd <= 0.0:
-            sfx("creak", 0.85)
+            sfx("creak", 0.9)
             g.creak_cd = 0.20
             add_popup("HOLD ON!!", 160, 44, 0xff4858, 0.65)
     elif gripping == 2:
-        drain += 8.0
-    if abs(g.tilt) > 22.0:
-        drain += (abs(g.tilt) - 22.0) * 1.35
-    if span >= 4:
-        drain += 14.0
+        drain += 26.0   # Violating 3-point contact drains grip fast
+        g.fail_cause = "spam"
+    if g.rush > 48.0:
+        drain += (g.rush - 48.0) * 0.65
+        if g.rush > 68.0:
+            g.fail_cause = "spam"
+    if abs(g.tilt) > 19.0:
+        drain += (abs(g.tilt) - 19.0) * 1.75
+        if abs(g.tilt) > 30.0:
+            g.fail_cause = "tilt"
+    if span >= 3:
+        drain += 11.0 if span == 3 else 34.0
+        if span >= 4:
+            g.fail_cause = "stretch"
 
     if drain > 0.0:
         g.grip = max(0.0, g.grip - drain * d)
+    elif gripping == 4 and g.rush < 35.0:
+        g.grip = min(100.0, g.grip + 13.0 * d)
     else:
-        g.grip = min(100.0, g.grip + 14.0 * d)
+        g.grip = min(100.0, g.grip + 4.0 * d)
 
     # Fall condition!
-    if abs(g.tilt) >= 48.0 or g.grip <= 0.0:
+    if abs(g.tilt) >= 44.0 or g.grip <= 0.0:
+        if abs(g.tilt) >= 44.0 and not g.fail_cause:
+            g.fail_cause = "tilt"
+        elif g.grip <= 0.0 and not g.fail_cause:
+            g.fail_cause = "grip"
         trigger_fall()
 
 
@@ -517,6 +647,7 @@ def _update():
     g.creak_cd = max(0.0, g.creak_cd - d)
     g.step_cd = max(0.0, g.step_cd - d)
     g.bounce_t = max(0.0, g.bounce_t - d)
+    g.slip_t = max(0.0, g.slip_t - d)
 
     alive_p = []
     for p in g.popups:
@@ -828,9 +959,11 @@ def draw_climber(ox, oy):
     sh_x = cx + lean_x * 1.15
     sh_y = mid_y - 11.0
 
-    # Arms (shoulder -> elbow -> hand)
-    draw_line(sh_x - 5, sh_y, lhx, lhy, 0xd84646, 3)
-    draw_line(sh_x + 5, sh_y, rhx, rhy, 0xd84646, 3)
+    # Arms (shoulder -> elbow -> hand) — tint orange/red when over-stretched!
+    span = max(g.limbs["lf"][0], g.limbs["rf"][0]) - min(g.limbs["lh"][0], g.limbs["rh"][0])
+    arm_col = 0xff6248 if span >= 3 else 0xd84646
+    draw_line(sh_x - 5, sh_y, lhx, lhy, arm_col, 3)
+    draw_line(sh_x + 5, sh_y, rhx, rhy, arm_col, 3)
     # Legs (hip -> foot)
     draw_line(hip_x - 4, hip_y, lfx, lfy, 0x2c4878, 4)
     draw_line(hip_x + 4, hip_y, rfx, rfy, 0x2c4878, 4)
@@ -846,71 +979,101 @@ def draw_climber(ox, oy):
     rect(int(head_x) - 6, int(head_y) - 6, 12, 4, 0xffe042)
     rect(int(head_x) - 7, int(head_y) - 3, 14, 2, 0xd8a820)
 
-    # Color-coded gloves & boots with crisp Q / W / O / P badges!
-    for key_lbl, px, py, mv, col_g in (
-        ("Q", lhx, lhy, lh_mv, 0xffe058),
-        ("W", rhx, rhy, rh_mv, 0x46c8ff),
-        ("O", lfx, lfy, lf_mv, 0x62f29c),
-        ("P", rfx, rfy, rf_mv, 0xff8c52),
+    # Color-coded gloves & boots with crisp Q / W / O / P badges + slip flash!
+    for lname, key_lbl, px, py, mv, col_g in (
+        ("lh", "Q", lhx, lhy, lh_mv, 0xffe058),
+        ("rh", "W", rhx, rhy, rh_mv, 0x46c8ff),
+        ("lf", "O", lfx, lfy, lf_mv, 0x62f29c),
+        ("rf", "P", rfx, rfy, rf_mv, 0xff8c52),
     ):
-        draw_circle(px, py, 5 if mv else 4, 0x0d1422)
-        draw_circle(px, py, 4 if mv else 3, 0xffffff if mv else col_g)
-        bx = int(px - 14 if key_lbl in ("Q", "O") else px + 9)
+        slipped = (g.slip_t > 0.0 and g.slip_limb == lname)
+        jpx = px + (math.sin(t() * 55.0) * 3.0 if slipped else 0.0)
+        draw_circle(jpx, py, 6 if slipped else (5 if mv else 4), 0xff2838 if slipped else 0x0d1422)
+        draw_circle(jpx, py, 4 if (mv or slipped) else 3, 0xff4858 if slipped else (0xffffff if mv else col_g))
+        bx = int(jpx - 14 if key_lbl in ("Q", "O") else jpx + 9)
         by = int(py - 3)
         rect(bx - 1, by - 1, 7, 7, 0xcc0d1422)
-        text(key_lbl, bx + 1, by, col_g, small=True)
+        text(key_lbl, bx + 1, by, 0xff4858 if slipped else col_g, small=True)
 
 
 def draw_climb_panels():
-    # Left Panel: BALANCE & GRIP Gauges
-    px, py, pw, ph = 8, 30, 82, 134
+    # Left Panel: BALANCE, GRIP & RUSH Gauges
+    px, py, pw, ph = 6, 26, 86, 152
     rect(px, py, pw, ph, 0xd40d1422)
     draw_outline(px, py, pw, ph, 0x3b5476, 1)
-    text("BALANCE", px + 24, py + 6, 0x9ec8e8, small=True)
+    text("BALANCE", px + 26, py + 6, 0x9ec8e8, small=True)
 
-    # Tilt pendulum meter (-48 .. +48 deg)
-    bx, by, bw, bh = px + 8, py + 16, pw - 16, 14
+    # Tilt pendulum meter (-44 .. +44 deg)
+    bx, by, bw, bh = px + 8, py + 15, pw - 16, 12
     rect(bx, by, bw, bh, 0x3a1820)
-    rect(bx + 14, by, bw - 28, bh, 0x3a3216)
-    rect(bx + 22, by, bw - 44, bh, 0x1e4a30)
+    rect(bx + 15, by, bw - 30, bh, 0x3a3216)
+    rect(bx + 24, by, bw - 48, bh, 0x1e4a30)
     rect(bx + bw // 2, by, 1, bh, 0xffffff)
-    u = clamp(g.tilt / 48.0, -1.0, 1.0)
+    u = clamp(g.tilt / 44.0, -1.0, 1.0)
     nx = int(bx + bw * 0.5 + u * (bw * 0.46))
-    ncol = 0xff4858 if abs(g.tilt) > 28.0 else (0xffe058 if abs(g.tilt) > 16.0 else 0x62f29c)
+    ncol = 0xff4858 if abs(g.tilt) > 25.0 else (0xffe058 if abs(g.tilt) > 14.0 else 0x62f29c)
     rect(nx - 2, by - 2, 4, bh + 4, ncol)
 
     # Grip meter (0..100)
-    text("GRIP", px + 32, py + 38, 0x9ec8e8, small=True)
-    gx, gy, gw, gh = px + 8, py + 48, pw - 16, 12
+    text("GRIP", px + 34, py + 33, 0x9ec8e8, small=True)
+    gx, gy, gw, gh = px + 8, py + 42, pw - 16, 10
     rect(gx, gy, gw, gh, 0x162234)
     gcol = 0xff4858 if g.grip < 35.0 else (0xffe058 if g.grip < 65.0 else 0x62f29c)
     rect(gx, gy, int(gw * clamp(g.grip / 100.0, 0.0, 1.0)), gh, gcol)
     draw_outline(gx, gy, gw, gh, 0x4c688c, 1)
 
-    # Rung progress readout
-    text("PROGRESS", px + 22, py + 70, 0x9ec8e8, small=True)
-    p_str = str(g.rungs_cleared) + " / " + str(NUM_RUNGS)
-    shadow_text(p_str, px + int((pw - len(p_str) * 7) // 2), py + 82, 0xffe058)
-    text("RUNGS DOWN", px + 18, py + 98, 0x7aa4c8, small=True)
+    # Rush / Spam Momentum meter (0..100)
+    r_hot = g.rush >= 55.0
+    r_lbl = "SLOW DOWN!" if r_hot else "WOBBLE"
+    text(r_lbl, px + int((pw - len(r_lbl) * 4) // 2), py + 58, 0xff5a66 if r_hot else 0x9ec8e8, small=True)
+    rx0, ry0, rw0, rh0 = px + 8, py + 67, pw - 16, 10
+    rect(rx0, ry0, rw0, rh0, 0x162234)
+    rcol = 0xff4858 if g.rush >= 62.0 else (0xffa652 if g.rush >= 35.0 else 0x62f29c)
+    rect(rx0, ry0, int(rw0 * clamp(g.rush / 100.0, 0.0, 1.0)), rh0, rcol)
+    draw_outline(rx0, ry0, rw0, rh0, 0xff5a66 if r_hot else 0x4c688c, 1)
 
-    # Smart coaching tip based on current stretch
+    # Rung progress readout
+    text("PROGRESS", px + 24, py + 85, 0x9ec8e8, small=True)
+    p_str = str(g.rungs_cleared) + " / " + str(NUM_RUNGS)
+    shadow_text(p_str, px + int((pw - len(p_str) * 7) // 2), py + 96, 0xffe058)
+    text("RUNGS DOWN", px + 20, py + 111, 0x7aa4c8, small=True)
+
+    # Smart coaching tip based on current risk
     lh, rh = g.limbs["lh"][0], g.limbs["rh"][0]
     lf, rf = g.limbs["lf"][0], g.limbs["rf"][0]
-    if max(lf, rf) - min(lh, rh) >= 3:
+    any_mv = (
+        g.limbs["lh"][2] > 0.0
+        or g.limbs["rh"][2] > 0.0
+        or g.limbs["lf"][2] > 0.0
+        or g.limbs["rf"][2] > 0.0
+    )
+    if g.rush >= 55.0:
+        tip = "PAUSE & STEADY!"
+        tcol = 0xff5a66
+    elif any_mv:
+        tip = "WAIT FOR GRIP"
+        tcol = 0xffa652
+    elif g.tilt > 18.0:
+        tip = "STEP LEFT Q/O"
+        tcol = 0xffe058
+    elif g.tilt < -18.0:
+        tip = "STEP RIGHT W/P"
+        tcol = 0xffe058
+    elif max(lf, rf) - min(lh, rh) >= 3:
         tip = "STEP HANDS Q/W"
         tcol = 0xffe058
     else:
         tip = "STEP FEET O/P"
         tcol = 0x62f29c
-    rect(px + 4, py + 114, pw - 8, 14, 0x18263a)
-    text(tip, px + int((pw - len(tip) * 4) // 2), py + 119, tcol, small=True)
+    rect(px + 4, py + 128, pw - 8, 16, 0x18263a)
+    text(tip, px + int((pw - len(tip) * 4) // 2), py + 134, tcol, small=True)
 
-    # Right Panel: Interactive QWOP Limb Keys!
+    # Right Panel: Interactive Limb Keys!
     rx, ry, rw, rh_p = 236, 30, 80, 134
     rect(rx, ry, rw, rh_p, 0xd40d1422)
     draw_outline(rx, ry, rw, rh_p, 0x3b5476, 1)
     text("LIMB KEYS", rx + 18, ry + 6, 0x9ec8e8, small=True)
-    text("ALTERNATE!", rx + 17, ry + 16, 0xffe058, small=True)
+    text("1 AT A TIME!", rx + 13, ry + 16, 0xffe058, small=True)
 
     text("HANDS", rx + 27, ry + 32, 0xc8daf0, small=True)
     text("FEET", rx + 30, ry + 74, 0xc8daf0, small=True)
@@ -924,15 +1087,18 @@ def draw_climb_panels():
     ):
         bx, by, bw, bh = LIMB_BTNS[lname]
         mv = g.limbs[lname][2] > 0.0
+        slipped = (g.slip_t > 0.0 and g.slip_limb == lname)
         hov = pt_in(mx, my, bx, by, bw, bh)
-        bg = 0x325072 if mv else (0x263a54 if hov else 0x162234)
-        bd = 0xffffff if mv else (0xffe058 if hov else col)
+        bg = 0x581c24 if slipped else (0x325072 if mv else (0x263a54 if hov else 0x162234))
+        bd = 0xff4858 if slipped else (0xffffff if mv else (0xffe058 if hov else col))
         rect(bx, by, bw, bh, bg)
-        draw_outline(bx, by, bw, bh, bd, 2 if (mv or hov) else 1)
-        shadow_text(kchar, bx + 12, by + 4, col)
+        draw_outline(bx, by, bw, bh, bd, 2 if (mv or hov or slipped) else 1)
+        shadow_text(kchar, bx + 12, by + 4, 0xff5a66 if slipped else col)
         text(sub, bx + int((bw - len(sub) * 4) // 2), by + 20, 0xc8daf0, small=True)
 
-    text("TAP 1 AT A TIME", rx + 8, ry + 122, 0x8ea8c8, small=True)
+    st_txt = "WAIT!" if any_mv else "READY"
+    st_col = 0xff8c52 if any_mv else 0x62f29c
+    text(st_txt, rx + int((rw - len(st_txt) * 4) // 2), ry + 122, st_col, small=True)
 
 
 def draw_hud():
@@ -944,8 +1110,7 @@ def draw_hud():
     # Top HUD bar
     rect(0, 0, 320, 20, 0x0d1320)
     rect(0, 19, 320, 1, 0x304868)
-    ph_lbl = "1/2 LADDER" if g.phase in ("roof", "hook") else "2/2 CLIMB"
-    shadow_text(ph_lbl, 8, 4, 0x46c8ff)
+    shadow_text("CLIMB", 8, 4, 0x46c8ff)
 
     rem = max(0.0, TIME_LIMIT - g.elapsed)
     t_col = 0xff4858 if rem <= 8.0 else 0xffffff
@@ -956,10 +1121,6 @@ def draw_hud():
 
     frac = clamp(rem / TIME_LIMIT, 0.0, 1.0)
     rect(0, 18, int(320 * frac), 2, 0xff4858 if rem <= 8.0 else 0x62f29c)
-
-    if g.state == "play" and g.phase == "roof":
-        rect(0, 224, 320, 16, 0xc80d1422)
-        center_text("A/D : WALK ROOF    SPACE / CLICK : DROP LADDER ON SAFE PAD", 229, 0xffe058, small=True)
 
     # Sparks & Popups
     for sp in g.sparks:
@@ -973,14 +1134,14 @@ def draw_hud():
         rect(20, 30, 280, 176, 0xea101828)
         rect(20, 30, 280, 3, 0xffe058)
         rect(20, 204, 280, 2, 0x304868)
-        center_text("HOUSE GAUNTLET - STAGE 5", 40, 0x46c8ff, small=True)
-        center_text("GET OFF MY ROOF", 54, 0xffe058)
-        center_text("POSITION YOUR LADDER OVER THE SAFE PAD,", 80, 0xffffff, small=True)
-        center_text("THEN SURVIVE THE QWOP LADDER DESCENT!", 92, 0xc8daf0, small=True)
+        center_text("ROOFTOP DESCENT CHALLENGE", 40, 0x46c8ff, small=True)
+        center_text("EASY LADDER", 54, 0xffe058)
+        center_text("DESCEND THE LADDER TO THE SAFE PAD,", 80, 0xffffff, small=True)
+        center_text("PACE EVERY LIMB TO KEEP YOUR GRIP!", 92, 0xc8daf0, small=True)
         rect(30, 108, 260, 44, 0x18253a)
-        center_text("PHASE 1 : A/D WALK ROOF, SPACE DROP LADDER", 114, 0x9ec8e8, small=True)
-        center_text("PHASE 2 : Q/W = L/R HAND, O/P = L/R FOOT", 126, 0xffe058, small=True)
-        center_text("ALTERNATE FEET & HANDS TO KEEP BALANCE!", 138, 0x62f29c, small=True)
+        center_text("CONTROLS : Q/W = L/R HAND, O/P = L/R FOOT", 114, 0xffe058, small=True)
+        center_text("OR CLICK THE LIMB BUTTONS ON THE RIGHT", 126, 0x9ec8e8, small=True)
+        center_text("1 LIMB AT A TIME - SPAMMING MAKES YOU SLIP!", 138, 0x62f29c, small=True)
         pulse = (int(now * 3.0) % 2) == 0
         center_text("CLICK OR SPACE TO START", 166, 0x62f29c if pulse else 0x3ac272)
         if g.best_score > 0:
@@ -998,11 +1159,19 @@ def draw_hud():
         center_text("RUNGS DESCENDED: " + str(g.rungs_cleared) + "/10 (+" + str(g.rung_pts) + ")", 90, 0xffffff, small=True)
         if g.won:
             center_text("SAFE LANDING BONUS: +" + str(g.clear_bonus), 104, 0x62f29c, small=True)
-            center_text("SPEED: +" + str(g.speed_bonus) + "   HOOK: +" + str(g.hook_bonus), 118, 0x46c8ff, small=True)
+            center_text("SPEED BONUS: +" + str(g.speed_bonus), 118, 0x46c8ff, small=True)
             center_text("TIME: " + fmt_time(g.elapsed) + "s", 134, 0xffffff)
         else:
             center_text("DISTANCE SCORE SAVED!", 108, 0xffe058, small=True)
-            center_text("TIP: ALTERNATE O->P->Q->W SLOWLY", 124, 0x9ec8e8, small=True)
+            if g.fail_cause == "spam":
+                ftip = "TIP: DON'T SPAM! MOVE 1 LIMB AT A TIME"
+            elif g.fail_cause == "stretch":
+                ftip = "TIP: BRING HANDS DOWN WITH YOUR FEET"
+            elif g.fail_cause == "tilt":
+                ftip = "TIP: ALTERNATE LEFT & RIGHT TO BALANCE"
+            else:
+                ftip = "TIP: PACE O->P->Q->W, WAIT FOR READY"
+            center_text(ftip, 124, 0x9ec8e8, small=True)
         if not challenge_mode():
             pulse = (int(now * 3.0) % 2) == 0
             center_text("CLICK OR SPACE TO PLAY AGAIN", 168, 0x62f29c if pulse else 0x3ac272)

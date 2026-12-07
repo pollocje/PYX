@@ -1,6 +1,6 @@
 # LOBES
-# Gently hand-pull each client's floppy soft-body ear lobe to their exact length!
-#   Click & Drag inside lobe : Pull & stretch like hand-pulled noodles
+# Gently hand-pull each client's floppy soft-body ear lobe to their exact target length!
+#   Click & Drag lobe        : Pull down to stretch LENGTH
 #   Release                  : Let lobe settle & measure against the ruler
 #   Click SUBMIT / Space     : Lock in measurement (complete 5 without snapping!)
 import math
@@ -8,21 +8,30 @@ import math
 SCR_W = 320
 SCR_H = 240
 
-ANCHOR_X = 148.0
-ANCHOR_Y = 92.0
+# Ear-lobe root attachment points (left = jaw/tragus side, right = lower helix tail)
+ROOT_LX = 128.0
+ROOT_LY = 91.0
+ROOT_RX = 146.0
+ROOT_RY = 88.0
+ANCHOR_X = (ROOT_LX + ROOT_RX) * 0.5   # 137.0
+ANCHOR_Y = (ROOT_LY + ROOT_RY) * 0.5   # 89.5
+
 PX_PER_CM = 8.0
-N_NODES = 9
+N_ROWS = 6
+INIT_V_SEG = 5.0
+EDGE_RAD = 3.0
+TIP_RAD = 4.5
 
 SUBMIT_RECT = (234, 178, 78, 30)
 
 # 5 unique salon clients:
-# (name, quote, target_cm, skin, skin_hi, skin_dk, hair, hair_style, cape)
+# (name, quote, target_len_cm, target_wid_cm, skin, skin_hi, skin_dk, hair, hair_style, cape)
 CLIENTS = [
-    ("BARRY",     "JUST A LIL TUG!",  6.0,  0xf0c29e, 0xffd8ba, 0xb88462, 0x5c3a22, "flat",   0x3878a8),
-    ("MILDRED",   "ELEGANTLY LONG!",  8.5,  0xf6ceb2, 0xffe4ce, 0xc09072, 0xd8dce4, "bun",    0x9a4888),
-    ("CHAD",      "MAX HANG BRO!",    10.5, 0xdda278, 0xf2bc94, 0xa26c48, 0xd8a836, "spiky",  0x369668),
-    ("GRETA",     "EXACTLY RIGHT!",   7.5,  0xb87c58, 0xd29672, 0x824e32, 0x262228, "bob",    0xc84e46),
-    ("LORD LOBE", "NOODLE MASTER!",   13.5, 0xe8b692, 0xfcd0b0, 0xae7c5c, 0x7c3e98, "pomp",   0xd49a28),
+    ("BARRY",     "CLASSIC DROP!",    5.8, 3.4, 0xf0c29e, 0xffd8ba, 0xb88462, 0x5c3a22, "flat",   0x3878a8),
+    ("MILDRED",   "WIDE PADDLE!",     7.2, 4.6, 0xf6ceb2, 0xffe4ce, 0xc09072, 0xd8dce4, "bun",    0x9a4888),
+    ("CHAD",      "SKINNY NOODLE!",  10.5, 2.5, 0xdda278, 0xf2bc94, 0xa26c48, 0xd8a836, "spiky",  0x369668),
+    ("GRETA",     "EXTRA WIDE!",      8.4, 5.4, 0xb87c58, 0xd29672, 0x824e32, 0x262228, "bob",    0xc84e46),
+    ("LORD LOBE", "THE GRAND FLAP!", 11.8, 5.8, 0xe8b692, 0xfcd0b0, 0xae7c5c, 0x7c3e98, "pomp",   0xd49a28),
 ]
 
 
@@ -100,6 +109,57 @@ def fill_circle(cx, cy, r, col, step=1):
         dy += step
 
 
+def fill_ellipse(cx, cy, rx, ry, col, step=1):
+    cx = int(round(cx))
+    cy = int(round(cy))
+    iry = int(round(ry))
+    if iry <= 0 or rx <= 0.5:
+        rect(cx, cy, 1, 1, col)
+        return
+    inv_ry2 = 1.0 / (ry * ry)
+    dy = -iry
+    while dy <= iry:
+        rem = 1.0 - (dy * dy) * inv_ry2
+        if rem > 0.0:
+            hw = int(rx * math.sqrt(rem) + 0.5)
+            rect(cx - hw, cy + dy, hw * 2 + 1, step, col)
+        dy += step
+
+
+def fill_quad(x0, y0, x1, y1, x2, y2, x3, y3, col):
+    # Scanline convex/simple quad rasterizer (p0=TL, p1=TR, p2=BR, p3=BL)
+    min_y = int(math.floor(min(y0, y1, y2, y3)))
+    max_y = int(math.ceil(max(y0, y1, y2, y3)))
+    if max_y < 0 or min_y >= SCR_H:
+        return
+    min_y = max(0, min_y)
+    max_y = min(SCR_H - 1, max_y)
+    edges = (
+        (x0, y0, x1, y1),
+        (x1, y1, x2, y2),
+        (x2, y2, x3, y3),
+        (x3, y3, x0, y0),
+    )
+    for y in range(min_y, max_y + 1):
+        fy = y + 0.5
+        xl = 9999.0
+        xr = -9999.0
+        hit = False
+        for ax, ay, bx, by in edges:
+            if (ay <= fy < by) or (by <= fy < ay):
+                k = (fy - ay) / (by - ay)
+                ix = ax + (bx - ax) * k
+                if ix < xl:
+                    xl = ix
+                if ix > xr:
+                    xr = ix
+                hit = True
+        if hit and xr >= xl:
+            ixl = int(math.floor(xl))
+            ixr = int(math.ceil(xr))
+            rect(ixl, y, max(1, ixr - ixl), 1, col)
+
+
 def draw_dashed_hline(x0, x1, y, col, dash=4, gap=3, h=1):
     x = int(x0)
     ex = int(x1)
@@ -110,45 +170,101 @@ def draw_dashed_hline(x0, x1, y, col, dash=4, gap=3, h=1):
         x += dash + gap
 
 
+def draw_dashed_vline(x, y0, y1, col, dash=4, gap=3, w=1):
+    xi = int(x)
+    y = int(y0)
+    ey = int(y1)
+    while y < ey:
+        h = min(dash, ey - y)
+        rect(xi, y, w, h, col)
+        y += dash + gap
+
+
 # ============================================================================
-# VERLET SOFT-BODY LOBE PHYSICS
+# 2D VERLET SOFT-BODY LOBE MESH (LENGTH + WIDTH STRETCHING)
 # ============================================================================
+
+def make_node(x, y):
+    n = Obj()
+    n.x = x
+    n.y = y
+    n.px = x
+    n.py = y
+    return n
+
 
 def init_lobe():
-    g.nodes = []
-    g.base_rads = [9.2, 8.6, 8.1, 7.8, 7.6, 7.6, 7.9, 8.4, 7.2]
-    g.init_seg = 3.2
-    g.rest_lens = [g.init_seg for _ in range(N_NODES - 1)]
-    g.seg_strains = [0.0 for _ in range(N_NODES - 1)]
-    for i in range(N_NODES):
-        n = Obj()
-        n.x = ANCHOR_X
-        n.y = ANCHOR_Y + i * g.init_seg
-        n.px = n.x
-        n.py = n.y
-        n.rad = g.base_rads[i]
-        g.nodes.append(n)
+    g.L = []
+    g.R = []
+    g.base_h = [18.0, 17.5, 17.0, 16.5, 15.0, 10.5]
+    g.h_rest = [w for w in g.base_h]
+    g.v_rest_L = [INIT_V_SEG for _ in range(N_ROWS - 1)]
+    g.v_rest_R = [INIT_V_SEG for _ in range(N_ROWS - 1)]
+    g.row_strains = [0.0 for _ in range(N_ROWS)]
 
-    g.grab_idx = -1
+    for i in range(N_ROWS):
+        if i == 0:
+            lx, ly = ROOT_LX, ROOT_LY
+            rx, ry = ROOT_RX, ROOT_RY
+        else:
+            hw = g.base_h[i] * 0.5
+            ly = ANCHOR_Y + i * INIT_V_SEG
+            ry = ly
+            lx = ANCHOR_X - hw
+            rx = ANCHOR_X + hw
+        g.L.append(make_node(lx, ly))
+        g.R.append(make_node(rx, ry))
+
+    g.grab_row = -1
+    g.grab_side = 0  # -1 = left edge, 0 = center/bottom, +1 = right edge
     g.tension = 0.0
     g.snapped = False
-    g.snap_idx = -1
-    g.fallen = []
-    g.measured_cm = compute_lobe_cm()
+    g.snap_row = -1
+    g.fallen_L = []
+    g.fallen_R = []
+    g.fallen_v = []
+    g.fallen_h = []
+
+    g.measured_len = compute_lobe_len_cm()
+    g.measured_wid = compute_lobe_wid_cm()
     g.settled_vel = 0.0
     g.stretch_sfx_cd = 0.0
     g.strain_sfx_cd = 0.0
 
 
-def compute_lobe_cm():
-    if not g.nodes:
+def compute_lobe_len_cm():
+    if not g.L:
         return 0.0
     max_y = ANCHOR_Y
-    for n in g.nodes:
-        bot = n.y + n.rad * 0.85
-        if bot > max_y:
-            max_y = bot
+    for i in range(len(g.L)):
+        rad = TIP_RAD if i == len(g.L) - 1 else EDGE_RAD
+        ly = g.L[i].y + rad
+        ry = g.R[i].y + rad
+        if ly > max_y:
+            max_y = ly
+        if ry > max_y:
+            max_y = ry
     return max(0.0, (max_y - ANCHOR_Y) / PX_PER_CM)
+
+
+def compute_lobe_wid_cm():
+    n = len(g.L)
+    if n < 2:
+        return 0.0
+    # Measure average outer width across the main body rows (rows 2..n-2, or 1..n-1 if shorter)
+    if n >= 5:
+        rows = (2, 3, 4)
+    else:
+        rows = range(1, n)
+    w_sum = 0.0
+    cnt = 0
+    for i in rows:
+        span = abs(g.R[i].x - g.L[i].x) + EDGE_RAD * 2.0
+        w_sum += span
+        cnt += 1
+    if cnt == 0:
+        return 0.0
+    return max(0.0, (w_sum / cnt) / PX_PER_CM)
 
 
 def spawn_fx(x, y, col, count=8, spd=50.0, life=0.45, sz=2):
@@ -159,16 +275,21 @@ def spawn_fx(x, y, col, count=8, spd=50.0, life=0.45, sz=2):
 
 
 def add_popup(msg, x, y, col, life=1.1):
-    g.popups.append([msg, clamp(x, 38.0, 282.0), clamp(y, 26.0, 212.0), col, 0.0, life])
+    g.popups.append([msg, clamp(x, 42.0, 276.0), clamp(y, 26.0, 212.0), col, 0.0, life])
 
 
 def load_client(idx):
     g.client_idx = idx
     c = CLIENTS[idx]
     g.client = c
-    # Slight challenge-mode variance while keeping target neatly inside ruler range
-    jitter = (round((rnd(1.0) - 0.5) * 2.0) * 0.5) if challenge_mode() else 0.0
-    g.target_cm = clamp(c[2] + jitter, 4.5, 14.2)
+    if challenge_mode():
+        lj = round((rnd(1.0) - 0.5) * 2.0) * 0.5
+        wj = round((rnd(1.0) - 0.5) * 2.0) * 0.3
+    else:
+        lj = 0.0
+        wj = 0.0
+    g.target_len = clamp(c[2] + lj, 5.0, 12.8)
+    g.target_wid = clamp(c[3] + wj, 2.4, 6.0)
     g.mood = "calm"
     g.result_t = 0.0
     g.snap_t = 0.0
@@ -177,31 +298,47 @@ def load_client(idx):
     init_lobe()
 
 
-def trigger_snap(snap_i):
+def trigger_snap(snap_row):
+    snap_row = clamp(snap_row, 0, max(0, len(g.L) - 2))
     g.snapped = True
-    g.snap_idx = snap_i
-    g.grab_idx = -1
+    g.snap_row = snap_row
+    g.grab_row = -1
+    g.grab_side = 0
     g.mood = "shock"
     g.snap_t = 1.45
-    g.shake = 0.45
+    g.shake = 0.48
 
-    # Split chain: upper stays attached to ear & snaps back up; lower falls off!
-    top = g.nodes[:snap_i + 1]
-    bot = g.nodes[snap_i + 1:]
-    sx = g.nodes[snap_i].x
-    sy = g.nodes[snap_i].y
+    top_L = g.L[:snap_row + 1]
+    top_R = g.R[:snap_row + 1]
+    bot_L = g.L[snap_row + 1:]
+    bot_R = g.R[snap_row + 1:]
 
-    for n in top[1:]:
-        n.py = n.y + 5.5  # violent upward recoil!
-    for n in bot:
-        n.py = n.y - 2.5
+    sx = (g.L[snap_row].x + g.R[snap_row].x) * 0.5
+    sy = (g.L[snap_row].y + g.R[snap_row].y) * 0.5
+
+    for n in top_L[1:]:
+        n.py = n.y + 5.5
+    for n in top_R[1:]:
+        n.py = n.y + 5.5
+    for n in bot_L:
+        n.py = n.y - 2.2
+        n.px = n.x - (rnd(3.0) - 1.5)
+    for n in bot_R:
+        n.py = n.y - 2.2
         n.px = n.x - (rnd(3.0) - 1.5)
 
-    g.nodes = top
-    g.rest_lens = g.rest_lens[:max(0, len(top) - 1)]
-    g.seg_strains = [0.0 for _ in range(max(0, len(top) - 1))]
-    g.fallen = bot
-    g.fallen_lens = [3.2 for _ in range(max(0, len(bot) - 1))]
+    g.fallen_L = bot_L
+    g.fallen_R = bot_R
+    g.fallen_v = g.v_rest_L[snap_row + 1:]
+    g.fallen_h = g.h_rest[snap_row + 1:]
+
+    g.L = top_L
+    g.R = top_R
+    n_top = len(top_L)
+    g.v_rest_L = g.v_rest_L[:max(0, n_top - 1)]
+    g.v_rest_R = g.v_rest_R[:max(0, n_top - 1)]
+    g.h_rest = g.h_rest[:n_top]
+    g.row_strains = [0.0 for _ in range(n_top)]
 
     spawn_fx(sx, sy, 0xff4858, 14, 75.0, 0.55, 2)
     spawn_fx(sx, sy, 0xffe4c4, 8, 55.0, 0.45, 2)
@@ -209,183 +346,306 @@ def trigger_snap(snap_i):
     add_popup("SNAP!! OH NO!!", sx + 10, sy - 10, 0xff4858, 1.35)
 
 
-def step_verlet(d, mx, my, m_speed):
-    substeps = 2
-    sd = d / substeps
-    grav = 1600.0
-    damp = 0.962
+def solve_dist(a, b, rest_len, stiff, pin_a=False, pin_b=False):
+    dx = b.x - a.x
+    dy = b.y - a.y
+    dist = math.sqrt(dx * dx + dy * dy)
+    if dist < 0.001:
+        return
+    diff = (dist - rest_len) / dist * stiff
+    if pin_a and not pin_b:
+        b.x -= dx * diff
+        b.y -= dy * diff
+    elif pin_b and not pin_a:
+        a.x += dx * diff
+        a.y += dy * diff
+    elif not pin_a and not pin_b:
+        half = diff * 0.5
+        a.x += dx * half
+        a.y += dy * half
+        b.x -= dx * half
+        b.y -= dy * half
 
-    peak_strain = 0.0
-    worst_seg = 0
 
-    for _step in range(substeps):
-        # 1. Integrate free nodes
-        for i in range(1, len(g.nodes)):
-            n = g.nodes[i]
-            vx = (n.x - n.px) * damp
-            vy = (n.y - n.py) * damp
-            n.px = n.x
-            n.py = n.y
-            n.x += vx
-            n.y += vy + grav * sd * sd
+def apply_grab_pull(mx, my, n_rows):
+    gi = g.grab_row
+    if gi < 1 or gi >= n_rows:
+        return
+    gl = g.L[gi]
+    gr = g.R[gi]
+    max_pull = 5.0
 
-        # 2. Mouse grab spring pull (hand-pulled noodle pinch!)
-        if g.grab_idx >= 1 and g.grab_idx < len(g.nodes):
-            gn = g.nodes[g.grab_idx]
-            dx = mx - gn.x
-            dy = my - gn.y
-            dist = math.sqrt(dx * dx + dy * dy)
-            max_pull = 5.2
+    if g.grab_side == 0:
+        dx = mx - (gl.x + gr.x) * 0.5
+        dy = my - (gl.y + gr.y) * 0.5
+        dist = math.sqrt(dx * dx + dy * dy)
+        if dist > 0.01:
             pull = min(dist * 0.44, max_pull)
-            if dist > 0.01:
-                ux = dx / dist
-                uy = dy / dist
-                gn.x += ux * pull
-                gn.y += uy * pull
-                # Soft fleshy neighbor drag so you pinch a chunk of ear lobe
-                if g.grab_idx - 1 >= 1:
-                    nb = g.nodes[g.grab_idx - 1]
-                    nb.x += ux * pull * 0.28
-                    nb.y += uy * pull * 0.28
-                if g.grab_idx + 1 < len(g.nodes):
-                    nb = g.nodes[g.grab_idx + 1]
-                    nb.x += ux * pull * 0.28
-                    nb.y += uy * pull * 0.28
+            ux = dx / dist
+            uy = dy / dist
+            gl.x += ux * pull
+            gl.y += uy * pull
+            gr.x += ux * pull
+            gr.y += uy * pull
+            for nb in (gi - 1, gi + 1):
+                if 1 <= nb < n_rows:
+                    g.L[nb].x += ux * pull * 0.28
+                    g.L[nb].y += uy * pull * 0.28
+                    g.R[nb].x += ux * pull * 0.28
+                    g.R[nb].y += uy * pull * 0.28
+    elif g.grab_side == 1:
+        dx = mx - gr.x
+        dy = my - gr.y
+        dist = math.sqrt(dx * dx + dy * dy)
+        if dist > 0.01:
+            pull = min(dist * 0.46, max_pull)
+            ux = dx / dist
+            uy = dy / dist
+            gr.x += ux * pull
+            gr.y += uy * pull
+            for nb in (gi - 1, gi + 1):
+                if 1 <= nb < n_rows:
+                    g.R[nb].x += ux * pull * 0.34
+                    g.R[nb].y += uy * pull * 0.34
+            if dx > 1.0:
+                brace = min(dx * 0.26, 2.8)
+                gl.x -= brace
+                for nb in (gi - 1, gi + 1):
+                    if 1 <= nb < n_rows:
+                        g.L[nb].x -= brace * 0.38
+    else:
+        dx = mx - gl.x
+        dy = my - gl.y
+        dist = math.sqrt(dx * dx + dy * dy)
+        if dist > 0.01:
+            pull = min(dist * 0.46, max_pull)
+            ux = dx / dist
+            uy = dy / dist
+            gl.x += ux * pull
+            gl.y += uy * pull
+            for nb in (gi - 1, gi + 1):
+                if 1 <= nb < n_rows:
+                    g.L[nb].x += ux * pull * 0.34
+                    g.L[nb].y += uy * pull * 0.34
+            if dx < -1.0:
+                brace = min((-dx) * 0.26, 2.8)
+                gr.x += brace
+                for nb in (gi - 1, gi + 1):
+                    if 1 <= nb < n_rows:
+                        g.R[nb].x += brace * 0.38
 
-        # 3. Iterative distance + bending + plasticity constraints
-        for it in range(8):
-            g.nodes[0].x = ANCHOR_X
-            g.nodes[0].y = ANCHOR_Y
-            for i in range(len(g.nodes) - 1):
-                a = g.nodes[i]
-                b = g.nodes[i + 1]
+
+def solve_lobe_constraints(sd, m_speed, n_rows, avg_v, avg_h):
+    peak_strain = 0.0
+    worst_row = 0
+
+    for it in range(8):
+        g.L[0].x = ROOT_LX
+        g.L[0].y = ROOT_LY
+        g.R[0].x = ROOT_RX
+        g.R[0].y = ROOT_RY
+
+        # Vertical edge constraints
+        for i in range(n_rows - 1):
+            for side_nodes, v_rests in ((g.L, g.v_rest_L), (g.R, g.v_rest_R)):
+                a = side_nodes[i]
+                b = side_nodes[i + 1]
                 dx = b.x - a.x
                 dy = b.y - a.y
                 dist = math.sqrt(dx * dx + dy * dy)
                 if dist < 0.001:
-                    dx, dy, dist = 0.0, 0.1, 0.1
-                rl = g.rest_lens[i]
+                    dist = 0.1
+                rl = v_rests[i]
                 ratio = dist / max(0.5, rl)
 
-                # On first constraint pass, apply hand-pulled noodle plasticity & strain check
                 if it == 0 and not g.snapped:
-                    # Thin segments (stretched unevenly) have lower snap tolerance!
-                    thin_ratio = clamp(b.rad / g.base_rads[min(i + 1, N_NODES - 1)], 0.35, 1.0)
-                    if g.grab_idx >= 1 and ratio > 1.14:
-                        # Plastic elongation when stretching smoothly
-                        excess = dist - rl * 1.14
-                        growth = excess * 1.55 * sd
-                        # Cap individual segment so it takes gentle multi-segment pulling
-                        g.rest_lens[i] = min(22.0, rl + growth)
-                        rl = g.rest_lens[i]
-                        # Volume conservation: stretched noodle gets thinner!
-                        area_k = math.sqrt(g.init_seg / max(g.init_seg, rl))
-                        b.rad = clamp(g.base_rads[min(i + 1, N_NODES - 1)] * (0.35 + 0.65 * area_k), 2.8, 10.0)
+                    uneven = clamp(avg_v / max(INIT_V_SEG, rl), 0.45, 1.0)
+                    narrow = clamp(g.h_rest[i + 1] / max(1.0, g.base_h[i + 1]), 0.55, 1.15)
+                    thin_k = clamp(uneven * 0.65 + narrow * 0.35, 0.40, 1.0)
 
-                    # Strain ramps up when over-stretching OR yanking a skinny spot too fast
-                    safe_lim = 1.34 * (0.68 + 0.32 * thin_ratio)
-                    local_s = max(0.0, (ratio - safe_lim) / (0.85 * thin_ratio))
-                    if g.grab_idx >= 1 and m_speed > 220.0 and ratio > 1.18:
-                        local_s += ((m_speed - 220.0) / 360.0) * (1.25 - thin_ratio * 0.4)
-                    g.seg_strains[i] = lerp(g.seg_strains[i], clamp(local_s, 0.0, 1.5), 0.35)
+                    if g.grab_row >= 1 and ratio > 1.12:
+                        growth = (dist - rl * 1.12) * 1.48 * sd
+                        v_rests[i] = min(24.0, rl + growth)
+                        rl = v_rests[i]
+                        if g.grab_side == 0:
+                            g.h_rest[i + 1] = max(9.5, g.h_rest[i + 1] - growth * 0.24)
+
+                    safe_lim = 1.28 * (0.68 + 0.32 * thin_k)
+                    local_s = max(0.0, (ratio - safe_lim) / (0.78 * thin_k))
+                    if g.grab_row >= 1 and m_speed > 185.0 and ratio > 1.15:
+                        local_s += ((m_speed - 185.0) / 310.0) * (1.28 - thin_k * 0.35)
+                    if local_s > g.row_strains[i]:
+                        g.row_strains[i] = lerp(g.row_strains[i], clamp(local_s, 0.0, 1.5), 0.38)
                     if local_s > peak_strain:
                         peak_strain = local_s
-                        worst_seg = i
+                        worst_row = i
 
-                diff = (dist - rl) / dist
-                # Elastic stiffness (0.72 allows satisfying fleshy stretchiness!)
-                stiff = 0.72
-                if i == 0:
-                    b.x -= dx * diff * stiff
-                    b.y -= dy * diff * stiff
-                else:
-                    half = 0.5 * stiff
-                    a.x += dx * diff * half
-                    a.y += dy * diff * half
-                    b.x -= dx * diff * half
-                    b.y -= dy * diff * half
+                solve_dist(a, b, rl, 0.72, pin_a=(i == 0), pin_b=False)
 
-            # Gentle bending resistance so lobe feels fleshy & smooth, not kinky
-            for i in range(1, len(g.nodes) - 1):
-                prev_n = g.nodes[i - 1]
-                cur_n = g.nodes[i]
-                next_n = g.nodes[i + 1]
-                mid_x = (prev_n.x + next_n.x) * 0.5
-                mid_y = (prev_n.y + next_n.y) * 0.5
-                cur_n.x += (mid_x - cur_n.x) * 0.06
-                cur_n.y += (mid_y - cur_n.y) * 0.06
+        # Horizontal width constraints
+        for i in range(1, n_rows):
+            a = g.L[i]
+            b = g.R[i]
+            dx = b.x - a.x
+            dy = b.y - a.y
+            dist = math.sqrt(dx * dx + dy * dy)
+            if dist < 0.001:
+                dist = 1.0
+            hr = g.h_rest[i]
+            ratio = dist / max(1.0, hr)
 
-            # Keep lobe outside neck & inside play bounds
-            for i in range(1, len(g.nodes)):
-                n = g.nodes[i]
-                if n.x < 120.0:
-                    n.x = 120.0
-                elif n.x > 218.0:
-                    n.x = 218.0
+            if it == 0 and not g.snapped:
+                uneven_w = clamp(avg_h / max(10.0, hr), 0.50, 1.0)
+                if g.grab_row >= 1 and g.grab_side != 0 and ratio > 1.10:
+                    w_growth = (dist - hr * 1.10) * 1.65 * sd
+                    max_w = 34.0 if i == n_rows - 1 else 48.0
+                    g.h_rest[i] = min(max_w, hr + w_growth)
+                    hr = g.h_rest[i]
+                    if i - 1 >= 1:
+                        g.h_rest[i - 1] = min(48.0, g.h_rest[i - 1] + w_growth * 0.24)
+                    if i + 1 < n_rows:
+                        lim_nb = 34.0 if (i + 1) == n_rows - 1 else 48.0
+                        g.h_rest[i + 1] = min(lim_nb, g.h_rest[i + 1] + w_growth * 0.24)
+                    if i - 1 < len(g.v_rest_L):
+                        g.v_rest_L[i - 1] = max(INIT_V_SEG, g.v_rest_L[i - 1] - w_growth * 0.05)
+                        g.v_rest_R[i - 1] = max(INIT_V_SEG, g.v_rest_R[i - 1] - w_growth * 0.05)
+
+                safe_lim = 1.26 * (0.70 + 0.30 * uneven_w)
+                local_s = max(0.0, (ratio - safe_lim) / (0.76 * uneven_w))
+                if g.grab_row >= 1 and g.grab_side != 0 and m_speed > 185.0 and ratio > 1.14:
+                    local_s += ((m_speed - 185.0) / 300.0) * (1.25 - uneven_w * 0.32)
+                if local_s > g.row_strains[i]:
+                    g.row_strains[i] = lerp(g.row_strains[i], clamp(local_s, 0.0, 1.5), 0.38)
+                if local_s > peak_strain:
+                    peak_strain = local_s
+                    worst_row = max(0, i - 1)
+
+            solve_dist(a, b, hr, 0.72)
+            if b.x < a.x + 6.0:
+                mid = (a.x + b.x) * 0.5
+                a.x = mid - 3.0
+                b.x = mid + 3.0
+
+        # Soft diagonal shear constraints
+        for i in range(n_rows - 1):
+            vh = (g.v_rest_L[i] + g.v_rest_R[i]) * 0.5
+            hh = (g.h_rest[i] + g.h_rest[i + 1]) * 0.5
+            diag = math.sqrt(vh * vh + hh * hh)
+            solve_dist(g.L[i], g.R[i + 1], diag, 0.16, pin_a=(i == 0), pin_b=False)
+            solve_dist(g.R[i], g.L[i + 1], diag, 0.16, pin_a=(i == 0), pin_b=False)
+
+        # Gentle bending smoothing & play bounds
+        for i in range(1, n_rows - 1):
+            for side_nodes in (g.L, g.R):
+                side_nodes[i].x += ((side_nodes[i - 1].x + side_nodes[i + 1].x) * 0.5 - side_nodes[i].x) * 0.05
+                side_nodes[i].y += ((side_nodes[i - 1].y + side_nodes[i + 1].y) * 0.5 - side_nodes[i].y) * 0.05
+
+        for i in range(1, n_rows):
+            for n in (g.L[i], g.R[i]):
+                if n.x < 100.0:
+                    n.x = 100.0
+                elif n.x > 197.0:
+                    n.x = 197.0
                 if n.y < 86.0:
                     n.y = 86.0
                 elif n.y > 218.0:
                     n.y = 218.0
 
-        # 4. Also simulate fallen snapped lobe piece if snapped!
-        if g.fallen:
-            for n in g.fallen:
-                vx = (n.x - n.px) * 0.97
-                vy = (n.y - n.py) * 0.97
+    return peak_strain, worst_row
+
+
+def step_fallen_lobe(sd):
+    fn = len(g.fallen_L)
+    if fn == 0:
+        return
+    for i in range(fn):
+        for n in (g.fallen_L[i], g.fallen_R[i]):
+            vx = (n.x - n.px) * 0.97
+            vy = (n.y - n.py) * 0.97
+            n.px = n.x
+            n.py = n.y
+            n.x += vx
+            n.y += vy + 420.0 * sd * sd
+            if n.y > 218.0:
+                n.y = 218.0
+                n.py = n.y + vy * 0.35
+                n.px = n.x - vx * 0.65
+    for _it in range(4):
+        for i in range(fn):
+            hr = g.fallen_h[i] if i < len(g.fallen_h) else 14.0
+            solve_dist(g.fallen_L[i], g.fallen_R[i], hr, 0.55)
+        for i in range(fn - 1):
+            vr = g.fallen_v[i] if i < len(g.fallen_v) else 5.0
+            solve_dist(g.fallen_L[i], g.fallen_L[i + 1], vr, 0.55)
+            solve_dist(g.fallen_R[i], g.fallen_R[i + 1], vr, 0.55)
+
+
+def step_verlet(d, mx, my, m_speed):
+    substeps = 2
+    sd = d / substeps
+    grav = 1480.0
+    damp = 0.958
+
+    peak_strain = 0.0
+    worst_row = 0
+
+    n_rows = len(g.L)
+    avg_v = (sum(g.v_rest_L) + sum(g.v_rest_R)) / max(1, 2 * max(1, n_rows - 1)) if n_rows > 1 else INIT_V_SEG
+    avg_h = sum(g.h_rest[1:]) / max(1, n_rows - 1) if n_rows > 1 else 16.0
+
+    for _step in range(substeps):
+        for i in range(1, n_rows):
+            for n in (g.L[i], g.R[i]):
+                vx = (n.x - n.px) * damp
+                vy = (n.y - n.py) * damp
                 n.px = n.x
                 n.py = n.y
                 n.x += vx
-                n.y += vy + 420.0 * sd * sd
-                if n.y > 218.0:
-                    n.y = 218.0
-                    n.py = n.y + vy * 0.35
-                    n.px = n.x - vx * 0.65
-            for _it in range(4):
-                for i in range(len(g.fallen) - 1):
-                    a = g.fallen[i]
-                    b = g.fallen[i + 1]
-                    dx = b.x - a.x
-                    dy = b.y - a.y
-                    dist = math.sqrt(dx * dx + dy * dy)
-                    if dist > 0.01:
-                        diff = (dist - g.fallen_lens[i]) / dist * 0.5
-                        a.x += dx * diff
-                        a.y += dy * diff
-                        b.x -= dx * diff
-                        b.y -= dy * diff
+                n.y += vy + grav * sd * sd
+
+        apply_grab_pull(mx, my, n_rows)
+        ps, wr = solve_lobe_constraints(sd, m_speed, n_rows, avg_v, avg_h)
+        if ps > peak_strain:
+            peak_strain = ps
+            worst_row = wr
+        step_fallen_lobe(sd)
 
     # Update tension meter
     if not g.snapped:
-        if g.grab_idx >= 1 and peak_strain > 0.08:
-            g.tension = clamp(g.tension + peak_strain * 1.45 * d, 0.0, 1.05)
+        if g.grab_row >= 1 and peak_strain > 0.06:
+            g.tension = clamp(g.tension + peak_strain * 1.55 * d, 0.0, 1.05)
             g.stretch_sfx_cd -= d
             if g.stretch_sfx_cd <= 0.0:
                 g.stretch_sfx_cd = 0.22
                 sfx("stretch", 0.32)
-            if g.tension > 0.55:
+            if g.tension > 0.52:
                 g.strain_sfx_cd -= d
                 if g.strain_sfx_cd <= 0.0:
                     g.strain_sfx_cd = 0.16
                     sfx("strain", 0.45)
-                    wn = g.nodes[min(worst_seg + 1, len(g.nodes) - 1)]
-                    spawn_fx(wn.x, wn.y, 0xff5a66, 3, 35.0, 0.24, 2)
+                    wi = min(worst_row + 1, len(g.L) - 1)
+                    wx = (g.L[wi].x + g.R[wi].x) * 0.5
+                    wy = (g.L[wi].y + g.R[wi].y) * 0.5
+                    spawn_fx(wx, wy, 0xff5a66, 3, 35.0, 0.24, 2)
         else:
-            g.tension = max(0.0, g.tension - 0.85 * d)
-            for i in range(len(g.seg_strains)):
-                g.seg_strains[i] = max(0.0, g.seg_strains[i] - 2.4 * d)
+            g.tension = max(0.0, g.tension - 0.78 * d)
+            for i in range(len(g.row_strains)):
+                g.row_strains[i] = max(0.0, g.row_strains[i] - 2.2 * d)
 
         if g.tension >= 1.0:
-            trigger_snap(worst_seg)
+            trigger_snap(worst_row)
             return
 
-        g.mood = "worry" if g.tension > 0.48 else "calm"
+        g.mood = "worry" if g.tension > 0.45 else "calm"
 
-    # Compute average velocity & hanging measured cm
+    # Update velocity & measurements
     vel_sum = 0.0
-    for n in g.nodes[1:]:
-        vel_sum += abs(n.x - n.px) + abs(n.y - n.py)
-    g.settled_vel = vel_sum / max(1, len(g.nodes) - 1)
-    g.measured_cm = compute_lobe_cm()
+    for i in range(1, len(g.L)):
+        vel_sum += abs(g.L[i].x - g.L[i].px) + abs(g.L[i].y - g.L[i].py)
+        vel_sum += abs(g.R[i].x - g.R[i].px) + abs(g.R[i].y - g.R[i].py)
+    g.settled_vel = vel_sum / max(1, 2 * max(1, len(g.L) - 1))
+    g.measured_len = compute_lobe_len_cm()
+    g.measured_wid = compute_lobe_wid_cm()
 
 
 # ============================================================================
@@ -400,7 +660,7 @@ def _init():
     g.shake = 0.0
     g.score = 0
     g.clients_done = 0
-    g.history = []  # [(name, target, actual, pts)]
+    g.history = []  # [(name, tgt_l, act_l, tgt_w, act_w, pts)]
     g.last_mx = mouse_x()
     g.last_my = mouse_y()
     g.grace_t = 0.20
@@ -427,28 +687,33 @@ def start_game():
 
 
 def submit_current():
-    if g.snapped or g.result_t > 0.0 or g.grab_idx >= 1:
+    if g.snapped or g.result_t > 0.0 or g.grab_row >= 1:
         return
-    actual = compute_lobe_cm()
-    err = abs(actual - g.target_cm)
-    pts = max(0, int(round(1000.0 - err * 280.0)))
+    act_l = compute_lobe_len_cm()
+    act_w = compute_lobe_wid_cm()
+    err_l = abs(act_l - g.target_len)
+    err_w = abs(act_w - g.target_wid)
+
+    # Length-only scoring (up to 1000 pts/client)
+    pts = max(0, int(round(1000.0 - err_l * 450.0)))
     g.score += pts
     g.clients_done += 1
-    g.history.append((g.client[0], g.target_cm, actual, pts))
+    g.history.append((g.client[0], g.target_len, act_l, g.target_wid, act_w, pts))
     g.last_pts = pts
 
-    if err <= 0.25:
+    pop_y = ANCHOR_Y + act_l * PX_PER_CM - 14
+    if err_l <= 0.22:
         g.last_result = "PERFECT!"
         col = 0x62f29c
         sfx("perfect", 0.88)
-        spawn_fx(ANCHOR_X, ANCHOR_Y + actual * PX_PER_CM, 0x62f29c, 14, 65.0, 0.55, 2)
-        spawn_fx(ANCHOR_X, ANCHOR_Y + actual * PX_PER_CM, 0xffdf48, 10, 50.0, 0.50, 2)
-    elif err <= 0.65:
+        spawn_fx(ANCHOR_X, ANCHOR_Y + act_l * PX_PER_CM, 0x62f29c, 14, 65.0, 0.55, 2)
+        spawn_fx(ANCHOR_X, ANCHOR_Y + act_l * PX_PER_CM, 0xffdf48, 10, 50.0, 0.50, 2)
+    elif err_l <= 0.48:
         g.last_result = "GREAT!"
         col = 0x46d2ff
         sfx("submit", 0.85)
-        spawn_fx(ANCHOR_X, ANCHOR_Y + actual * PX_PER_CM, 0x46d2ff, 10, 55.0, 0.45, 2)
-    elif err <= 1.25:
+        spawn_fx(ANCHOR_X, ANCHOR_Y + act_l * PX_PER_CM, 0x46d2ff, 10, 55.0, 0.45, 2)
+    elif err_l <= 0.90:
         g.last_result = "DECENT"
         col = 0xffdf48
         sfx("submit", 0.72)
@@ -457,8 +722,8 @@ def submit_current():
         col = 0xff8058
         sfx("strain", 0.65)
 
-    g.mood = "happy" if err <= 1.25 else "worry"
-    add_popup(g.last_result + " +" + str(pts), ANCHOR_X + 18, ANCHOR_Y + actual * PX_PER_CM - 14, col, 1.05)
+    g.mood = "happy" if err_l <= 0.90 else "worry"
+    add_popup(g.last_result + " +" + str(pts), ANCHOR_X + 12, pop_y, col, 1.05)
     g.result_t = 1.05
 
 
@@ -474,6 +739,36 @@ def finish_run(won):
     if challenge_mode():
         detail = (str(g.clients_done) + "/5 LOBES") if won else ("SNAPPED @" + str(g.clients_done + 1))
         challenge_submit(g.score, detail)
+
+
+def try_grab_lobe(mx, my):
+    n_rows = len(g.L)
+    best_row = -1
+    best_side = 0
+    best_d2 = 9999.0
+
+    for i in range(1, n_rows):
+        lx, ly = g.L[i].x, g.L[i].y
+        rx, ry = g.R[i].x, g.R[i].y
+        mid_x = (lx + rx) * 0.5
+        mid_y = (ly + ry) * 0.5
+        half_w = max(6.0, abs(rx - lx) * 0.5 + EDGE_RAD)
+
+        # Check if inside the fleshy horizontal span of row i
+        if abs(my - mid_y) <= 10.0 and (lx - 10.0) <= mx <= (rx + 10.0):
+            dy = my - mid_y
+            dx = mx - mid_x
+            side = 0
+            d2 = dx * dx * 0.35 + dy * dy
+            if d2 < best_d2:
+                best_d2 = d2
+                best_row = i
+                best_side = side
+
+    if best_row >= 1:
+        g.grab_row = best_row
+        g.grab_side = best_side
+        sfx("grab", 0.55)
 
 
 def _update():
@@ -507,9 +802,10 @@ def _update():
     g.popups = npop
 
     if g.state == "title":
-        # Gentle idle sway of demo lobe behind title!
-        if len(g.nodes) > 4:
-            g.nodes[-1].x += math.sin(t() * 2.8) * 0.03
+        if len(g.L) >= 4:
+            sway = math.sin(t() * 2.6) * 0.035
+            g.L[-1].x += sway
+            g.R[-1].x += sway
         step_verlet(d, mx, my, 0.0)
         if btnp(4) or keyp("enter") or keyp("space") or mouse_btnp(0):
             start_game()
@@ -546,32 +842,18 @@ def _update():
 
     # Active play controls
     if g.grace_t <= 0.0:
-        # Check Submit button click or Space/Enter
-        if (keyp("space") or keyp("enter") or btnp(4)) and g.grab_idx < 0:
+        if (keyp("space") or keyp("enter") or btnp(4)) and g.grab_row < 0:
             submit_current()
             return
         if mouse_btnp(0):
             if in_rect(mx, my, SUBMIT_RECT):
                 submit_current()
                 return
-            # Try grabbing inside ear lobe (find nearest node 1..N-1 within generous radius)
-            best_i = -1
-            best_d2 = 9999.0
-            for i in range(1, len(g.nodes)):
-                n = g.nodes[i]
-                dx = mx - n.x
-                dy = my - n.y
-                d2 = dx * dx + dy * dy
-                hit_r = n.rad + 11.0
-                if d2 <= hit_r * hit_r and d2 < best_d2:
-                    best_d2 = d2
-                    best_i = i
-            if best_i >= 1:
-                g.grab_idx = best_i
-                sfx("grab", 0.55)
+            try_grab_lobe(mx, my)
 
         if not mouse_btn(0):
-            g.grab_idx = -1
+            g.grab_row = -1
+            g.grab_side = 0
 
     step_verlet(d, mx, my, m_speed)
 
@@ -581,44 +863,68 @@ def _update():
 # ============================================================================
 
 def draw_salon_bg():
-    # Cozy retro salon striped wallpaper
-    cls(0xebe2d0)
+    # Cozy retro boutique salon striped wallpaper
+    cls(0xede4d4)
     for x in range(0, SCR_W, 18):
-        rect(x, 18, 9, 206, 0xe2d8c4)
-    # Wood wainscot trim along bottom
-    rect(0, 198, 320, 26, 0xb88c62)
-    rect(0, 196, 320, 3, 0x8e6440)
+        rect(x, 18, 9, 180, 0xe4dac6)
+    # Subtle gold pinstripe chair-rail molding
+    rect(0, 194, 320, 3, 0x8a5e3b)
+    rect(0, 197, 320, 2, 0xc99c6e)
+    # Wood wainscot paneling along bottom
+    rect(0, 199, 320, 25, 0xb2845a)
+    for x in range(6, SCR_W, 44):
+        rect(x, 203, 36, 16, 0xa2744c)
+        rect(x + 1, 204, 34, 14, 0xba8c62)
 
 
-def draw_client(ox, oy):
-    name, quote, _, skin, skin_hi, skin_dk, hair, hstyle, cape = g.client
+def draw_client_base(ox, oy):
+    name, quote, _, _, skin, skin_hi, skin_dk, hair, hstyle, cape = g.client
     now = t()
+    cape_dk = blend_col(cape, 0x10141c, 0.28)
+    cape_hi = blend_col(cape, 0xffffff, 0.20)
+    hair_hi = blend_col(hair, 0xffffff, 0.22)
+    hair_dk = blend_col(hair, 0x101014, 0.30)
 
-    # Salon chair backrest behind head (right-ish? No, client faces LEFT, chair on left-back? Actually chair behind neck/back!)
-    # Let's draw shoulders & barber cape at bottom-left
-    rect(int(12 + ox), int(152 + oy), 96, 72, cape)
-    rect(int(12 + ox), int(152 + oy), 96, 5, 0xffffff)  # crisp white neck towel strip
+    # Shoulders & barber cape with soft folds
+    fill_ellipse(56 + ox, 184 + oy, 54, 36, cape_dk, step=2)
+    fill_ellipse(55 + ox, 186 + oy, 51, 34, cape, step=2)
+    rect(int(6 + ox), int(178 + oy), 100, 46, cape)
+    # Cape drape folds
+    rect(int(24 + ox), int(166 + oy), 4, 58, cape_dk)
+    rect(int(58 + ox), int(162 + oy), 5, 62, cape_hi)
+    rect(int(82 + ox), int(166 + oy), 4, 58, cape_dk)
 
-    # Neck
-    rect(int(56 + ox), int(116 + oy), 42, 42, skin_dk)
-    rect(int(60 + ox), int(114 + oy), 36, 40, skin)
+    # Crisp white salon neck towel & collar
+    fill_ellipse(76 + ox, 154 + oy, 30, 10, 0xd4dce4, step=1)
+    fill_ellipse(76 + ox, 152 + oy, 29, 8, 0xffffff, step=1)
 
-    # Head silhouette facing LEFT (crisp charming cartoon profile!)
-    fill_circle(76 + ox, 78 + oy, 42, skin_dk, step=2)
-    fill_circle(78 + ox, 77 + oy, 40, skin, step=2)
+    # Neck with subtle under-jaw shadow (kept cleanly inside neck bounds)
+    rect(int(56 + ox), int(112 + oy), 42, 42, skin_dk)
+    rect(int(59 + ox), int(112 + oy), 36, 40, skin)
+    rect(int(59 + ox), int(112 + oy), 36, 7, blend_col(skin_dk, skin, 0.35))
+    fill_ellipse(77 + ox, 117 + oy, 15, 5, blend_col(skin_dk, skin, 0.35), step=1)
 
-    # Nose protruding to the left
-    fill_circle(38 + ox, 84 + oy, 9, skin_dk, step=1)
-    fill_circle(40 + ox, 83 + oy, 8, skin, step=1)
-    # Cheek highlight
-    fill_circle(58 + ox, 88 + oy, 8, skin_hi, step=1)
+    # Sculpted Head & Jaw facing LEFT (smooth cranium + jaw flowing into ear base!)
+    # Outer dark contour
+    fill_ellipse(80 + ox, 76 + oy, 42, 40, skin_dk, step=1)
+    fill_ellipse(74 + ox, 92 + oy, 33, 24, skin_dk, step=1)
+    # Main warm skin fill
+    fill_ellipse(81 + ox, 76 + oy, 40, 38, skin, step=1)
+    fill_ellipse(76 + ox, 91 + oy, 31, 22, skin, step=1)
+    # Forehead & cheek warmth highlights
+    fill_ellipse(58 + ox, 66 + oy, 11, 13, skin_hi, step=1)
+    fill_ellipse(64 + ox, 89 + oy, 10, 7, blend_col(skin_hi, 0xff9890, 0.28), step=1)
 
-    # Eye + expressive brow + mouth!
-    ex = int(54 + ox)
+    # Sculpted Nose protruding left
+    fill_ellipse(39 + ox, 81 + oy, 9, 7, skin_dk, step=1)
+    fill_ellipse(41 + ox, 80 + oy, 8, 6, skin, step=1)
+    fill_circle(39 + ox, 78 + oy, 3, skin_hi, step=1)
+
+    # Eye + expressive brow + mouth
+    ex = int(56 + ox)
     ey = int(72 + oy)
     blink = (int(now * 0.65) % 5 == 0) and (now % 1.0 < 0.12) and g.mood == "calm"
     if g.mood == "happy":
-        # Happy curved squint eye
         rect(ex - 4, ey, 9, 2, 0x241e22)
         rect(ex - 5, ey + 1, 2, 2, 0x241e22)
         rect(ex + 4, ey + 1, 2, 2, 0x241e22)
@@ -632,188 +938,272 @@ def draw_client(ox, oy):
 
     # Eyebrow
     if g.mood == "worry":
-        rect(ex - 5, ey - 8, 10, 2, hair)
-        rect(ex + 2, ey - 10, 4, 2, hair)
+        rect(ex - 5, ey - 8, 10, 2, hair_dk)
+        rect(ex + 2, ey - 10, 4, 2, hair_dk)
     elif g.mood == "shock":
-        rect(ex - 6, ey - 11, 11, 2, hair)
+        rect(ex - 6, ey - 11, 11, 2, hair_dk)
     else:
-        rect(ex - 5, ey - 7, 9, 2, hair)
+        rect(ex - 5, ey - 7, 9, 2, hair_dk)
 
     # Mouth
-    mx_p = int(44 + ox)
-    my_p = int(102 + oy)
+    mx_p = int(48 + ox)
+    my_p = int(101 + oy)
     if g.mood == "shock":
         fill_circle(mx_p + 4, my_p + 1, 6, 0x42141e, step=1)
         fill_circle(mx_p + 4, my_p + 3, 3, 0xd85868, step=1)
     elif g.mood == "worry":
-        rect(mx_p, my_p, 12, 2, 0x6c3834)
-        rect(mx_p + 2, my_p - 2, 8, 2, 0x6c3834)
+        rect(mx_p, my_p, 11, 2, 0x6c3834)
+        rect(mx_p + 2, my_p - 2, 7, 2, 0x6c3834)
     elif g.mood == "happy":
-        rect(mx_p, my_p - 1, 13, 3, 0x5c2c2c)
-        rect(mx_p + 2, my_p + 1, 9, 2, 0xffffff)
+        rect(mx_p, my_p - 1, 12, 3, 0x5c2c2c)
+        rect(mx_p + 2, my_p + 1, 8, 2, 0xffffff)
     else:
-        rect(mx_p + 1, my_p, 11, 2, 0x7c4840)
+        rect(mx_p + 1, my_p, 10, 2, 0x7c4840)
 
-    # Distinct Hair Styles!
+    # Distinct Hair Styles with highlights & sideburns tucked neatly behind the ear
     if hstyle == "flat":
-        rect(int(38 + ox), int(30 + oy), 76, 20, hair)
-        rect(int(88 + ox), int(36 + oy), 32, 34, hair)
+        fill_ellipse(82 + ox, 44 + oy, 42, 16, hair_dk, step=1)
+        rect(int(42 + ox), int(30 + oy), 76, 18, hair)
+        rect(int(94 + ox), int(36 + oy), 26, 30, hair)
+        rect(int(48 + ox), int(33 + oy), 56, 4, hair_hi)
     elif hstyle == "bun":
-        fill_circle(76 + ox, 44 + oy, 30, hair, step=2)
-        fill_circle(114 + ox, 42 + oy, 15, hair, step=1)
+        fill_ellipse(80 + ox, 46 + oy, 38, 22, hair_dk, step=1)
+        fill_ellipse(80 + ox, 45 + oy, 36, 20, hair, step=1)
+        fill_circle(116 + ox, 40 + oy, 14, hair_dk, step=1)
+        fill_circle(115 + ox, 39 + oy, 12, hair, step=1)
+        fill_circle(112 + ox, 35 + oy, 5, hair_hi, step=1)
+        rect(int(103 + ox), int(36 + oy), 4, 12, 0xd85878)  # hair ribbon
     elif hstyle == "spiky":
-        rect(int(42 + ox), int(34 + oy), 70, 16, hair)
-        for sx in range(42, 108, 12):
-            rect(int(sx + ox), int(24 + oy), 8, 14, hair)
-            rect(int(sx + 2 + ox), int(20 + oy), 4, 8, hair)
+        rect(int(44 + ox), int(36 + oy), 72, 16, hair)
+        for sx in range(44, 112, 12):
+            rect(int(sx + ox), int(26 + oy), 8, 14, hair)
+            rect(int(sx + 2 + ox), int(21 + oy), 4, 8, hair_hi)
+        rect(int(98 + ox), int(44 + oy), 20, 24, hair_dk)
     elif hstyle == "bob":
-        fill_circle(78 + ox, 48 + oy, 36, hair, step=2)
-        rect(int(84 + ox), int(48 + oy), 34, 62, hair)
+        fill_ellipse(82 + ox, 48 + oy, 40, 22, hair_dk, step=1)
+        fill_ellipse(82 + ox, 47 + oy, 38, 20, hair, step=1)
+        rect(int(90 + ox), int(48 + oy), 30, 56, hair)
+        rect(int(96 + ox), int(54 + oy), 6, 42, hair_hi)
     elif hstyle == "pomp":
-        fill_circle(60 + ox, 34 + oy, 22, hair, step=1)
-        fill_circle(84 + ox, 40 + oy, 24, hair, step=1)
-        rect(int(88 + ox), int(42 + oy), 28, 32, hair)
-
-    # Detailed OUTER EAR CARTILAGE sitting right on the right side of the head!
-    # Connects seamlessly to the Verlet soft-body ear lobe anchored at (148, 92)!
-    ear_cx = 136 + ox
-    ear_cy = 76 + oy
-    # Ear stem connecting head to ear
-    rect(int(108 + ox), int(60 + oy), 28, 34, skin)
-    # Outer cartilage helix
-    fill_circle(ear_cx + 4, ear_cy, 22, skin_dk, step=1)
-    fill_circle(ear_cx + 3, ear_cy, 20, skin, step=1)
-    fill_circle(ear_cx + 12, ear_cy - 6, 10, skin_hi, step=1)
-    # Inner ear cavity shadow & ridge
-    fill_circle(ear_cx + 3, ear_cy + 1, 12, skin_dk, step=1)
-    fill_circle(ear_cx + 1, ear_cy + 2, 7, blend_col(skin_dk, 0x381e14, 0.35), step=1)
-    # Tragus bump
-    fill_circle(ear_cx - 4, ear_cy + 4, 6, skin, step=1)
+        fill_ellipse(64 + ox, 34 + oy, 26, 17, hair_dk, step=1)
+        fill_ellipse(64 + ox, 33 + oy, 24, 15, hair, step=1)
+        fill_ellipse(88 + ox, 40 + oy, 26, 18, hair, step=1)
+        fill_ellipse(60 + ox, 28 + oy, 12, 5, hair_hi, step=1)
+        rect(int(96 + ox), int(44 + oy), 22, 26, hair_dk)
 
 
-def draw_lobe_chain(nodes, strains, ox, oy):
-    if not nodes:
+def draw_lobe_mesh_pass(L, R, strains, pad, is_outline, ox, oy):
+    n = len(L)
+    if n == 0:
         return
-    skin = g.client[3]
-    skin_hi = g.client[4]
-    skin_dk = g.client[5]
+    skin = g.client[4]
+    skin_dk = g.client[6]
 
-    # Pass 1: Dark fleshy outline along interpolated soft-body capsules
-    for i in range(len(nodes)):
-        n = nodes[i]
-        fill_circle(n.x + ox, n.y + oy, n.rad + 1.5, skin_dk, step=1)
-        if i + 1 < len(nodes):
-            b = nodes[i + 1]
-            for s in (0.33, 0.67):
-                ix = lerp(n.x, b.x, s)
-                iy = lerp(n.y, b.y, s)
-                ir = lerp(n.rad, b.rad, s)
-                fill_circle(ix + ox, iy + oy, ir + 1.5, skin_dk, step=1)
+    # Seamless upward flare into the ear base (only for attached lobe, i.e., when L is g.L)
+    if L is g.L:
+        ear_col = skin_dk if is_outline else skin
+        fill_quad(
+            L[0].x - EDGE_RAD - pad - 2 + ox, L[0].y - 10 + oy,
+            R[0].x + EDGE_RAD + pad + 1 + ox, R[0].y - 10 + oy,
+            R[0].x + EDGE_RAD + pad + ox,     R[0].y + 1 + oy,
+            L[0].x - EDGE_RAD - pad + ox,     L[0].y + 1 + oy,
+            ear_col
+        )
 
-    # Pass 2: Inner fleshy fill (flushing red when strained!)
-    for i in range(len(nodes)):
-        n = nodes[i]
-        st = strains[min(i, len(strains) - 1)] if strains else 0.0
-        col = blend_col(skin, 0xff3c48, clamp(st * 0.85 + g.tension * 0.35, 0.0, 0.90))
-        fill_circle(n.x + ox, n.y + oy, n.rad, col, step=1)
-        if i + 1 < len(nodes):
-            b = nodes[i + 1]
-            for s in (0.33, 0.67):
-                ix = lerp(n.x, b.x, s)
-                iy = lerp(n.y, b.y, s)
-                ir = lerp(n.rad, b.rad, s)
-                fill_circle(ix + ox, iy + oy, ir, col, step=1)
+    for i in range(n - 1):
+        if is_outline:
+            col = skin_dk
+        else:
+            st = strains[i] if i < len(strains) else 0.0
+            col = blend_col(skin, 0xff3c48, clamp(st * 0.85 + g.tension * 0.35, 0.0, 0.90))
 
-    # Pass 3: Soft warm specular sheen on the fleshy front edge
-    for i in range(1, len(nodes)):
-        n = nodes[i]
-        if n.rad >= 3.5:
-            fill_circle(n.x + n.rad * 0.28 + ox, n.y - n.rad * 0.12 + oy, max(1.5, n.rad * 0.32), skin_hi, step=1)
+        lx0, ly0 = L[i].x + ox, L[i].y + oy
+        rx0, ry0 = R[i].x + ox, R[i].y + oy
+        lx1, ly1 = L[i + 1].x + ox, L[i + 1].y + oy
+        rx1, ry1 = R[i + 1].x + ox, R[i + 1].y + oy
+        er = EDGE_RAD + pad
+
+        fill_quad(lx0 - er, ly0, rx0 + er, ry0, rx1 + er, ry1, lx1 - er, ly1, col)
+        fill_circle(lx1, ly1, er, col, step=1)
+        fill_circle(rx1, ry1, er, col, step=1)
+
+    # Rounded fleshy bottom cap across the final row
+    if n >= 1:
+        li = n - 1
+        if is_outline:
+            col = skin_dk
+        else:
+            st = strains[li] if li < len(strains) else 0.0
+            col = blend_col(skin, 0xff3c48, clamp(st * 0.85 + g.tension * 0.35, 0.0, 0.90))
+        lx, ly = L[li].x + ox, L[li].y + oy
+        rx, ry = R[li].x + ox, R[li].y + oy
+        tr = TIP_RAD + pad
+        for s in (0.0, 0.25, 0.5, 0.75, 1.0):
+            cx = lerp(lx, rx, s)
+            cy = lerp(ly, ry, s)
+            r_cur = tr if (0.2 <= s <= 0.8) else (EDGE_RAD + pad + 0.8)
+            fill_circle(cx, cy, r_cur, col, step=1)
 
 
-def draw_ruler_and_guides():
-    # Vertical brass salon ruler right beside the lobe!
-    rx = 198
+def draw_ear_and_lobe(ox, oy):
+    # Seamless unified ear + soft-body lobe rendering:
+    # Pass 1: Dark outline of BOTH ear cartilage AND lobe mesh (zero seam!)
+    # Pass 2: Main skin fill of BOTH ear cartilage AND lobe mesh (continuous flesh!)
+    # Pass 3: Ear internal folds (helix, antihelix, concha, tragus) & lobe sheen!
+    skin = g.client[4]
+    skin_hi = g.client[5]
+    skin_dk = g.client[6]
+    ear_cx = 132 + ox
+    ear_cy = 72 + oy
+
+    # --- PASS 1: UNIFIED DARK OUTLINE ---
+    fill_ellipse(ear_cx + 2, ear_cy, 20, 24, skin_dk, step=1)
+    # Seamless jaw-to-ear cheek blend outline
+    fill_ellipse(ear_cx - 12, ear_cy + 14, 12, 12, skin_dk, step=1)
+    draw_lobe_mesh_pass(g.L, g.R, g.row_strains, 1.6, True, ox, oy)
+
+    # --- PASS 2: UNIFIED INNER SKIN FILL ---
+    # Cheek/jaw bridge directly into ear & lobe root
+    fill_ellipse(ear_cx - 12, ear_cy + 12, 14, 16, skin, step=1)
+    fill_ellipse(ear_cx + 2, ear_cy, 18, 22, skin, step=1)
+    draw_lobe_mesh_pass(g.L, g.R, g.row_strains, 0.0, False, ox, oy)
+
+    # --- PASS 3: EAR ANATOMY & LOBE SPECULAR HIGHLIGHTS ---
+    # Upper outer helix rim highlight
+    fill_ellipse(ear_cx + 8, ear_cy - 10, 7, 9, skin_hi, step=1)
+    # Deep concha cavity shadow
+    fill_ellipse(ear_cx + 1, ear_cy + 1, 10, 14, skin_dk, step=1)
+    fill_ellipse(ear_cx - 1, ear_cy + 2, 6, 9, blend_col(skin_dk, 0x381c14, 0.38), step=1)
+    # Antihelix curved ridge
+    fill_ellipse(ear_cx + 7, ear_cy + 1, 4, 10, skin, step=1)
+    # Tragus bump overlapping the ear opening
+    fill_circle(ear_cx - 8, ear_cy + 4, 5.5, skin, step=1)
+    fill_circle(ear_cx - 9, ear_cy + 3, 2.5, skin_hi, step=1)
+    # Subtle antitragus notch separating concha from fleshy lobe
+    fill_ellipse(ear_cx + 5, ear_cy + 12, 5, 3, skin_hi, step=1)
+
+    # Soft continuous specular sheen along the right/outer fleshy contour of the lobe
+    sheen_col = blend_col(skin, skin_hi, 0.65)
+    for i in range(1, len(g.R) - 1):
+        rx0, ry0 = g.R[i].x - 1.5 + ox, g.R[i].y + oy
+        rx1, ry1 = g.R[i + 1].x - 1.5 + ox, g.R[i + 1].y + oy
+        fill_quad(rx0 - 1.5, ry0, rx0 + 1.2, ry0, rx1 + 1.2, ry1, rx1 - 1.5, ry1, sheen_col)
+
+    # Raw snap cap on stump if snapped
+    if g.snapped and len(g.L) >= 1:
+        li = len(g.L) - 1
+        fill_quad(
+            g.L[li].x - 2 + ox, g.L[li].y + 1 + oy,
+            g.R[li].x + 2 + ox, g.R[li].y + 1 + oy,
+            g.R[li].x + 1 + ox, g.R[li].y + 4 + oy,
+            g.L[li].x - 1 + ox, g.L[li].y + 4 + oy,
+            0xc82838
+        )
+
+
+def draw_target_and_rulers():
+    # 1. Green dashed horizontal length target line spanning to ruler
+    tgt_y = int(round(ANCHOR_Y + g.target_len * PX_PER_CM))
+    rect(116, tgt_y - 2, 90, 5, 0x3262f29c)
+    draw_dashed_hline(116, 226, tgt_y, 0x26b868, dash=5, gap=3, h=1)
+
+    # 2. Vertical brass salon ruler (Length in CM)
+    rx = 202
     ry = int(ANCHOR_Y)
-    rh = int(15.0 * PX_PER_CM) + 4
-    rect(rx, ry - 4, 28, rh + 6, 0x806224)
-    rect(rx + 1, ry - 3, 26, rh + 4, 0xdcb454)
+    rh = int(14.5 * PX_PER_CM) + 4
+    rect(rx, ry - 4, 26, rh + 6, 0x806224)
+    rect(rx + 1, ry - 3, 24, rh + 4, 0xdcb454)
     rect(rx + 2, ry - 2, 4, rh + 2, 0xf2d074)
 
-    for half_cm in range(0, 31):
+    for half_cm in range(0, 30):
         cm = half_cm * 0.5
         ty = int(round(ANCHOR_Y + cm * PX_PER_CM))
         if half_cm % 2 == 0:
-            tw = 9 if (half_cm % 4 == 0) else 6
+            tw = 8 if (half_cm % 4 == 0) else 5
             rect(rx + 1, ty, tw, 1, 0x483210)
             if half_cm % 4 == 0:
-                text(str(int(cm)), rx + 12, ty - 2, 0x3c280c, small=True)
+                text(str(int(cm)), rx + 11, ty - 2, 0x3c280c, small=True)
         else:
             rect(rx + 1, ty, 3, 1, 0x6e501c)
 
-    # Target horizontal laser guide line across the lobe & ruler
-    tgt_y = int(round(ANCHOR_Y + g.target_cm * PX_PER_CM))
-    rect(122, tgt_y - 2, 76, 5, 0x3662f29c)
-    draw_dashed_hline(122, 226, tgt_y, 0x26b868, dash=5, gap=3, h=1)
     # Target arrow pointer on ruler
     rect(rx - 5, tgt_y - 2, 5, 5, 0x26b868)
     rect(rx - 3, tgt_y - 1, 3, 3, 0x8affb8)
 
-    # Live cyan measurement caliper line when released (or faint while dragging)
-    if not g.snapped:
-        cur_y = int(round(ANCHOR_Y + g.measured_cm * PX_PER_CM))
-        cur_y = clamp(cur_y, int(ANCHOR_Y), 220)
-        line_col = 0x24a8f0 if g.grab_idx < 0 else 0x7060b8e8
-        draw_dashed_hline(128, rx + 2, cur_y, line_col, dash=3, gap=3, h=1)
-        if g.grab_idx < 0:
-            cm_s = fmt_cm(g.measured_cm) + "CM"
-            rect(112, cur_y - 4, 24, 9, 0xd8101824)
-            text(cm_s, 114, cur_y - 2, 0x68e0ff, small=True)
+
+def draw_live_calipers():
+    if g.snapped:
+        return
+    rx = 202
+    cur_y = int(round(ANCHOR_Y + g.measured_len * PX_PER_CM))
+    cur_y = clamp(cur_y, int(ANCHOR_Y), 218)
+
+    len_ok = abs(g.measured_len - g.target_len) <= 0.22
+
+    # Horizontal length caliper line
+    if g.grab_row < 0:
+        lcol = 0x62f29c if len_ok else 0x24a8f0
+    else:
+        lcol = 0x7060b8e8
+    draw_dashed_hline(118, rx + 2, cur_y, lcol, dash=3, gap=3, h=1)
+
+    # Compact length badge on the left of the caliper when released
+    if g.grab_row < 0:
+        ls = "L" + fmt_cm(g.measured_len)
+        rect(100, cur_y - 4, 22, 9, 0xd8101824)
+        text(ls, 102, cur_y - 2, 0x62f29c if len_ok else 0x68e0ff, small=True)
 
 
 def draw_right_panel():
-    name, quote, _, _, _, _, _, _, _ = g.client
+    name, quote, _, _, _, _, _, _, _, _ = g.client
     now = t()
 
-    # Client speech bubble / order card
-    rect(232, 24, 82, 78, 0xe8141c2c)
-    rect(232, 24, 82, 2, 0xffdf48)
-    shadow_text(name, 237, 30, 0xffdf48, small=True)
-    text(quote, 237, 40, 0xd8e8f8, small=True)
-    rect(236, 51, 74, 1, 0x304864)
-    text("TARGET:", 237, 56, 0x88b4d8, small=True)
-    shadow_text(fmt_cm(g.target_cm) + " CM", 237, 65, 0x62f29c)
-    text("NOW: " + fmt_cm(g.measured_cm) + "CM", 237, 83, 0x46d2ff, small=True)
-    # Indicator if currently close!
-    diff = abs(g.measured_cm - g.target_cm)
-    if not g.snapped and g.grab_idx < 0 and diff <= 0.35:
-        text("SPOT ON!", 237, 92, 0x62f29c, small=True)
+    # Client order card
+    rect(232, 22, 84, 84, 0xe8141c2c)
+    rect(232, 22, 84, 2, 0xffdf48)
+    shadow_text(name, 237, 27, 0xffdf48, small=True)
+    text(quote, 237, 36, 0xd8e8f8, small=True)
+    rect(236, 45, 76, 1, 0x304864)
+
+    len_err = abs(g.measured_len - g.target_len)
+    len_col = 0x62f29c if len_err <= 0.22 else (0x46d2ff if len_err <= 0.48 else 0xe0ecf8)
+
+    text("LEN GOAL:" + fmt_cm(g.target_len), 237, 52, 0x88e8a8, small=True)
+    text("    NOW :" + fmt_cm(g.measured_len), 237, 63, len_col, small=True)
+
+    if not g.snapped and g.grab_row < 0:
+        if len_err <= 0.22:
+            text("SPOT ON!!", 254, 82, 0x62f29c, small=True)
+        elif len_err <= 0.48:
+            text("CLOSE! FINE TUNE", 238, 82, 0x46d2ff, small=True)
+        elif g.measured_len < g.target_len - 0.35:
+            text("PULL TIP DOWN!", 242, 82, 0xffdf48, small=True)
 
     # Tension / Snap Risk meter
-    rect(232, 108, 82, 62, 0xe8141c2c)
-    rect(232, 108, 82, 2, 0xff5a66 if g.tension > 0.6 else 0x46d2ff)
+    rect(232, 111, 84, 60, 0xe8141c2c)
+    rect(232, 111, 84, 2, 0xff5a66 if g.tension > 0.6 else 0x46d2ff)
     lbl_col = 0xff4858 if (g.tension > 0.65 and int(now * 8.0) % 2 == 0) else 0xd8e8f8
-    shadow_text("SNAP RISK", 242, 114, lbl_col, small=True)
-    # Meter track
-    rect(240, 125, 66, 14, 0x1e2836)
-    fill_w = int(round(clamp(g.tension, 0.0, 1.0) * 62.0))
+    shadow_text("SNAP RISK", 244, 117, lbl_col, small=True)
+    rect(240, 128, 68, 14, 0x1e2836)
+    fill_w = int(round(clamp(g.tension, 0.0, 1.0) * 64.0))
     if fill_w > 0:
         mcol = 0x62f29c if g.tension < 0.4 else (0xffc848 if g.tension < 0.7 else 0xff4252)
-        rect(242, 127, fill_w, 10, mcol)
-    if g.tension > 0.68:
-        text("EASY! SLOW DOWN!", 236, 145, 0xff5a66, small=True)
-    elif g.grab_idx >= 1:
-        text("PULLING...", 252, 145, 0xffdf48, small=True)
+        rect(242, 130, fill_w, 10, mcol)
+
+    if g.tension > 0.65:
+        text("EASY! SLOW DOWN!", 237, 147, 0xff5a66, small=True)
+    elif g.grab_row >= 1:
+        text("LENGTHENING...", 244, 147, 0xffdf48, small=True)
     else:
-        text("DRAG LOBE TO PULL", 236, 145, 0x9ab8d4, small=True)
-    text("RELEASE=MEASURE", 238, 157, 0x7ca0c0, small=True)
+        text("DRAG LOBE DOWN", 242, 147, 0x9ab8d4, small=True)
+    text("RELEASE=MEASURE", 240, 159, 0x7ca0c0, small=True)
 
     # SUBMIT button
     bx, by, bw, bh = SUBMIT_RECT
     mx = mouse_x()
     my = mouse_y()
-    hov = in_rect(mx, my, SUBMIT_RECT) and g.grab_idx < 0 and not g.snapped and g.result_t <= 0.0
-    can_sub = (g.grab_idx < 0 and not g.snapped and g.result_t <= 0.0)
+    hov = in_rect(mx, my, SUBMIT_RECT) and g.grab_row < 0 and not g.snapped and g.result_t <= 0.0
+    can_sub = (g.grab_row < 0 and not g.snapped and g.result_t <= 0.0)
     if not can_sub:
         bcol = 0x384654
         bhi = 0x526274
@@ -835,11 +1225,16 @@ def draw_hand_cursor():
         return
     mx = int(mouse_x())
     my = int(mouse_y())
-    if g.grab_idx >= 1:
+    if g.grab_row >= 1:
         # Pinched fingers gripping the lobe!
         fill_circle(mx, my, 4.5, 0xffd2a8, step=1)
         rect(mx - 4, my - 1, 9, 2, 0x9c6844)
         rect(mx - 1, my - 4, 2, 9, 0x9c6844)
+        # Show subtle bracing thumb on opposite edge when stretching width
+        if g.grab_side != 0 and g.grab_row < len(g.L):
+            opp = g.L[g.grab_row] if g.grab_side == 1 else g.R[g.grab_row]
+            fill_circle(opp.x, opp.y, 3.2, 0xd0ffd2a8, step=1)
+            rect(int(opp.x) - 2, int(opp.y) - 1, 5, 2, 0x9c6844)
     else:
         # Open salon pinch cursor
         rect(mx - 5, my - 1, 4, 2, 0xffffff)
@@ -853,37 +1248,37 @@ def draw_hud():
     now = t()
 
     if g.state == "title":
-        rect(0, 0, 320, 240, 0x5c0c1018)
-        rect(26, 26, 268, 72, 0xe8141c2a)
-        rect(26, 26, 268, 3, 0xff94a8)
-        rect(26, 96, 268, 2, 0x38506c)
-        center_text("BOUTIQUE EAR SALON", 34, 0xff94a8, small=True)
-        center_text("LOBES", 46, 0xffdf48)
-        center_text("HAND-PULL EACH CLIENT'S EAR LOBE TO TARGET CM!", 66, 0xe0ecf8, small=True)
-        center_text("PULL TOO HARD OR FAST AND IT SNAPS!", 77, 0xff6e78, small=True)
+        rect(0, 0, 320, 240, 0x4c0c1018)
+        rect(22, 18, 276, 66, 0xe8141c2a)
+        rect(22, 18, 276, 3, 0xff94a8)
+        rect(22, 82, 276, 2, 0x38506c)
+        center_text("BOUTIQUE EAR SALON", 25, 0xff94a8, small=True)
+        center_text("LOBES", 36, 0xffdf48)
+        center_text("STRETCH EACH LOBE TO TARGET LENGTH!", 56, 0xe0ecf8, small=True)
+        center_text("PULL TOO HARD OR UNEVENLY AND IT SNAPS!", 67, 0xff6e78, small=True)
 
-        rect(26, 152, 268, 64, 0xe8141c2a)
-        rect(26, 152, 268, 2, 0x62f29c)
-        center_text("CLICK & DRAG LOBE: STRETCH LIKE NOODLES", 160, 0xffffff, small=True)
-        center_text("RELEASE: MEASURE   -   SUBMIT / SPACE: FINISH", 171, 0x46d2ff, small=True)
+        rect(22, 158, 276, 62, 0xe8141c2a)
+        rect(22, 158, 276, 2, 0x62f29c)
+        center_text("CLICK & DRAG LOBE DOWN TO STRETCH LENGTH", 166, 0xffffff, small=True)
+        center_text("MATCH GREEN LINE - SPACE / SUBMIT TO LOCK", 177, 0x46d2ff, small=True)
         pulse = (int(now * 3.0) % 2) == 0
-        center_text("CLICK OR PRESS SPACE TO START", 187, 0x62f29c if pulse else 0x3ac272)
+        center_text("CLICK OR PRESS SPACE TO START", 191, 0x62f29c if pulse else 0x3ac272)
         if g.best_score > 0:
-            center_text("BEST: " + str(g.best_score), 203, 0xffdf48, small=True)
+            center_text("BEST: " + str(g.best_score), 208, 0xffdf48, small=True)
         return
 
     # Top HUD bar
     rect(0, 0, 320, 18, 0xdc101622)
     rect(0, 18, 320, 1, 0x3a526e)
     shadow_text("CLIENT " + str(g.client_idx + 1) + "/5", 6, 3, 0xff94a8)
-    center_text("GOAL: " + fmt_cm(g.target_cm) + " CM", 3, 0x62f29c)
+    center_text("TARGET:" + fmt_cm(g.target_len), 3, 0x62f29c)
     sc_s = "PTS:" + str(g.score)
     shadow_text(sc_s, 314 - len(sc_s) * 7, 3, 0xffdf48)
 
     # Bottom tip strip
     rect(0, 224, 320, 16, 0xdc101622)
     rect(0, 223, 320, 1, 0x3a526e)
-    center_text("DRAG LOBE GENTLY (WORK TOP & BOTTOM!) - RELEASE TO MEASURE", 229, 0xd8e8f8, small=True)
+    center_text("PULL LOBE DOWN - MATCH GREEN LINE - SPACE TO SUBMIT", 229, 0xd8e8f8, small=True)
 
     # Popups
     for p in g.popups:
@@ -893,29 +1288,28 @@ def draw_hud():
     # Game Over / Complete summary
     if g.state == "over":
         rect(0, 0, 320, 240, 0xaa080d16)
-        rect(30, 26, 260, 184, 0xee121a2a)
-        rect(30, 26, 260, 3, 0x62f29c if g.won else 0xff4858)
-        rect(30, 208, 260, 2, 0x304864)
+        rect(20, 22, 280, 192, 0xee121a2a)
+        rect(20, 22, 280, 3, 0x62f29c if g.won else 0xff4858)
+        rect(20, 212, 280, 2, 0x304864)
 
         if g.won:
-            center_text("SALON SHIFT COMPLETE!", 36, 0x62f29c)
+            center_text("SALON SHIFT COMPLETE!", 32, 0x62f29c)
         else:
-            center_text("LOBE SNAPPED!!", 36, 0xff5262)
+            center_text("LOBE SNAPPED!!", 32, 0xff5262)
 
-        center_text("TOTAL SCORE: " + str(g.score), 56, 0xffdf48)
-        # Per-client accuracy breakdown
-        y_row = 78
-        for h_name, h_tgt, h_act, h_pts in g.history:
-            row = h_name + ": " + fmt_cm(h_act) + "/" + fmt_cm(h_tgt) + "CM  +" + str(h_pts)
+        center_text("TOTAL SCORE: " + str(g.score), 52, 0xffdf48)
+        y_row = 74
+        for h_name, tl, al, tw, aw, h_pts in g.history:
+            row = h_name[:6] + " L:" + fmt_cm(al) + "/" + fmt_cm(tl) + " +" + str(h_pts)
             center_text(row, y_row, 0xd8e8f8, small=True)
-            y_row += 12
+            y_row += 13
         if not g.won:
             center_text(g.client[0] + ": SNAPPED!! (0 PTS)", y_row, 0xff6e78, small=True)
 
-        center_text("BEST: " + str(g.best_score), 160, 0xffdf48, small=True)
+        center_text("BEST: " + str(g.best_score), 162, 0xffdf48, small=True)
         if not challenge_mode():
             pulse = (int(now * 3.0) % 2) == 0
-            center_text("CLICK OR SPACE TO PLAY AGAIN", 180, 0x62f29c if pulse else 0x3ac272)
+            center_text("CLICK OR SPACE TO PLAY AGAIN", 182, 0x62f29c if pulse else 0x3ac272)
 
 
 def _draw():
@@ -923,11 +1317,13 @@ def _draw():
     oy = (rnd(2.0) - 1.0) * g.shake * 5.0 if g.shake > 0.01 else 0.0
 
     draw_salon_bg()
-    draw_client(ox, oy)
-    draw_ruler_and_guides()
-    draw_lobe_chain(g.nodes, g.seg_strains, ox, oy)
-    if g.fallen:
-        draw_lobe_chain(g.fallen, [], ox, oy)
+    draw_client_base(ox, oy)
+    draw_target_and_rulers()
+    draw_ear_and_lobe(ox, oy)
+    if g.fallen_L:
+        draw_lobe_mesh_pass(g.fallen_L, g.fallen_R, [], 1.5, True, ox, oy)
+        draw_lobe_mesh_pass(g.fallen_L, g.fallen_R, [], 0.0, False, ox, oy)
+    draw_live_calipers()
 
     # Particles
     for p in g.fx:

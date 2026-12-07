@@ -4,8 +4,8 @@
 # golden stream until the giant finishes — don't let the splash meter fill!
 #
 # Controls:
-#   WASD / Arrows / Mouse: Slide puck across the urinal basin
-#   SPACE / Click: Start / Retry
+#   WASD / Arrows: Slide puck across the urinal basin
+#   SPACE / ENTER: Start / Retry
 import math
 
 STREAM_DURATION = 45.0
@@ -21,12 +21,6 @@ PHASES = [
     (32.0, "TURBO VORTEX",    "MAXIMUM PRESSURE SWIRL!"),
     (39.0, "FINAL DRIBBLE!",  "SURVIVE THE LAST 6 SECONDS!"),
 ]
-
-try:
-    mouse_x()
-    HAS_MOUSE = True
-except NameError:
-    HAS_MOUSE = False
 
 try:
     key("w")
@@ -59,6 +53,14 @@ def clamp(v, lo, hi):
 
 def lerp(a, b, f):
     return a + (b - a) * f
+
+
+def smoothstep(u):
+    u = clamp(u, 0.0, 1.0)
+    return u * u * (3.0 - 2.0 * u)
+
+
+CUTSCENE_DUR = 6.4
 
 
 def fmt1(v):
@@ -105,9 +107,6 @@ def start_game():
     g.pz = 0.0
     g.vx = 0.0
     g.vz = 0.0
-    g.using_mouse = False
-    g.last_mx = mouse_x() if HAS_MOUSE else 160.0
-    g.last_my = mouse_y() if HAS_MOUSE else 120.0
 
     # Stream landing target (tx, tz) and smoothed visual aim
     g.tx = 0.0
@@ -149,9 +148,35 @@ def start_game():
     show_banner("PHASE 1: " + PHASES[0][1], PHASES[0][2], 0x70f8d8, 1.8)
 
 
+def start_cutscene():
+    g.state = "cutscene"
+    g.cut_t = 0.0
+    g.cut_whoosh = False
+    g.px = 0.0
+    g.pz = 0.0
+    g.tx = 0.0
+    g.tz = 0.0
+    g.shake = 0.0
+    g.flash = 0.0
+    reset_particles()
+    music("bgm", 0.30)
+
+
+def finish_cutscene():
+    g.state = "title"
+    g.title_t = 0.0
+    g.px = 0.0
+    g.pz = 0.0
+    g.tx = 0.0
+    g.tz = 0.0
+    music("bgm", 0.34)
+
+
 def _init():
     stop_sounds()
-    g.state = "title"
+    g.state = "cutscene"
+    g.cut_t = 0.0
+    g.cut_whoosh = False
     g.title_t = 0.0
     g.px = 0.0
     g.pz = 0.0
@@ -185,7 +210,7 @@ def _init():
     g.ban_dur = 1.0
     g.flush_t = 0.0
     reset_particles()
-    music("bgm", 0.34)
+    music("bgm", 0.30)
 
 
 def compute_score():
@@ -320,56 +345,41 @@ def update_stream_pattern(d):
 
 
 def update_puck(d):
-    # Keyboard WASD / Arrows
+    # Smoothed controls matching upward-looking POV:
+    #   Left/Right (A/D)  -> -X / +X
+    #   Up/Down    (W/S)  -> -Z / +Z
     kx = 0.0
     kz = 0.0
     if HAS_KEY:
-        if key("a") or key("left"):
+        if key("a") or key("left") or btn(0):
             kx -= 1.0
-        if key("d") or key("right"):
+        if key("d") or key("right") or btn(1):
             kx += 1.0
-        if key("w") or key("up"):
+        if key("w") or key("up") or btn(2):
             kz -= 1.0
-        if key("s") or key("down"):
+        if key("s") or key("down") or btn(3):
             kz += 1.0
     else:
         kx = (1.0 if btn(1) else 0.0) - (1.0 if btn(0) else 0.0)
         kz = (1.0 if btn(3) else 0.0) - (1.0 if btn(2) else 0.0)
 
     if kx != 0.0 or kz != 0.0:
-        g.using_mouse = False
         kl = math.sqrt(kx * kx + kz * kz)
         kx /= kl
         kz /= kl
-        # Responsive wet-porcelain glide
-        accel = 19.0
+        # Smooth, controlled wet-porcelain glide (terminal speed = 42 / 10 = 4.2)
+        accel = 42.0
         g.vx += kx * accel * d
         g.vz += kz * accel * d
-    elif HAS_MOUSE:
-        mx = mouse_x()
-        my = mouse_y()
-        if abs(mx - g.last_mx) > 0.5 or abs(my - g.last_my) > 0.5:
-            g.using_mouse = True
-            g.last_mx = mx
-            g.last_my = my
-        if g.using_mouse:
-            # Map mouse cursor directly onto circular urinal basin!
-            nx = clamp((mx - 160.0) / 112.0, -1.0, 1.0)
-            ny = clamp((my - 120.0) / 92.0, -1.0, 1.0)
-            tgt_x = nx * BASIN_R
-            tgt_z = ny * BASIN_R
-            g.vx = (tgt_x - g.px) * 11.5
-            g.vz = (tgt_z - g.pz) * 11.5
 
-    # Wet porcelain friction damping
-    damp = math.exp(-7.5 * d)
-    if not g.using_mouse:
-        g.vx *= damp
-        g.vz *= damp
+    # Wet porcelain friction damping (crisp stop when keys released)
+    damp = math.exp(-10.0 * d)
+    g.vx *= damp
+    g.vz *= damp
 
     # Clamp max slide speed
     sp = math.sqrt(g.vx * g.vx + g.vz * g.vz)
-    max_sp = 5.4
+    max_sp = 4.2
     if sp > max_sp:
         g.vx *= max_sp / sp
         g.vz *= max_sp / sp
@@ -377,13 +387,17 @@ def update_puck(d):
     g.px += g.vx * d
     g.pz += g.vz * d
 
-    # Keep puck inside circular porcelain bowl
+    # Keep puck inside circular porcelain bowl (slide smoothly along rim!)
     r = math.sqrt(g.px * g.px + g.pz * g.pz)
     if r > BASIN_R:
-        g.px *= BASIN_R / r
-        g.pz *= BASIN_R / r
-        g.vx *= 0.4
-        g.vz *= 0.4
+        nx = g.px / r
+        nz = g.pz / r
+        g.px = nx * BASIN_R
+        g.pz = nz * BASIN_R
+        vn = g.vx * nx + g.vz * nz
+        if vn > 0.0:
+            g.vx -= vn * nx
+            g.vz -= vn * nz
 
 
 def update_particles(d):
@@ -405,6 +419,19 @@ def _update():
     g.flash = max(0.0, g.flash - d * 1.4)
     update_particles(d)
 
+    if g.state == "cutscene":
+        g.cut_t += d
+        if g.cut_t >= 5.1 and not g.cut_whoosh:
+            g.cut_whoosh = True
+            sfx("phase", 0.42)
+        if g.cut_t >= 0.45:
+            if btnp(4) or (HAS_KEY and (keyp("space") or keyp("enter") or keyp("escape"))):
+                finish_cutscene()
+                return
+        if g.cut_t >= CUTSCENE_DUR:
+            finish_cutscene()
+        return
+
     if g.state == "title":
         g.title_t += d
         # Demo gentle stream sway on title screen
@@ -412,7 +439,10 @@ def _update():
         g.tz = math.sin(g.title_t * 2.2) * 0.30
         g.px = lerp(g.px, g.tx, min(1.0, d * 4.0))
         g.pz = lerp(g.pz, g.tz, min(1.0, d * 4.0))
-        if btnp(4) or (HAS_KEY and (keyp("space") or keyp("enter"))) or (HAS_MOUSE and mouse_btnp(0)):
+        if HAS_KEY and keyp("i"):
+            start_cutscene()
+            return
+        if btnp(4) or (HAS_KEY and (keyp("space") or keyp("enter"))):
             start_game()
         return
 
@@ -420,7 +450,7 @@ def _update():
         if g.won:
             g.flush_t = max(0.0, g.flush_t - d * 0.45)
         if (not HAS_CHALLENGE or not challenge_mode()) and (t() - g.over_t > 0.65):
-            if btnp(4) or (HAS_KEY and (keyp("space") or keyp("enter") or keyp("r"))) or (HAS_MOUSE and mouse_btnp(0)):
+            if btnp(4) or (HAS_KEY and (keyp("space") or keyp("enter") or keyp("r"))):
                 start_game()
         return
 
@@ -563,18 +593,35 @@ def draw_urinal_and_bathroom():
         ang = (i / float(segs)) * math.pi * 2.0
         wx = math.sin(ang) * 1.98
         wz = math.cos(ang) * 1.98
-        ry = math.degrees(ang)
+        ry = -math.degrees(ang)
         # Front lip (-Z) is lower so giant towers over it; back splash (+Z) rises higher!
         h = 2.65 if wz < -0.5 else (4.25 if wz > 0.6 else 3.35)
         pcol = 0xf4f8fc if (i % 2 == 0) else 0xe8eff6
-        cube(wx, h * 0.5, wz, 0.98, h, 0.22, pcol, ry=ry)
+        cube(wx, h * 0.5, wz, 1.04, h, 0.24, pcol, ry=ry)
         # Rounded porcelain rim lip on top
-        cube(wx, h + 0.06, wz, 1.02, 0.14, 0.28, 0xffffff, ry=ry)
+        cube(wx, h + 0.06, wz, 1.08, 0.14, 0.30, 0xffffff, ry=ry)
 
     # Chrome flushometer pipe & handle at top of the rear porcelain wall (+Z)
     cyl(0.0, 4.35, 1.92, 0.18, 1.35, 0xc8d4e0)
     cube(0.0, 5.20, 1.80, 0.42, 0.32, 0.36, 0xdce6f0)
     cube(0.45, 5.20, 1.78, 0.52, 0.09, 0.09, 0xe8f0f8)
+
+    # Extra bathroom props visible during opening cutscene (floor, doorway, urinal drain pedestal)
+    if g.state == "cutscene":
+        # Checkered-style tiled restroom floor at y = -0.80
+        plane(0.0, -0.80, -1.2, 9.0, 9.0, 0xb8ccc8, tex=True, uv=1.6)
+        # Urinal underside porcelain base & chrome drain pipe to wall
+        cyl(0.0, -0.80, 0.15, 0.85, 0.80, 0xdce6ee)
+        cyl(0.0, -0.80, 1.50, 0.24, 0.80, 0xb8c4d0)
+        # Restroom entrance doorway on the left-back wall
+        cube(-4.04, 2.30, -3.70, 0.14, 6.20, 2.10, 0x26343c)
+        # Door frame & slightly ajar wooden restroom door
+        cube(-3.96, 5.38, -3.70, 0.24, 0.24, 2.36, 0x506864)
+        cube(-3.96, 2.30, -4.78, 0.24, 6.20, 0.22, 0x506864)
+        cube(-3.96, 2.30, -2.62, 0.24, 6.20, 0.22, 0x506864)
+        cube(-3.52, 2.25, -4.55, 0.14, 6.00, 1.85, 0x7c583c, ry=28)
+        # Brass door handle
+        cube(-3.16, 2.15, -3.86, 0.18, 0.10, 0.10, 0xe8c858, ry=28)
 
     # Blue rushing swirl ring if victory flush is happening!
     if g.state == "over" and g.won and g.flush_t > 0.01:
@@ -645,6 +692,73 @@ def draw_giant_silhouette():
         gcol = 0x728aa4
     cube(gx - 0.22, hy - 0.08, gz + 0.70, 0.26, 0.14, 0.06, gcol)
     cube(gx + 0.22, hy - 0.08, gz + 0.70, 0.26, 0.14, 0.06, gcol)
+
+
+def draw_cutscene_puck(cam_x, cam_y, cam_z):
+    # Heroic mint urinal puck resting on the drain grate!
+    # Hide once the camera gets right inside the puck's POV so it never clips the lens.
+    dx = cam_x
+    dy = cam_y - 0.12
+    dz = cam_z
+    if dx * dx + dy * dy + dz * dz < 0.52:
+        return
+    # Mint puck body + bright top bevel + subtle sparkle
+    cyl(0.0, 0.03, 0.0, 0.38, 0.15, 0x38d8b8)
+    cyl(0.0, 0.16, 0.0, 0.33, 0.05, 0x78ffe8)
+    # Determined little eyes looking up toward the guy (-Z)!
+    cube(-0.11, 0.22, -0.10, 0.07, 0.03, 0.09, 0x10242c)
+    cube(0.11, 0.22, -0.10, 0.07, 0.03, 0.09, 0x10242c)
+    cube(-0.11, 0.23, -0.11, 0.03, 0.03, 0.03, 0xffffff)
+    cube(0.11, 0.23, -0.11, 0.03, 0.03, 0.03, 0xffffff)
+
+
+def draw_cutscene_guy(ct):
+    # Guy walks from restroom doorway (-3.25, -3.75) up to the urinal (0.0, -2.55)
+    walk_u = smoothstep(ct / 2.2)
+    gx = lerp(-3.25, 0.0, walk_u)
+    gz = lerp(-3.75, -2.55, walk_u)
+    walking = ct < 2.2
+    step = math.sin(ct * 9.5) * (1.0 - smoothstep((ct - 1.9) / 0.35)) if ct < 2.25 else 0.0
+    bob_y = abs(step) * 0.12 + math.sin(ct * 2.2) * 0.04
+
+    # Head tilts down to peer into the urinal once he arrives
+    look_down = smoothstep((ct - 2.0) / 0.8)
+
+    sil = 0x161c28
+    sil_hi = 0x242e40
+    leg_col = 0x1e2636
+
+    # Legs (walking stride -> standing stance at urinal)
+    l_swing = step * 24.0
+    r_swing = -step * 24.0
+    cube(gx - 0.44, 1.02 + bob_y * 0.3, gz + step * 0.28, 0.48, 3.55, 0.50, leg_col, rx=l_swing)
+    cube(gx + 0.44, 1.02 + bob_y * 0.3, gz - step * 0.28, 0.48, 3.55, 0.50, leg_col, rx=r_swing)
+    # Shoes
+    cube(gx - 0.44, -0.68, gz + 0.14 + step * 0.42, 0.48, 0.26, 0.72, sil)
+    cube(gx + 0.44, -0.68, gz + 0.14 - step * 0.42, 0.48, 0.26, 0.72, sil)
+
+    # Torso & shoulders (matches draw_giant_silhouette!)
+    torso_lean = look_down * 10.0
+    cube(gx, 4.10 + bob_y, gz + look_down * 0.08, 2.25, 2.55, 0.90, sil, rx=torso_lean)
+    cube(gx - 1.12, 5.15 + bob_y, gz + 0.05 + look_down * 0.12, 0.62, 0.62, 0.80, sil_hi, rz=12)
+    cube(gx + 1.12, 5.15 + bob_y, gz + 0.05 + look_down * 0.12, 0.62, 0.62, 0.80, sil_hi, rz=-12)
+
+    # Swinging arms while walking -> relaxed at sides
+    arm_sw = -step * 22.0
+    cube(gx - 1.24, 3.95 + bob_y, gz + 0.12 - step * 0.18, 0.36, 1.60, 0.36, sil, rx=arm_sw, rz=-8)
+    cube(gx + 1.24, 3.95 + bob_y, gz + 0.12 + step * 0.18, 0.36, 1.60, 0.36, sil, rx=-arm_sw, rz=8)
+
+    # Neck & head leaning slightly forward/down as he looks at the puck!
+    hy = 6.00 + bob_y - look_down * 0.14
+    hz = gz + 0.12 + look_down * 0.26
+    cyl(gx, 5.32 + bob_y, gz + look_down * 0.14, 0.30, 0.50, sil)
+    sphere(gx, hy, hz, 0.64, sil)
+    cube(gx, hy + 0.52, hz - 0.08, 0.88, 0.30, 0.82, sil_hi, rx=look_down * 22.0)
+    cube(gx - 0.62, hy - 0.02, hz, 0.16, 0.26, 0.18, sil_hi)
+    cube(gx + 0.62, hy - 0.02, hz, 0.16, 0.26, 0.18, sil_hi)
+    # Glasses glinting down toward the urinal
+    cube(gx - 0.22, hy - 0.14 - look_down * 0.12, hz + 0.58, 0.26, 0.14, 0.06, 0x728aa4)
+    cube(gx + 0.22, hy - 0.14 - look_down * 0.12, hz + 0.58, 0.26, 0.14, 0.06, 0x728aa4)
 
 
 def draw_golden_stream():
@@ -720,19 +834,20 @@ def draw_basin_radar():
     rect(cx, cy - 18, 1, 37, 0x263846)
     rect(cx - 3, cy - 3, 7, 7, 0x3c5264)
 
-    # Label
+    # Label + subtle front-rim indicator at bottom matching 3D giant side (-Z)
     text("BASIN", rx + 18, ry + 2, 0x8ea8b8, small=True)
+    rect(cx - 10, ry + rh - 3, 21, 2, 0x485868)
 
-    # Golden stream landing spot on radar
+    # Golden stream landing spot on radar (+Z = UP on radar, matching 3D screen!)
     sx = int(cx + (g.tx / BASIN_R) * rad_px)
-    sy = int(cy + (g.tz / BASIN_R) * rad_px)
+    sy = int(cy - (g.tz / BASIN_R) * rad_px)
     scol = 0xffe448 if (int(t() * 12.0) % 2 == 0) else 0xffa828
     rect(sx - 4, sy - 4, 9, 9, scol)
     rect(sx - 2, sy - 2, 5, 5, 0xffffff)
 
     # Your Mint Urinal Puck on radar!
     px_s = int(cx + (g.px / BASIN_R) * rad_px)
-    py_s = int(cy + (g.pz / BASIN_R) * rad_px)
+    py_s = int(cy - (g.pz / BASIN_R) * rad_px)
     pcol = 0x70ffe8 if g.catching else 0x38c8d8
     rect(px_s - 5, py_s - 5, 11, 11, 0x104048)
     rect(px_s - 4, py_s - 4, 9, 9, pcol)
@@ -740,6 +855,34 @@ def draw_basin_radar():
 
 
 def draw_hud():
+    if g.state == "cutscene":
+        ct = g.cut_t
+        # Smooth cinema letterbox bars that retract right as POV locks in
+        bar_h = 22
+        if ct > CUTSCENE_DUR - 0.5:
+            bar_h = int(22 * (1.0 - smoothstep((ct - (CUTSCENE_DUR - 0.5)) / 0.5)))
+        if bar_h > 0:
+            rect(0, 0, 320, bar_h, 0xf0080c12)
+            rect(0, 240 - bar_h, 320, bar_h, 0xf0080c12)
+
+        if ct < 2.2:
+            cap = "JUST ANOTHER DAY AT THE RESTROOM..."
+            ccol = 0xdce8f2
+        elif ct < 3.7:
+            cap = "DOWN IN THE URINAL, A MINTY HERO WAITS..."
+            ccol = 0x70f8d8
+        elif ct < 5.1:
+            cap = "BRACE YOURSELF..."
+            ccol = 0xffe466
+        else:
+            cap = "YOU ARE THE URINAL PUCK! DEFEND THE BASIN!"
+            ccol = 0x70ffe0
+        if bar_h >= 12:
+            center_text(cap, 240 - bar_h + 7, ccol, small=True)
+        if ct >= 0.45 and bar_h >= 12:
+            text("SPACE / CLICK: SKIP", 232, 7, 0x8ea8b8, small=True)
+        return
+
     if g.state == "title":
         rect(26, 16, 268, 52, 0xd80e1620)
         rect(26, 16, 268, 2, 0x70f8d8)
@@ -747,14 +890,15 @@ def draw_hud():
         center_text("P U C K   D E F E N S E", 24, 0x70f8d8)
         center_text("FIRST-PERSON URINAL PUCK SIMULATOR", 44, 0xffe466, small=True)
 
-        rect(18, 148, 284, 76, 0xd80e1620)
-        rect(18, 148, 284, 1, 0xffe058)
-        center_text("YOU ARE A HEROIC MINT URINAL PUCK!", 156, 0x70f8d8, small=True)
-        center_text("WASD / ARROWS / MOUSE: SLIDE UNDER STREAM", 168, 0xe2eaf6, small=True)
-        center_text("STAY CENTERED FOR FIZZ STREAKS - NO SPLASH!", 180, 0xffe058, small=True)
-        center_text("SURVIVE ALL 45 SECONDS TO WIN!", 192, 0x9cd8f8, small=True)
+        rect(18, 144, 284, 84, 0xd80e1620)
+        rect(18, 144, 284, 1, 0xffe058)
+        center_text("YOU ARE A HEROIC MINT URINAL PUCK!", 152, 0x70f8d8, small=True)
+        center_text("WASD / ARROWS: SLIDE UNDER STREAM", 164, 0xe2eaf6, small=True)
+        center_text("STAY CENTERED FOR FIZZ STREAKS - NO SPLASH!", 176, 0xffe058, small=True)
+        center_text("SURVIVE ALL 45 SECONDS TO WIN!", 188, 0x9cd8f8, small=True)
         if int(t() * 2.6) % 2 == 0:
-            center_text("CLICK OR PRESS SPACE TO DEFEND", 206, 0x70f8d8)
+            center_text("PRESS SPACE TO DEFEND", 200, 0x70f8d8)
+        center_text("PRESS I TO REPLAY INTRO", 218, 0x8ea8b8, small=True)
         if g.best_score > 0:
             center_text("BEST SCORE: " + str(g.best_score), 74, 0xffe058, small=True)
         return
@@ -859,10 +1003,61 @@ def draw_hud():
 
         if (not HAS_CHALLENGE or not challenge_mode()) and (t() - g.over_t > 0.65):
             if int(t() * 2.5) % 2 == 0:
-                center_text("CLICK OR SPACE TO DEFEND AGAIN", 180, 0x70ffe0)
+                center_text("PRESS SPACE TO DEFEND AGAIN", 180, 0x70ffe0)
 
 
 def _draw():
+    if g.state == "cutscene":
+        ct = g.cut_t
+        if ct < 2.2:
+            # Segment 1: Guy walks into bathroom toward the urinal
+            u = smoothstep(ct / 2.2)
+            guy_x = lerp(-3.25, 0.0, u)
+            cx = lerp(3.45, 2.25, u)
+            cy = lerp(4.75, 5.45, u)
+            cz = lerp(-4.55, -2.75, u)
+            tx = lerp(guy_x * 0.45 - 0.15, 0.0, u)
+            ty = lerp(3.35, 2.75, u)
+            tz = lerp(-1.85, -0.55, u)
+            fov = lerp(68.0, 62.0, u)
+        elif ct < 3.7:
+            # Segment 2: Guy stops & looks down at the urinal puck in the basin
+            u = smoothstep((ct - 2.2) / 1.05)
+            cx = lerp(2.25, 0.32, u)
+            cy = lerp(5.45, 5.15, u)
+            cz = lerp(-2.75, -1.72, u)
+            tx = 0.0
+            ty = lerp(2.75, 0.14, u)
+            tz = lerp(-0.55, 0.0, u)
+            fov = lerp(62.0, 58.0, u)
+        elif ct < 5.1:
+            # Segment 3: Camera slowly descends down into the urinal toward the puck
+            u = smoothstep((ct - 3.7) / 1.4)
+            cx = lerp(0.32, 0.0, u)
+            cy = lerp(5.15, 0.45, u)
+            cz = lerp(-1.72, 0.15, u)
+            tx = 0.0
+            ty = lerp(0.14, 0.18, u)
+            tz = lerp(0.0, -1.15, u)
+            fov = lerp(58.0, 66.0, u)
+        else:
+            # Segment 4: Camera settles onto the puck and rotates UP into player POV!
+            v = smoothstep((ct - 5.1) / 1.3)
+            cx = 0.0
+            cy = lerp(0.45, 0.20, v)
+            cz = lerp(0.15, 0.0, v)
+            tx = 0.0
+            ty = lerp(0.18, 5.85, v)
+            tz = lerp(-1.15, -2.35, v)
+            fov = lerp(66.0, 74.0, v)
+
+        cam(cx, cy, cz, tx, ty, tz, fov)
+        draw_urinal_and_bathroom()
+        draw_cutscene_guy(ct)
+        draw_cutscene_puck(cx, cy, cz)
+        draw_hud()
+        return
+
     # First-person upward camera mounted right on top of the urinal puck!
     shx = (rnd(2.0) - 1.0) * g.shake * 0.14 if g.shake > 0.01 else 0.0
     shz = (rnd(2.0) - 1.0) * g.shake * 0.14 if g.shake > 0.01 else 0.0

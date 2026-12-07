@@ -1,5 +1,0 @@
-# PYX disc metadata
-creator dingle
-simple true
-highscore true
-challenge_type endurance

@@ -90,7 +90,7 @@ def make_classmate(side, name, x, z, hair_col, shirt_col, glasses):
         c.px = x - 0.16
         c.pz = z - 0.14
     else:
-        c.px = x
+        c.px = x - 0.12
         c.pz = z - 0.16
     c.copied_chunk = 0.0
     c.shield_t = 0.0       # >0 means classmate's elbow/arm is covering their paper
@@ -247,6 +247,16 @@ def finish_run(won, reason):
         challenge_submit(g.score, detail)
 
 
+def player_eye_pos():
+    # When peeking forward (lean_z < 0), rise up and crane around the front
+    # classmate's left shoulder so their desk and exam sheet are clearly visible.
+    fp = clamp(-g.lean_z / 0.50, 0.0, 1.0)
+    ex = g.lean_x - fp * 0.58
+    ey = 1.52 - abs(g.lean_x) * 0.14 + fp * 0.34
+    ez = 0.18 + g.lean_z * 1.96
+    return ex, ey, ez
+
+
 def key_down_any(*names):
     if not HAS_KEY:
         return False
@@ -340,8 +350,8 @@ def update_player(d):
             g.target_yaw = 44.0
             g.target_pitch = -24.0
         elif want_lz < -0.1:
-            g.target_yaw = 0.0
-            g.target_pitch = -26.0
+            g.target_yaw = 22.0
+            g.target_pitch = -38.0
         else:
             g.target_yaw = 0.0
             g.target_pitch = -8.0
@@ -352,8 +362,7 @@ def update_player(d):
     # Determine if player is positioned & looking at an exposed classmate paper
     best_cm = None
     best_score = 999.0
-    eye_x = g.lean_x
-    eye_z = 0.12 + g.lean_z
+    eye_x, _, eye_z = player_eye_pos()
     yr = math.radians(g.yaw)
     fx = math.sin(yr)
     fz = -math.cos(yr)
@@ -555,7 +564,8 @@ def update_teacher(d):
         g.close_call_cd = max(0.0, g.close_call_cd - d)
 
     if tc.state == "scan":
-        dx = g.lean_x - tc.x
+        eye_x, _, _ = player_eye_pos()
+        dx = eye_x - tc.x
         dz = 0.0 - tc.z
         to_player_ang = math.degrees(math.atan2(dx, -dz)) % 360.0
         ang_err = abs(angle_diff_deg(to_player_ang, tc.yaw))
@@ -681,7 +691,8 @@ def draw_classmate(cm):
 
     now = t()
     bob = math.sin(now * 2.4 + cm.bob_ph) * 0.016
-    cx, cz = cm.x, cm.z + 0.24
+    cx = cm.x + (0.10 if cm.side == 0 else 0.0)
+    cz = cm.z + 0.24
 
     # Torso seated in chair
     cube(cx, 0.78 + bob, cz, 0.48, 0.56, 0.30, cm.shirt_col)
@@ -706,7 +717,7 @@ def draw_classmate(cm):
         sphere(cm.px - cm.side * 0.18, 0.85, cm.pz - 0.05, 0.08, 0xf2c8a2)
     else:
         # Normal writing hand off to the outer side so sheet is wide open to read
-        wx = cm.x - cm.side * 0.24 if cm.side != 0 else cm.x + 0.22
+        wx = cm.x - cm.side * 0.24 if cm.side != 0 else cx + 0.22
         scrib = math.sin(now * 9.0 + cm.bob_ph) * 0.04
         cube(wx, 0.85, cm.z - 0.08, 0.14, 0.11, 0.38, cm.shirt_col)
         sphere(wx + scrib, 0.84, cm.z - 0.26, 0.065, 0xf2c8a2)
@@ -1014,7 +1025,7 @@ def draw_hud():
 
         # Red edge pulse if inside teacher's active vision cone!
         if g.in_cone_now:
-            bcol = 0xff3038 if (abs(g.lean_x) > 0.22 or abs(g.yaw) > 25.0 or g.copying) else 0x80ff9838
+            bcol = 0xff3038 if (abs(g.lean_x) > 0.22 or g.lean_z < -0.18 or abs(g.yaw) > 25.0 or g.copying) else 0x80ff9838
             rect(0, 0, 320, 4, bcol)
             rect(0, 236, 320, 4, bcol)
             rect(0, 0, 4, 240, bcol)
@@ -1078,9 +1089,7 @@ def _draw():
         shy = (rnd(2.0) - 1.0) * g.shake * 0.14
         cam(ex + shx, ey + shy, ez, tc.x, 1.78, tc.z, lerp(62.0, 42.0, el))
     else:
-        ex = g.lean_x
-        ey = 1.52 - abs(g.lean_x) * 0.14 - abs(g.lean_z) * 0.10
-        ez = 0.18 + g.lean_z
+        ex, ey, ez = player_eye_pos()
         if g.shake > 0.01:
             ex += (rnd(2.0) - 1.0) * g.shake * 0.08
             ey += (rnd(2.0) - 1.0) * g.shake * 0.06

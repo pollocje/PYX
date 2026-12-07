@@ -307,7 +307,7 @@ struct App {
     void splashFrame() {
         bool done = splash.frame();
         present(renderer.output(), SCREEN_W, SCREEN_H);
-        if (done) openHub(false);  // land on the 3D desk (CD wallet on left, CRT leaderboard on right)
+        if (done) openDiscs();  // open the disc case directly (high score counter disabled for now)
     }
 
     void bootFrame() {

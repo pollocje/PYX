@@ -1,27 +1,28 @@
 # ATTIC PATH
-# Shove goofy furniture out of the way and run upstairs to the attic ladder!
-#   WASD / Arrows:  Move
-#   SPACE:          Shove nearby furniture (or hold to grab & drag)
-#   Mouse Drag:     Click & fling furniture directly out of your path!
+# Continuous 3D Sokoban puzzle: push furniture aside, dodge attic traps,
+# and push each room's golden key to the locked door!
+#   WASD / Arrows:  Walk & Push (no picking up!)
+#   SPACE:          Forward nudge / shove
+#   R:              Reset current room
 import math
 
-TIME_LIMIT = 45.0
+TIME_LIMIT = 120.0
 SCR_W = 320.0
 SCR_H = 240.0
 ASPECT = SCR_W / SCR_H
 
-ROOM_X0 = -5.8
-ROOM_X1 = 5.8
-ROOM_Z0 = -10.3
-ROOM_Z1 = 8.2
+# Generous room dimensions so continuous 3D pushing feels fair and smooth
+ROOM_X0 = -7.5
+ROOM_X1 = 7.5
+ROOM_Z0 = -6.0
+ROOM_Z1 = 6.0
 
-# Solid interior walls as (x0, x1, z0, z1)
-WALLS = [
-    (-6.0, -2.15, -0.35, 0.35),   # Living room / den divider left
-    (2.15, 6.0, -0.35, 0.35),     # Living room / den divider right
-    (-6.0, -2.25, -10.5, -6.35),  # Stairwell left wall
-    (2.25, 6.0, -10.5, -6.35),    # Stairwell right wall
-]
+DOOR_X = 0.0
+DOOR_Z = -5.75
+DOOR_LOCK_Z = -4.95
+DOOR_LOCK_RAD = 1.20
+DOOR_EXIT_Z = -5.15
+DOOR_HALF_W = 1.35
 
 
 class Obj:
@@ -69,24 +70,6 @@ def center_text(s, y, col, small=False):
     shadow_text(s, center_x(s, small), y, col, small=small)
 
 
-def draw_outline(x, y, w, h, col, thick=1):
-    x, y, w, h, thick = int(x), int(y), int(w), int(h), int(thick)
-    rect(x, y, w, thick, col)
-    rect(x, y + h - thick, w, thick, col)
-    rect(x, y, thick, h, col)
-    rect(x + w - thick, y, thick, h, col)
-
-
-def stair_y(z):
-    # Stairs rise from z=-6.35 (y=0.0) to z=-8.35 (y=1.25)
-    if z >= -6.35:
-        return 0.0
-    if z <= -8.35:
-        return 1.25
-    u = (-6.35 - z) / 2.0
-    return u * 1.25
-
-
 def cam_basis(cam_tuple):
     cx, cy, cz, tx, ty, tz, fov = cam_tuple
     fx = tx - cx
@@ -130,21 +113,7 @@ def project_pt(basis, px, py, pz):
     return (160.0 + ndc_x * 160.0, 120.0 - ndc_y * 120.0, z)
 
 
-def screen_to_floor(basis, mx, my, y_plane=0.55):
-    cx, cy, cz, fx, fy, fz, rx, ry, rz, ux, uy, uz, th = basis
-    ndc_x = (mx - 160.0) / 160.0
-    ndc_y = (120.0 - my) / 120.0
-    dx = fx + rx * (ndc_x * th * ASPECT) + ux * (ndc_y * th)
-    dy = fy + ry * (ndc_x * th * ASPECT) + uy * (ndc_y * th)
-    dz = fz + rz * (ndc_x * th * ASPECT) + uz * (ndc_y * th)
-    if dy >= -1e-4:
-        return None
-    s = (y_plane - cy) / dy
-    return (cx + dx * s, cz + dz * s)
-
-
 def resolve_circle_aabb(x, z, r, x0, x1, z0, z1):
-    # Push circle (x, z, r) outside box (x0..x1, z0..z1); return (nx, nz, hit_x, hit_z)
     clx = clamp(x, x0, x1)
     clz = clamp(z, z0, z1)
     dx = x - clx
@@ -158,7 +127,6 @@ def resolve_circle_aabb(x, z, r, x0, x1, z0, z1):
         nx = dx / dist
         nz = dz / dist
         return (x + nx * push, z + nz * push, abs(nx) > 0.5, abs(nz) > 0.5)
-    # Center inside box: push out nearest edge
     dl = abs(x - x0)
     dr = abs(x1 - x)
     dt_ = abs(z - z0)
@@ -173,8 +141,12 @@ def resolve_circle_aabb(x, z, r, x0, x1, z0, z1):
     return (x, z1 + r, False, True)
 
 
+def pt_in_box(x, z, bx, bz, hw, hd):
+    return abs(x - bx) <= hw and abs(z - bz) <= hd
+
+
 # ============================================================================
-# FURNITURE & LEVEL SETUP
+# ENTITIES & ROOM DEFINITIONS
 # ============================================================================
 
 def make_furniture(kind, x, z, ry, col):
@@ -182,6 +154,7 @@ def make_furniture(kind, x, z, ry, col):
     f.kind = kind
     f.x = float(x)
     f.z = float(z)
+    f.y = 0.0
     f.vx = 0.0
     f.vz = 0.0
     f.ry = float(ry)
@@ -191,92 +164,226 @@ def make_furniture(kind, x, z, ry, col):
     f.vtilt_x = 0.0
     f.vtilt_z = 0.0
     f.col = col
-    f.shoved = False
+    f.falling = 0.0
+    f.gone = False
 
     if kind == "couch":
-        f.rad = 1.25
-        f.mass = 2.6
-        f.bounce = 0.35
-        f.drag = 4.2
+        f.rad = 1.15
+        f.mass = 2.4
+        f.bounce = 0.16
+        f.drag = 6.2
     elif kind == "table":
-        f.rad = 0.98
-        f.mass = 1.7
-        f.bounce = 0.42
-        f.drag = 3.8
+        f.rad = 0.92
+        f.mass = 1.6
+        f.bounce = 0.20
+        f.drag = 5.8
     elif kind == "armchair":
-        f.rad = 0.85
-        f.mass = 1.4
-        f.bounce = 0.45
-        f.drag = 4.0
+        f.rad = 0.80
+        f.mass = 1.35
+        f.bounce = 0.22
+        f.drag = 6.0
     elif kind == "lamp":
-        f.rad = 0.46
+        f.rad = 0.44
         f.mass = 0.65
-        f.bounce = 0.62
-        f.drag = 3.2
-    elif kind == "ottoman":
-        f.rad = 0.56
-        f.mass = 0.72
-        f.bounce = 0.78
-        f.drag = 2.6
-    elif kind == "bookshelf":
-        f.rad = 1.05
-        f.mass = 2.3
         f.bounce = 0.30
-        f.drag = 4.5
+        f.drag = 5.2
+    elif kind == "ottoman":
+        f.rad = 0.54
+        f.mass = 0.75
+        f.bounce = 0.35
+        f.drag = 4.6
+    elif kind == "bookshelf":
+        f.rad = 1.00
+        f.mass = 2.1
+        f.bounce = 0.14
+        f.drag = 6.4
     else:  # moving box
-        f.rad = 0.62
-        f.mass = 0.85
-        f.bounce = 0.55
-        f.drag = 3.4
+        f.rad = 0.60
+        f.mass = 0.90
+        f.bounce = 0.22
+        f.drag = 5.6
     return f
 
 
-def spawn_level():
-    g.px = 0.0
-    g.py = 0.0
-    g.pz = 7.1
-    g.pvx = 0.0
-    g.pvz = 0.0
-    g.face = 0.0
-    g.walk_t = 0.0
-    g.shove_anim = 0.0
-    g.shove_cd = 0.0
-    g.grab_idx = -1
-    g.grab_mode = ""  # "mouse" or "key"
-    g.hover_idx = -1
-    g.last_wx = 0.0
-    g.last_wz = 0.0
-    g.shoves = 0
-    g.bump_cd = 0.0
-    g.dust = []  # [x, y, z, vx, vy, vz, age, life, col]
-    g.popups = []
+def make_key(x, z):
+    k = Obj()
+    k.spawn_x = float(x)
+    k.spawn_z = float(z)
+    k.x = float(x)
+    k.z = float(z)
+    k.y = 0.0
+    k.vx = 0.0
+    k.vz = 0.0
+    k.ry = 25.0
+    k.vry = 0.0
+    k.rad = 0.58
+    k.mass = 0.80
+    k.bounce = 0.22
+    k.drag = 5.6
+    k.falling = 0.0
+    k.locked_in = False
+    return k
 
-    # Jitter furniture slightly each run while guaranteeing dense hilarious barricades
-    j = lambda s: rrange(-s, s)
-    g.furn = [
-        # Living room first wave (between player and central doorway)
-        make_furniture("ottoman", -0.9 + j(0.3), 5.0 + j(0.2), rrange(0, 360), 0xe68838),
-        make_furniture("table", 0.7 + j(0.3), 4.6 + j(0.2), rrange(-20, 20), 0x9c6438),
-        make_furniture("lamp", -2.3 + j(0.3), 4.2 + j(0.2), 0.0, 0xffe484),
-        make_furniture("couch", -0.3 + j(0.35), 2.7 + j(0.2), rrange(-12, 12), 0xb83c4c),
-        make_furniture("armchair", 2.4 + j(0.3), 2.8 + j(0.2), rrange(-35, 35), 0xd8a63c),
-        make_furniture("box", -2.6 + j(0.25), 2.2 + j(0.2), rrange(-25, 25), 0xc99c66),
 
-        # Central doorway jam!
-        make_furniture("table", -0.2 + j(0.25), 0.55 + j(0.15), rrange(-18, 18), 0x8a542e),
-        make_furniture("lamp", 1.35 + j(0.15), 0.45 + j(0.15), 0.0, 0xffd272),
+def make_hole(x, z, hw, hd):
+    h = Obj()
+    h.x = float(x)
+    h.z = float(z)
+    h.hw = float(hw)
+    h.hd = float(hd)
+    return h
 
-        # Upstairs den / hallway before the stairs
-        make_furniture("couch", 0.5 + j(0.35), -2.2 + j(0.2), rrange(-15, 15), 0x2f7d86),
-        make_furniture("armchair", -2.1 + j(0.25), -2.5 + j(0.2), rrange(20, 55), 0x4c9654),
-        make_furniture("ottoman", 2.6 + j(0.25), -3.2 + j(0.2), rrange(0, 360), 0xd4586a),
-        make_furniture("box", -0.6 + j(0.3), -4.1 + j(0.2), rrange(-30, 30), 0xc2945e),
-        make_furniture("bookshelf", 0.1 + j(0.35), -5.3 + j(0.12), rrange(-8, 8), 0x7a4a2a),
-        make_furniture("lamp", -1.6 + j(0.2), -5.0 + j(0.2), 0.0, 0xfff0a0),
-    ]
 
-    g.cam_x = 0.0
-    g.cam_z = 4.6
+def make_rug(x, z, hw, hd, col1, col2):
+    r = Obj()
+    r.x = float(x)
+    r.z = float(z)
+    r.hw = float(hw)
+    r.hd = float(hd)
+    r.col1 = col1
+    r.col2 = col2
+    return r
+
+
+def make_mousetrap(x, z, ry=0.0):
+    m = Obj()
+    m.x = float(x)
+    m.z = float(z)
+    m.ry = float(ry)
+    m.rad = 0.55
+    m.cd = 0.0
+    m.snap_anim = 0.0
+    return m
+
+
+def make_cat(x, z, fur_col, accent_col):
+    c = Obj()
+    c.x = float(x)
+    c.z = float(z)
+    c.y = 0.0
+    c.vx = 0.0
+    c.vz = 0.0
+    c.ry = 180.0
+    c.rad = 0.52
+    c.fur = fur_col
+    c.accent = accent_col
+    c.scare_t = 0.0
+    c.cd = 0.0
+    c.alert = False
+    c.run_t = 0.0
+    return c
+
+
+ROOMS = [
+    {
+        "name": "LIVING ROOM",
+        "floor_col": 0xb88450,
+        "plank_col": 0x9c6c3c,
+        "wall_col": 0xdccbb4,
+        "sky_col": 0x1b2232,
+        "player": (0.0, 4.7),
+        "key": (-4.5, 2.2),
+        "holes": [
+            (-1.8, -1.6, 0.85, 0.85),
+            (3.4, 0.6, 0.85, 0.85),
+        ],
+        "rugs": [
+            # Slippery silk runner in the upper-right lane
+            (3.2, -2.8, 1.8, 1.3, 0x3b7a8c, 0x8ad4e6),
+        ],
+        "mousetraps": [
+            (-4.2, -1.2, 20.0),
+        ],
+        "cats": [
+            # Orange tabby lounging on the right
+            (4.4, 2.8, 0xe88632, 0xffe0b0),
+        ],
+        "walls": [
+            # Short cozy hearth divider on the far left
+            (-7.5, -5.8, -0.5, 0.4),
+        ],
+        "furn": [
+            ("couch", -0.2, 1.0, 4.0, 0xb83c4c),
+            ("table", 2.6, 3.3, -12.0, 0x9c6438),
+            ("armchair", -4.8, -3.2, 28.0, 0xd8a63c),
+            ("ottoman", -2.2, 3.6, 15.0, 0xe68838),
+            ("lamp", 1.5, -2.5, 0.0, 0xffe484),
+            ("box", 5.2, -2.8, -18.0, 0xc99c66),
+        ],
+    },
+    {
+        "name": "DUSTY PARLOR",
+        "floor_col": 0x8f6642,
+        "plank_col": 0x735032,
+        "wall_col": 0xc8c2b4,
+        "sky_col": 0x181f2c,
+        "player": (0.0, 4.7),
+        "key": (4.6, 2.7),
+        "holes": [
+            (-4.2, -0.4, 0.90, 0.90),
+            (3.7, -2.3, 0.85, 0.85),
+        ],
+        "rugs": [
+            # Big central slippery silk rug!
+            (0.0, -0.3, 2.7, 1.7, 0x2e6c88, 0x78cce6),
+        ],
+        "mousetraps": [
+            (1.9, 2.5, -15.0),
+            (-1.9, -3.1, 30.0),
+        ],
+        "cats": [
+            # Tuxedo cat guarding the left-center parlor
+            (-2.4, 2.4, 0x2a2d36, 0xf2f2f2),
+        ],
+        "walls": [
+            (5.8, 7.5, -0.8, 0.1),
+        ],
+        "furn": [
+            ("bookshelf", 0.2, -3.1, 0.0, 0x7a4a2a),
+            ("table", -4.8, 3.1, 14.0, 0x8a542e),
+            ("armchair", 4.6, 0.1, -32.0, 0x4c9654),
+            ("box", 0.2, 2.3, 8.0, 0xc2945e),
+            ("lamp", -4.6, -3.5, 0.0, 0xffd272),
+            ("ottoman", 2.8, 4.1, 0.0, 0xd4586a),
+        ],
+    },
+    {
+        "name": "CREAKY ATTIC",
+        "floor_col": 0x7a5738,
+        "plank_col": 0x5c3f26,
+        "wall_col": 0xb8a388,
+        "sky_col": 0x161824,
+        "player": (0.0, 4.8),
+        "key": (-4.8, -2.5),
+        "holes": [
+            (-2.1, 1.5, 0.85, 0.85),
+            (2.2, 1.5, 0.85, 0.85),
+            (0.0, -1.5, 0.90, 0.85),
+        ],
+        "rugs": [
+            # Slick attic runner on the right side
+            (4.4, -0.8, 1.7, 2.3, 0x6e3a5c, 0xd88eb8),
+        ],
+        "mousetraps": [
+            (-4.6, 0.8, 10.0),
+            (2.3, -3.4, -25.0),
+        ],
+        "cats": [
+            # Two jumpy attic cats!
+            (0.0, 1.5, 0xe88632, 0xfff0d4),
+            (3.9, -2.6, 0x7c828e, 0xdce0e8),
+        ],
+        "walls": [],
+        "furn": [
+            ("box", -0.1, 3.1, 12.0, 0xc99c66),
+            ("couch", -4.6, 3.4, 10.0, 0x2f7d86),
+            ("bookshelf", 4.8, 3.2, -12.0, 0x7a4a2a),
+            ("table", -2.1, -3.5, 8.0, 0x9c6438),
+            ("ottoman", 0.2, -3.6, 0.0, 0xe68838),
+            ("lamp", -5.5, -0.6, 0.0, 0xfff0a0),
+        ],
+    },
+]
 
 
 def add_dust(x, y, z, col=0xede2cf, count=5):
@@ -290,8 +397,43 @@ def add_dust(x, y, z, col=0xede2cf, count=5):
         ])
 
 
-def add_popup(msg, sx, sy, col, life=0.8):
-    g.popups.append([msg, float(sx), float(sy), col, 0.0, life])
+def add_popup(msg, wx, wy, wz, col, life=1.1):
+    g.popups.append([msg, float(wx), float(wy), float(wz), col, 0.0, life])
+
+
+def load_room(idx):
+    g.room_idx = idx
+    rd = ROOMS[idx]
+    g.room = rd
+
+    g.px = float(rd["player"][0])
+    g.py = 0.0
+    g.pz = float(rd["player"][1])
+    g.pvx = 0.0
+    g.pvz = 0.0
+    g.face = 0.0
+    g.walk_t = 0.0
+    g.player_fall = 0.0
+    g.shove_anim = 0.0
+    g.shove_cd = 0.0
+    g.bump_cd = 0.0
+
+    g.door_open = False
+    g.door_anim = 0.0
+    g.room_banner_t = 1.6
+
+    g.key = make_key(rd["key"][0], rd["key"][1])
+    g.holes = [make_hole(x, z, hw, hd) for x, z, hw, hd in rd["holes"]]
+    g.rugs = [make_rug(x, z, hw, hd, c1, c2) for x, z, hw, hd, c1, c2 in rd["rugs"]]
+    g.mousetraps = [make_mousetrap(x, z, ry) for x, z, ry in rd["mousetraps"]]
+    g.cats = [make_cat(x, z, fc, ac) for x, z, fc, ac in rd["cats"]]
+    g.walls = list(rd["walls"])
+    g.furn = [make_furniture(k, x, z, ry, col) for k, x, z, ry, col in rd["furn"]]
+
+    g.dust = []
+    g.popups = []
+    g.cam_x = 0.0
+    g.cam_z = 2.0
 
 
 def _init():
@@ -302,7 +444,9 @@ def _init():
     g.shake = 0.0
     g.won = False
     g.over_t = 0.0
-    spawn_level()
+    g.resets = 0
+    g.cat_scares = 0
+    load_room(0)
 
 
 def start_game():
@@ -314,7 +458,9 @@ def start_game():
     g.shake = 0.0
     g.won = False
     g.over_t = 0.0
-    spawn_level()
+    g.resets = 0
+    g.cat_scares = 0
+    load_room(0)
     sfx("grab", 0.7)
 
 
@@ -322,9 +468,10 @@ def finish_run(won):
     g.state = "over"
     g.won = won
     g.over_t = t()
-    g.grab_idx = -1
     if won:
-        g.score = max(100, int(round(3500.0 - g.elapsed * 75.0)))
+        time_bonus = max(0.0, (TIME_LIMIT - g.elapsed) * 28.0)
+        reset_pen = g.resets * 80
+        g.score = max(500, int(round(3000.0 + time_bonus - reset_pen)))
         if g.score > g.best_score:
             g.best_score = g.score
         if g.elapsed < g.best_time:
@@ -333,11 +480,13 @@ def finish_run(won):
         if challenge_mode():
             challenge_submit(g.score, fmt_time(g.elapsed) + "s")
     else:
-        prog = clamp((7.1 - g.pz) / 16.0, 0.0, 1.0)
-        g.score = int(prog * 400.0)
+        prog = g.room_idx * 450
+        if g.door_open:
+            prog += 250
+        g.score = int(prog)
         sfx("fail", 0.85)
         if challenge_mode():
-            challenge_submit(g.score, "TIME UP")
+            challenge_submit(g.score, "ROOM " + str(g.room_idx + 1) + "/3")
 
 
 def get_cam_tuple():
@@ -345,75 +494,178 @@ def get_cam_tuple():
     shy = (rnd(2.0) - 1.0) * g.shake * 0.16 if g.shake > 0.01 else 0.0
     return (
         g.cam_x + shx,
-        11.6 + shy,
-        g.cam_z + 7.2,
-        g.cam_x * 0.85,
-        0.35,
-        g.cam_z - 0.8,
-        50.0,
+        13.2 + shy,
+        g.cam_z + 8.6,
+        g.cam_x * 0.75,
+        0.2,
+        g.cam_z - 1.2,
+        48.0,
     )
 
 
-def apply_shove(f, ix, iz, spin=120.0):
-    inv_m = 1.0 / max(0.5, f.mass)
-    f.vx += ix * inv_m
-    f.vz += iz * inv_m
-    f.vry += spin * inv_m * (1.0 if rnd(1.0) > 0.5 else -1.0)
-    f.vtilt_x += clamp(iz * 4.0 * inv_m, -28.0, 28.0)
-    f.vtilt_z -= clamp(ix * 4.0 * inv_m, -28.0, 28.0)
-    f.shoved = True
+# ============================================================================
+# CONTINUOUS 3D SOKOBAN PHYSICS & TRAPS
+# ============================================================================
+
+def on_slippery_rug(x, z):
+    for r in g.rugs:
+        if pt_in_box(x, z, r.x, r.z, r.hw, r.hd):
+            return True
+    return False
 
 
-def shove_nearby():
+def over_hole(x, z, margin=0.0):
+    for h in g.holes:
+        if pt_in_box(x, z, h.x, h.z, max(0.15, h.hw - margin), max(0.15, h.hd - margin)):
+            return h
+    return None
+
+
+def nudge_forward():
+    # Controlled forward push impulse on objects directly in front of player (no picking up!)
     fx = math.sin(math.radians(g.face))
     fz = -math.cos(math.radians(g.face))
     hit_any = False
-    for f in g.furn:
-        dx = f.x - g.px
-        dz = f.z - g.pz
+
+    targets = [g.key] + [f for f in g.furn if not f.gone and f.falling <= 0.0]
+    for obj in targets:
+        if obj is g.key and (g.key.falling > 0.0 or g.key.locked_in):
+            continue
+        dx = obj.x - g.px
+        dz = obj.z - g.pz
         dist = math.sqrt(dx * dx + dz * dz)
-        reach = f.rad + 1.85
-        if dist < reach:
-            if dist < 0.01:
-                nx, nz = fx, fz
-            else:
-                nx, nz = dx / dist, dz / dist
-            # Blend radial direction with player facing for juicy forward shoves
-            px_dir = nx * 0.65 + fx * 0.35
-            pz_dir = nz * 0.65 + fz * 0.35
-            pl = math.sqrt(px_dir * px_dir + pz_dir * pz_dir)
-            if pl > 0.01:
+        reach = obj.rad + 1.35
+        if dist < reach and dist > 0.01:
+            nx, nz = dx / dist, dz / dist
+            dot = nx * fx + nz * fz
+            if dot > 0.25:
+                px_dir = nx * 0.55 + fx * 0.45
+                pz_dir = nz * 0.55 + fz * 0.45
+                pl = max(0.01, math.sqrt(px_dir * px_dir + pz_dir * pz_dir))
                 px_dir /= pl
                 pz_dir /= pl
-            power = 19.5
-            apply_shove(f, px_dir * power, pz_dir * power, 210.0)
-            add_dust(f.x, 0.2, f.z, 0xf2e8d4, 5)
-            hit_any = True
-    g.shove_anim = 0.24
-    g.shove_cd = 0.20
+                power = 11.5 / max(0.65, obj.mass)
+                obj.vx += px_dir * power
+                obj.vz += pz_dir * power
+                if hasattr(obj, "vtilt_x"):
+                    obj.vtilt_x += clamp(pz_dir * 14.0, -18.0, 18.0)
+                    obj.vtilt_z -= clamp(px_dir * 14.0, -18.0, 18.0)
+                add_dust(obj.x, 0.2, obj.z, 0xf2e8d4, 4)
+                hit_any = True
+
+    g.shove_anim = 0.20
+    g.shove_cd = 0.22
     if hit_any:
-        g.shoves += 1
-        g.shake = max(g.shake, 0.28)
-        sfx("shove", 0.85)
+        g.shake = max(g.shake, 0.18)
+        sfx("shove", 0.78)
     else:
-        sfx("grab", 0.35)
+        sfx("grab", 0.30)
 
 
-def pick_furniture_at(wx, wz):
-    best_i = -1
-    best_d = 1e9
-    for i, f in enumerate(g.furn):
-        dx = wx - f.x
-        dz = wz - f.z
-        dist = math.sqrt(dx * dx + dz * dz)
-        if dist <= f.rad + 0.55 and dist < best_d:
-            best_d = dist
-            best_i = i
-    return best_i
+def collide_dynamic_pair(a, b, is_cat_a=False):
+    dx = b.x - a.x
+    dz = b.z - a.z
+    min_d = a.rad + b.rad
+    d2 = dx * dx + dz * dz
+    if d2 >= min_d * min_d:
+        return False
+    dist = math.sqrt(d2) if d2 > 1e-6 else 0.01
+    nx = dx / dist
+    nz = dz / dist
+    ov = min_d - dist
+
+    if is_cat_a:
+        # Panicked cat plows everything out of its way!
+        b.x += nx * ov
+        b.z += nz * ov
+        push_spd = 10.5 / max(0.6, b.mass * 0.75)
+        b.vx += nx * push_spd + a.vx * 0.45
+        b.vz += nz * push_spd + a.vz * 0.45
+        if hasattr(b, "vry"):
+            b.vry += (140.0 if (nx * a.vz - nz * a.vx) >= 0 else -140.0)
+        if hasattr(b, "vtilt_x"):
+            b.vtilt_x += clamp(nz * 22.0, -24.0, 24.0)
+            b.vtilt_z -= clamp(nx * 22.0, -24.0, 24.0)
+        return True
+
+    inv_a = 1.0 / a.mass
+    inv_b = 1.0 / b.mass
+    tot = inv_a + inv_b
+    a.x -= nx * ov * (inv_a / tot)
+    a.z -= nz * ov * (inv_a / tot)
+    b.x += nx * ov * (inv_b / tot)
+    b.z += nz * ov * (inv_b / tot)
+
+    rvx = b.vx - a.vx
+    rvz = b.vz - a.vz
+    vn = rvx * nx + rvz * nz
+    if vn < 0.0:
+        rest = min(a.bounce, b.bounce)
+        imp = -(1.0 + rest) * vn / tot
+        a.vx -= imp * inv_a * nx
+        a.vz -= imp * inv_a * nz
+        b.vx += imp * inv_b * nx
+        b.vz += imp * inv_b * nz
+        if abs(vn) > 2.2 and g.bump_cd <= 0.0:
+            sfx("bump", 0.52)
+            g.bump_cd = 0.09
+            add_dust((a.x + b.x) * 0.5, 0.22, (a.z + b.z) * 0.5, 0xf2e6d0, 3)
+    return True
+
+
+def keep_body_in_room(body, allow_door=False):
+    hit = False
+    r = body.rad
+    if body.x < ROOM_X0 + r:
+        body.x = ROOM_X0 + r
+        body.vx = abs(body.vx) * body.bounce
+        hit = True
+    elif body.x > ROOM_X1 - r:
+        body.x = ROOM_X1 - r
+        body.vx = -abs(body.vx) * body.bounce
+        hit = True
+
+    if body.z > ROOM_Z1 - r:
+        body.z = ROOM_Z1 - r
+        body.vz = -abs(body.vz) * body.bounce
+        hit = True
+    elif body.z < ROOM_Z0 + r:
+        if not (allow_door and abs(body.x - DOOR_X) < DOOR_HALF_W - r * 0.5):
+            body.z = ROOM_Z0 + r
+            body.vz = abs(body.vz) * body.bounce
+            hit = True
+
+    for x0, x1, z0, z1 in g.walls:
+        nx, nz, hx, hz = resolve_circle_aabb(body.x, body.z, r, x0, x1, z0, z1)
+        if hx:
+            body.x = nx
+            body.vx = -body.vx * body.bounce
+            hit = True
+        if hz:
+            body.z = nz
+            body.vz = -body.vz * body.bounce
+            hit = True
+    return hit
 
 
 def update_physics(d):
-    # 1. Player movement
+    pr = 0.42
+
+    # 0. Handle player falling into a broken floorboard hole
+    if g.player_fall > 0.0:
+        g.player_fall -= d
+        g.py -= 7.5 * d
+        if g.player_fall <= 0.0:
+            # Respawn player at room entrance
+            g.px = float(g.room["player"][0])
+            g.pz = float(g.room["player"][1])
+            g.py = 0.0
+            g.pvx = 0.0
+            g.pvz = 0.0
+            add_dust(g.px, 0.2, g.pz, 0xffe058, 6)
+        return
+
+    # 1. Player movement (continuous, smooth, icy on slippery rugs)
     mx = (1.0 if (btn(1) or key("d") or key("right")) else 0.0) - (1.0 if (btn(0) or key("a") or key("left")) else 0.0)
     mz = (1.0 if (btn(3) or key("s") or key("down")) else 0.0) - (1.0 if (btn(2) or key("w") or key("up")) else 0.0)
     ml = math.sqrt(mx * mx + mz * mz)
@@ -422,199 +674,330 @@ def update_physics(d):
         mz /= ml
         g.face = math.degrees(math.atan2(mx, -mz))
         g.walk_t += d * 11.0
-    spd = 5.4 if g.grab_mode != "key" else 3.8
-    g.pvx = lerp(g.pvx, mx * spd, min(1.0, d * 14.0))
-    g.pvz = lerp(g.pvz, mz * spd, min(1.0, d * 14.0))
+
+    p_slick = on_slippery_rug(g.px, g.pz)
+    spd = 5.4
+    accel = 3.2 if p_slick else 15.0
+    g.pvx = lerp(g.pvx, mx * spd, min(1.0, d * accel))
+    g.pvz = lerp(g.pvz, mz * spd, min(1.0, d * accel))
     g.px += g.pvx * d
     g.pz += g.pvz * d
 
-    # Clamp player to house bounds & interior walls
-    pr = 0.42
+    # Clamp player to room bounds (allow stepping into north doorway if unlocked)
     g.px = clamp(g.px, ROOM_X0 + pr, ROOM_X1 - pr)
-    g.pz = clamp(g.pz, ROOM_Z0 + pr, ROOM_Z1 - pr)
-    for x0, x1, z0, z1 in WALLS:
+    g.pz = clamp(g.pz, ROOM_Z0 - 0.6 if (g.door_open and abs(g.px) < DOOR_HALF_W - 0.2) else ROOM_Z0 + pr, ROOM_Z1 - pr)
+    for x0, x1, z0, z1 in g.walls:
         g.px, g.pz, _, _ = resolve_circle_aabb(g.px, g.pz, pr, x0, x1, z0, z1)
-    g.py = stair_y(g.pz)
 
-    # 2. Active grab forces (mouse drag or Space-hold pull)
-    basis = cam_basis(get_cam_tuple())
-    wpt = screen_to_floor(basis, mouse_x(), mouse_y(), 0.55)
-    if wpt is not None:
-        g.hover_idx = pick_furniture_at(wpt[0], wpt[1])
-    else:
-        g.hover_idx = -1
-
-    # Mouse click/drag furniture
-    if mouse_btnp(0) and g.hover_idx >= 0 and wpt is not None:
-        g.grab_idx = g.hover_idx
-        g.grab_mode = "mouse"
-        g.last_wx, g.last_wz = wpt[0], wpt[1]
-        sfx("grab", 0.72)
-        # Also give a tiny immediate pop so quick clicks feel snappy!
-        f = g.furn[g.grab_idx]
-        dx = f.x - g.px
-        dz = f.z - g.pz
-        dl = max(0.1, math.sqrt(dx * dx + dz * dz))
-        apply_shove(f, (dx / dl) * 5.5, (dz / dl) * 5.5, 90.0)
-        g.shoves += 1
-
-    if g.grab_mode == "mouse":
-        if mouse_btn(0) and g.grab_idx >= 0 and wpt is not None:
-            f = g.furn[g.grab_idx]
-            wx = clamp(wpt[0], ROOM_X0 + f.rad, ROOM_X1 - f.rad)
-            wz = clamp(wpt[1], -5.9, ROOM_Z1 - f.rad)
-            dx = wx - f.x
-            dz = wz - f.z
-            pull = 28.0 / max(0.7, f.mass * 0.65)
-            f.vx += dx * pull * d
-            f.vz += dz * pull * d
-            # Add playful spin based on drag motion
-            mvx = (wx - g.last_wx) / max(0.008, d)
-            mvz = (wz - g.last_wz) / max(0.008, d)
-            f.vry += clamp((mvx * 2.2 - mvz * 1.4), -220.0, 220.0) * d * 2.5
-            f.vtilt_x += clamp(dz * 8.0, -20.0, 20.0) * d
-            f.vtilt_z -= clamp(dx * 8.0, -20.0, 20.0) * d
-            g.last_wx, g.last_wz = wx, wz
-            if math.sqrt(f.vx * f.vx + f.vz * f.vz) > 4.5 and rnd(1.0) < 0.35:
-                add_dust(f.x, 0.15, f.z, 0xe8dec8, 1)
-        else:
-            g.grab_idx = -1
-            g.grab_mode = ""
-
-    # Space shove (tap) & optional pull (hold if right beside furniture)
+    # Space: controlled forward nudge (no grabbing/picking up)
     if (btnp(4) or keyp("space") or keyp("e")) and g.shove_cd <= 0.0:
-        shove_nearby()
+        nudge_forward()
 
-    # 3. Integrate furniture velocities & goofy wobble springs
+    # 2. Update Key physics
+    k = g.key
+    if k.falling > 0.0:
+        k.falling -= d
+        k.y -= 6.5 * d
+        k.ry += 320.0 * d
+        if k.falling <= 0.0:
+            # Respawn key at its room start position
+            k.x = k.spawn_x
+            k.z = k.spawn_z
+            k.y = 0.0
+            k.vx = 0.0
+            k.vz = 0.0
+            add_dust(k.x, 0.3, k.z, 0xffe058, 8)
+            add_popup("KEY RESPAWNED", k.x, 1.2, k.z, 0xffe058, 1.0)
+    elif not k.locked_in:
+        k.x += k.vx * d
+        k.z += k.vz * d
+        k.ry = (k.ry + k.vry * d) % 360.0
+        k_drag = 0.9 if on_slippery_rug(k.x, k.z) else k.drag
+        damp = max(0.0, 1.0 - k_drag * d)
+        k.vx *= damp
+        k.vz *= damp
+        k.vry *= max(0.0, 1.0 - 5.0 * d)
+        if keep_body_in_room(k, allow_door=False) and g.bump_cd <= 0.0 and (abs(k.vx) + abs(k.vz)) > 1.4:
+            sfx("bump", 0.45)
+            g.bump_cd = 0.09
+
+        # Check if key fell into a floorboard hole!
+        kh = over_hole(k.x, k.z, margin=0.22)
+        if kh is not None:
+            k.falling = 0.55
+            k.x = lerp(k.x, kh.x, 0.5)
+            k.z = lerp(k.z, kh.z, 0.5)
+            k.vx = 0.0
+            k.vz = 0.0
+            g.shake = max(g.shake, 0.28)
+            sfx("fail", 0.72)
+            add_dust(k.x, 0.15, k.z, 0x7c5a34, 8)
+            add_popup("KEY FELL IN HOLE!", k.x, 1.1, k.z, 0xff6b6b, 1.2)
+
+    # 3. Update Furniture physics
     for f in g.furn:
+        if f.gone:
+            continue
+        if f.falling > 0.0:
+            f.falling -= d
+            f.y -= 6.0 * d
+            f.tilt_x += 90.0 * d
+            if f.falling <= 0.0:
+                f.gone = True
+            continue
+
         f.x += f.vx * d
         f.z += f.vz * d
         f.ry = (f.ry + f.vry * d) % 360.0
-
-        # Floor friction & angular damping
-        damp = max(0.0, 1.0 - f.drag * d)
+        f_drag = 0.95 if on_slippery_rug(f.x, f.z) else f.drag
+        damp = max(0.0, 1.0 - f_drag * d)
         f.vx *= damp
         f.vz *= damp
-        f.vry *= max(0.0, 1.0 - 3.6 * d)
+        f.vry *= max(0.0, 1.0 - 4.5 * d)
 
-        # Goofy wobble spring (extra dramatic on lamps & tall shelves!)
-        k_spring = 26.0 if f.kind == "lamp" else 38.0
-        f.vtilt_x += (-f.tilt_x * k_spring - f.vtilt_x * 4.5) * d
-        f.vtilt_z += (-f.tilt_z * k_spring - f.vtilt_z * 4.5) * d
-        f.tilt_x = clamp(f.tilt_x + f.vtilt_x * d, -28.0, 28.0)
-        f.tilt_z = clamp(f.tilt_z + f.vtilt_z * d, -28.0, 28.0)
+        k_spring = 28.0 if f.kind == "lamp" else 40.0
+        f.vtilt_x += (-f.tilt_x * k_spring - f.vtilt_x * 5.0) * d
+        f.vtilt_z += (-f.tilt_z * k_spring - f.vtilt_z * 5.0) * d
+        f.tilt_x = clamp(f.tilt_x + f.vtilt_x * d, -24.0, 24.0)
+        f.tilt_z = clamp(f.tilt_z + f.vtilt_z * d, -24.0, 24.0)
 
-        # Keep furniture inside main rooms (not jamming onto the stairs)
-        hit_wall = False
-        if f.x < ROOM_X0 + f.rad:
-            f.x = ROOM_X0 + f.rad
-            f.vx = abs(f.vx) * f.bounce
-            hit_wall = True
-        elif f.x > ROOM_X1 - f.rad:
-            f.x = ROOM_X1 - f.rad
-            f.vx = -abs(f.vx) * f.bounce
-            hit_wall = True
-        if f.z > ROOM_Z1 - f.rad:
-            f.z = ROOM_Z1 - f.rad
-            f.vz = -abs(f.vz) * f.bounce
-            hit_wall = True
-        elif f.z < -6.15 + f.rad * 0.45:
-            f.z = -6.15 + f.rad * 0.45
-            f.vz = abs(f.vz) * f.bounce
-            hit_wall = True
-
-        for x0, x1, z0, z1 in WALLS:
-            nx, nz, hx, hz = resolve_circle_aabb(f.x, f.z, f.rad, x0, x1, z0, z1)
-            if hx:
-                f.x = nx
-                f.vx = -f.vx * f.bounce
-                hit_wall = True
-            if hz:
-                f.z = nz
-                f.vz = -f.vz * f.bounce
-                hit_wall = True
-
-        if hit_wall and g.bump_cd <= 0.0 and (abs(f.vx) + abs(f.vz)) > 1.8:
-            sfx("bump", 0.55)
+        if keep_body_in_room(f, allow_door=False) and g.bump_cd <= 0.0 and (abs(f.vx) + abs(f.vz)) > 1.8:
+            sfx("bump", 0.50)
             g.bump_cd = 0.09
             add_dust(f.x, 0.2, f.z, 0xe8dec8, 2)
 
-    # 4. Furniture-to-furniture elastic collisions (2 passes for crispness)
-    n_f = len(g.furn)
-    for _pass in range(2):
-        for i in range(n_f):
-            a = g.furn[i]
-            for j in range(i + 1, n_f):
-                b = g.furn[j]
-                dx = b.x - a.x
-                dz = b.z - a.z
-                min_d = a.rad + b.rad
-                d2 = dx * dx + dz * dz
-                if d2 < min_d * min_d:
-                    dist = math.sqrt(d2) if d2 > 1e-6 else 0.01
-                    nx = dx / dist
-                    nz = dz / dist
-                    ov = min_d - dist
-                    inv_a = 1.0 / a.mass
-                    inv_b = 1.0 / b.mass
-                    tot = inv_a + inv_b
-                    a.x -= nx * ov * (inv_a / tot)
-                    a.z -= nz * ov * (inv_a / tot)
-                    b.x += nx * ov * (inv_b / tot)
-                    b.z += nz * ov * (inv_b / tot)
-                    rvx = b.vx - a.vx
-                    rvz = b.vz - a.vz
-                    vn = rvx * nx + rvz * nz
-                    if vn < 0.0:
-                        rest = min(a.bounce, b.bounce) + 0.15
-                        imp = -(1.0 + rest) * vn / tot
-                        a.vx -= imp * inv_a * nx
-                        a.vz -= imp * inv_a * nz
-                        b.vx += imp * inv_b * nx
-                        b.vz += imp * inv_b * nz
-                        a.vry += clamp(imp * 22.0, -140.0, 140.0)
-                        b.vry -= clamp(imp * 22.0, -140.0, 140.0)
-                        if abs(vn) > 2.4 and g.bump_cd <= 0.0:
-                            sfx("bump", 0.65)
-                            g.bump_cd = 0.08
-                            add_dust((a.x + b.x) * 0.5, 0.25, (a.z + b.z) * 0.5, 0xf2e6d0, 3)
+        # Small/light furniture pushed squarely over a floorboard hole drops down!
+        if f.mass <= 1.45:
+            fh = over_hole(f.x, f.z, margin=0.28)
+            if fh is not None:
+                f.falling = 0.45
+                f.vx = 0.0
+                f.vz = 0.0
+                sfx("bump", 0.70)
+                add_dust(f.x, 0.15, f.z, 0x8c6438, 6)
 
-    # 5. Player-to-furniture push & separation
+    # 4. Update Scared Cats!
+    active_bodies = []
+    if k.falling <= 0.0 and not k.locked_in:
+        active_bodies.append(k)
     for f in g.furn:
-        dx = f.x - g.px
-        dz = f.z - g.pz
-        min_d = pr + f.rad
+        if not f.gone and f.falling <= 0.0:
+            active_bodies.append(f)
+
+    for c in g.cats:
+        c.cd = max(0.0, c.cd - d)
+        dxp = c.x - g.px
+        dzp = c.z - g.pz
+        dp = math.sqrt(dxp * dxp + dzp * dzp)
+        c.alert = (dp < 3.6 and c.scare_t <= 0.0 and c.cd <= 0.0)
+
+        # Get close to cat -> spooked!
+        if dp < 2.55 and c.scare_t <= 0.0 and c.cd <= 0.0:
+            c.scare_t = 1.65
+            c.cd = 2.6
+            g.cat_scares += 1
+            if dp > 0.01:
+                nx, nz = dxp / dp, dzp / dp
+            else:
+                nx, nz = 1.0, 0.0
+            # Bolt away with a slight chaotic angle so it tears across the room
+            ang = math.atan2(nz, nx) + rrange(-0.32, 0.32)
+            bolt_spd = 12.2
+            c.vx = math.cos(ang) * bolt_spd
+            c.vz = math.sin(ang) * bolt_spd
+            c.ry = math.degrees(math.atan2(c.vx, -c.vz))
+            g.shake = max(g.shake, 0.24)
+            sfx("shove", 0.90)
+            add_dust(c.x, 0.25, c.z, 0xffffff, 6)
+            add_popup("MEOW!!", c.x, 1.3, c.z, 0xffaa44, 0.95)
+
+        if c.scare_t > 0.0:
+            c.scare_t -= d
+            c.run_t += d * 24.0
+            c.y = abs(math.sin(c.run_t)) * 0.42
+            c.x += c.vx * d
+            c.z += c.vz * d
+
+            # Bounce off room walls while running wild!
+            if c.x < ROOM_X0 + c.rad:
+                c.x = ROOM_X0 + c.rad
+                c.vx = abs(c.vx)
+            elif c.x > ROOM_X1 - c.rad:
+                c.x = ROOM_X1 - c.rad
+                c.vx = -abs(c.vx)
+            if c.z < ROOM_Z0 + c.rad:
+                c.z = ROOM_Z0 + c.rad
+                c.vz = abs(c.vz)
+            elif c.z > ROOM_Z1 - c.rad:
+                c.z = ROOM_Z1 - c.rad
+                c.vz = -abs(c.vz)
+            for x0, x1, z0, z1 in g.walls:
+                nx, nz, hx, hz = resolve_circle_aabb(c.x, c.z, c.rad, x0, x1, z0, z1)
+                if hx:
+                    c.x = nx
+                    c.vx = -c.vx
+                if hz:
+                    c.z = nz
+                    c.vz = -c.vz
+
+            c.ry = math.degrees(math.atan2(c.vx, -c.vz))
+            if rnd(1.0) < 0.45:
+                add_dust(c.x, 0.1, c.z, 0xede2cf, 1)
+
+            # Plow through furniture & key!
+            for b in active_bodies:
+                if collide_dynamic_pair(c, b, is_cat_a=True):
+                    if g.bump_cd <= 0.0:
+                        sfx("bump", 0.65)
+                        g.bump_cd = 0.07
+                    add_dust(b.x, 0.25, b.z, 0xffe4b8, 3)
+
+            # Also bump player if cat runs right into them
+            dx_pl = g.px - c.x
+            dz_pl = g.pz - c.z
+            d_pl = math.sqrt(dx_pl * dx_pl + dz_pl * dz_pl)
+            if d_pl < c.rad + pr and d_pl > 0.01:
+                nx, nz = dx_pl / d_pl, dz_pl / d_pl
+                g.pvx += nx * 7.0
+                g.pvz += nz * 7.0
+        else:
+            c.vx *= max(0.0, 1.0 - 8.0 * d)
+            c.vz *= max(0.0, 1.0 - 8.0 * d)
+            c.y = lerp(c.y, 0.0, min(1.0, d * 12.0))
+
+    # 5. Dynamic-to-dynamic collisions (Key + Furniture, 2 passes)
+    n_b = len(active_bodies)
+    for _pass in range(2):
+        for i in range(n_b):
+            for j in range(i + 1, n_b):
+                collide_dynamic_pair(active_bodies[i], active_bodies[j], is_cat_a=False)
+
+    # 6. Player-to-dynamic continuous pushing (Sokoban core!)
+    for obj in active_bodies:
+        dx = obj.x - g.px
+        dz = obj.z - g.pz
+        min_d = pr + obj.rad
         d2 = dx * dx + dz * dz
         if d2 < min_d * min_d:
             dist = math.sqrt(d2) if d2 > 1e-6 else 0.01
             nx = dx / dist
             nz = dz / dist
             ov = min_d - dist
-            # Light furniture yields easily; heavy couches resist walking until shoved/dragged!
-            f_share = clamp(0.65 / f.mass, 0.14, 0.62)
-            p_share = 1.0 - f_share
+
+            # Responsive Sokoban push: key & light props yield smoothly; heavy couches still push steadily!
+            obj_share = clamp(0.82 / obj.mass, 0.30, 0.78)
+            p_share = 1.0 - obj_share
             g.px -= nx * ov * p_share
             g.pz -= nz * ov * p_share
-            f.x += nx * ov * f_share
-            f.z += nz * ov * f_share
-            push_v = (4.2 / f.mass)
-            f.vx += nx * push_v * d * 12.0
-            f.vz += nz * push_v * d * 12.0
-            f.vtilt_x += nz * 6.0 * d
-            f.vtilt_z -= nx * 6.0 * d
+            obj.x += nx * ov * obj_share
+            obj.z += nz * ov * obj_share
 
-    # Re-clamp player after furniture push
+            # Transfer steady pushing velocity along contact normal
+            p_into = g.pvx * nx + g.pvz * nz
+            if p_into > 0.0:
+                push_v = (p_into * 1.12) / max(0.75, obj.mass * 0.65)
+                obj.vx += nx * push_v * min(1.0, d * 16.0)
+                obj.vz += nz * push_v * min(1.0, d * 16.0)
+            if hasattr(obj, "vtilt_x"):
+                obj.vtilt_x += nz * 5.0 * d
+                obj.vtilt_z -= nx * 5.0 * d
+            keep_body_in_room(obj, allow_door=False)
+
+    # Re-clamp player after pushes
     g.px = clamp(g.px, ROOM_X0 + pr, ROOM_X1 - pr)
-    g.pz = clamp(g.pz, ROOM_Z0 + pr, ROOM_Z1 - pr)
-    for x0, x1, z0, z1 in WALLS:
+    g.pz = clamp(g.pz, ROOM_Z0 - 0.6 if (g.door_open and abs(g.px) < DOOR_HALF_W - 0.2) else ROOM_Z0 + pr, ROOM_Z1 - pr)
+    for x0, x1, z0, z1 in g.walls:
         g.px, g.pz, _, _ = resolve_circle_aabb(g.px, g.pz, pr, x0, x1, z0, z1)
-    g.py = stair_y(g.pz)
 
-    # Smooth camera tracking
-    target_cx = clamp(g.px * 0.42, -2.4, 2.4)
-    target_cz = clamp(g.pz - 0.8, -7.2, 4.8)
-    g.cam_x = lerp(g.cam_x, target_cx, min(1.0, d * 6.0))
-    g.cam_z = lerp(g.cam_z, target_cz, min(1.0, d * 6.0))
+    # 7. Mousetraps! (Snap on player, key, or furniture)
+    for m in g.mousetraps:
+        m.cd = max(0.0, m.cd - d)
+        m.snap_anim = max(0.0, m.snap_anim - d)
+        if m.cd > 0.0:
+            continue
+
+        # Check player
+        dxp = g.px - m.x
+        dzp = g.pz - m.z
+        dp = math.sqrt(dxp * dxp + dzp * dzp)
+        if dp < m.rad + pr * 0.75:
+            m.cd = 1.8
+            m.snap_anim = 0.5
+            nx = dxp / dp if dp > 0.01 else 0.0
+            nz = dzp / dp if dp > 0.01 else 1.0
+            g.pvx = nx * 11.0
+            g.pvz = nz * 11.0
+            g.shake = max(g.shake, 0.26)
+            sfx("bump", 0.90)
+            add_dust(m.x, 0.2, m.z, 0xffe058, 7)
+            add_popup("SNAP!", m.x, 1.1, m.z, 0xff5a66, 0.9)
+            continue
+
+        # Check key and furniture
+        for obj in active_bodies:
+            dxo = obj.x - m.x
+            dzo = obj.z - m.z
+            do_ = math.sqrt(dxo * dxo + dzo * dzo)
+            if do_ < m.rad + obj.rad * 0.75:
+                m.cd = 1.8
+                m.snap_anim = 0.5
+                nx = dxo / do_ if do_ > 0.01 else 0.0
+                nz = dzo / do_ if do_ > 0.01 else 1.0
+                imp = 13.0 / max(0.7, obj.mass)
+                obj.vx += nx * imp
+                obj.vz += nz * imp
+                g.shake = max(g.shake, 0.22)
+                sfx("bump", 0.85)
+                add_dust(m.x, 0.2, m.z, 0xffe058, 7)
+                add_popup("SNAP!", m.x, 1.1, m.z, 0xffa844, 0.9)
+                break
+
+    # 8. Check if Player walked into a broken floorboard hole!
+    ph = over_hole(g.px, g.pz, margin=0.22)
+    if ph is not None:
+        g.player_fall = 0.55
+        g.px = lerp(g.px, ph.x, 0.45)
+        g.pz = lerp(g.pz, ph.z, 0.45)
+        g.pvx = 0.0
+        g.pvz = 0.0
+        g.shake = max(g.shake, 0.30)
+        sfx("fail", 0.80)
+        add_dust(g.px, 0.15, g.pz, 0x7c5a34, 8)
+        add_popup("FELL THROUGH FLOOR!", g.px, 1.1, g.pz, 0xff5a66, 1.1)
+        return
+
+    # 9. Check if Key reached the Locked Door!
+    if not g.door_open and k.falling <= 0.0:
+        dkx = k.x - DOOR_X
+        dkz = k.z - DOOR_LOCK_Z
+        if math.sqrt(dkx * dkx + dkz * dkz) <= DOOR_LOCK_RAD:
+            g.door_open = True
+            k.locked_in = True
+            k.x = DOOR_X
+            k.z = DOOR_Z + 0.25
+            k.vx = 0.0
+            k.vz = 0.0
+            g.shake = max(g.shake, 0.25)
+            sfx("win", 0.72)
+            add_dust(DOOR_X, 0.8, DOOR_Z + 0.3, 0xffe868, 12)
+            add_popup("DOOR UNLOCKED!", DOOR_X, 2.0, DOOR_Z + 0.5, 0x62f29c, 1.4)
+
+    if g.door_open:
+        g.door_anim = min(1.0, g.door_anim + d * 3.5)
+        # Walk through open door to advance to next room (or finish on Room 3)!
+        if g.pz <= DOOR_EXIT_Z and abs(g.px - DOOR_X) <= DOOR_HALF_W:
+            if g.room_idx + 1 < len(ROOMS):
+                sfx("grab", 0.85)
+                load_room(g.room_idx + 1)
+            else:
+                finish_run(True)
+            return
+
+    # 10. Smooth camera tracking
+    target_cx = clamp(g.px * 0.30, -2.2, 2.2)
+    target_cz = clamp(g.pz * 0.35 + 1.0, -1.2, 3.2)
+    g.cam_x = lerp(g.cam_x, target_cx, min(1.0, d * 5.5))
+    g.cam_z = lerp(g.cam_z, target_cz, min(1.0, d * 5.5))
 
 
 def _update():
@@ -623,8 +1006,9 @@ def _update():
     g.shove_anim = max(0.0, g.shove_anim - d)
     g.shove_cd = max(0.0, g.shove_cd - d)
     g.bump_cd = max(0.0, g.bump_cd - d)
+    g.room_banner_t = max(0.0, g.room_banner_t - d)
 
-    # Update dust puffs & popups
+    # Update dust puffs & world-space popups
     alive_d = []
     for pt in g.dust:
         pt[6] += d
@@ -638,15 +1022,15 @@ def _update():
 
     alive_p = []
     for p in g.popups:
-        p[4] += d
-        p[2] -= d * 22.0
-        if p[4] < p[5]:
+        p[5] += d
+        p[2] += d * 0.9
+        if p[5] < p[6]:
             alive_p.append(p)
     g.popups = alive_p
 
     if g.state == "title":
-        # Gentle idle pan on title screen
-        g.cam_z = 2.0 + math.sin(t() * 0.55) * 3.5
+        g.cam_x = math.sin(t() * 0.45) * 1.6
+        g.cam_z = 1.6 + math.cos(t() * 0.45) * 0.8
         if btnp(4) or keyp("enter") or keyp("space") or mouse_btnp(0):
             start_game()
         return
@@ -657,8 +1041,12 @@ def _update():
                 start_game()
         return
 
-    if not challenge_mode() and keyp("r"):
-        start_game()
+    # Quick reset current room (R) - allowed in both normal & challenge modes so players never softlock!
+    if keyp("r"):
+        g.resets += 1
+        load_room(g.room_idx)
+        sfx("grab", 0.65)
+        add_popup("ROOM RESET", 0.0, 1.4, 2.0, 0xffe058, 0.9)
         return
 
     g.elapsed += d
@@ -669,84 +1057,216 @@ def _update():
 
     update_physics(d)
 
-    # Win condition: reach the glowing Attic Ladder on the upstairs landing!
-    if g.pz <= -8.75 and abs(g.px) <= 1.55:
-        finish_run(True)
-
 
 # ============================================================================
-# 3D HOUSE & FURNITURE RENDERING
+# 3D RENDERING
 # ============================================================================
 
-def draw_house():
-    cls(0x1b2232)
-    fog(0x1b2232, 18.0, 42.0)
-    light(-0.35, -1.0, -0.45, 0.54)
+def draw_room():
+    rd = g.room
+    cls(rd["sky_col"])
+    fog(rd["sky_col"], 20.0, 46.0)
+    light(-0.35, -1.0, -0.45, 0.56)
 
-    # Main warm oak hardwood floor
-    plane(0.0, 0.0, 1.0, 12.2, 15.2, 0xb88450, tex=False)
-    # Subtle wood floor plank strips
-    for fx in (-4.8, -3.2, -1.6, 0.0, 1.6, 3.2, 4.8):
-        cube(fx, 0.01, 1.0, 0.05, 0.02, 14.8, 0x9c6c3c)
+    # Main hardwood floor
+    plane(0.0, 0.0, 0.0, 15.2, 12.2, rd["floor_col"], tex=False)
+    for fx in (-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0):
+        cube(fx, 0.01, 0.0, 0.05, 0.02, 12.0, rd["plank_col"])
 
-    # Cozy woven living room rug & den runner rug
-    cube(0.0, 0.03, 3.8, 6.4, 0.04, 4.4, 0x7e303c)
-    cube(0.0, 0.04, 3.8, 5.6, 0.04, 3.6, 0xd4a45a)
-    cube(0.0, 0.05, 3.8, 4.9, 0.04, 2.9, 0x8f3a46)
+    # South entry doormat
+    cube(0.0, 0.03, 5.4, 2.6, 0.04, 1.0, 0x6b4828)
 
-    cube(0.0, 0.03, -3.2, 4.2, 0.04, 4.6, 0x2c566e)
-    cube(0.0, 0.04, -3.2, 3.5, 0.04, 3.9, 0x4b8098)
+    # Slippery silk rugs (shiny icy-sheen rugs!)
+    shimmer = 0.5 + 0.5 * math.sin(t() * 4.0)
+    for r in g.rugs:
+        cube(r.x, 0.025, r.z, r.hw * 2.0, 0.03, r.hd * 2.0, r.col1)
+        cube(r.x, 0.032, r.z, r.hw * 1.75, 0.03, r.hd * 1.75, r.col2)
+        # Subtle glossy sheen strip
+        sheen_col = 0xd8f6ff if shimmer > 0.5 else 0xb6e8f8
+        cube(r.x, 0.04, r.z - r.hd * 0.25, r.hw * 1.4, 0.02, 0.16, sheen_col)
+        cube(r.x, 0.04, r.z + r.hd * 0.25, r.hw * 1.4, 0.02, 0.16, sheen_col)
 
-    # Entry doormat at south door
-    cube(0.0, 0.04, 7.6, 2.4, 0.05, 1.1, 0x6b4828)
+    # Broken floorboard holes (dark pit + splintered plank edges + subfloor beams)
+    for h in g.holes:
+        # Dark void pit
+        cube(h.x, 0.025, h.z, h.hw * 2.0, 0.05, h.hd * 2.0, 0x0b090e)
+        # Subfloor wooden joists visible inside hole
+        cube(h.x, 0.03, h.z - h.hd * 0.35, h.hw * 1.85, 0.04, 0.12, 0x2a1d14)
+        cube(h.x, 0.03, h.z + h.hd * 0.35, h.hw * 1.85, 0.04, 0.12, 0x2a1d14)
+        # Jagged splintered rim boards
+        rim_col = 0x6a4220
+        cube(h.x, 0.04, h.z - h.hd - 0.06, h.hw * 2.15, 0.06, 0.14, rim_col)
+        cube(h.x, 0.04, h.z + h.hd + 0.06, h.hw * 2.15, 0.06, 0.14, rim_col)
+        cube(h.x - h.hw - 0.06, 0.04, h.z, 0.14, 0.06, h.hd * 2.15, rim_col)
+        cube(h.x + h.hw + 0.06, 0.04, h.z, 0.14, 0.06, h.hd * 2.15, rim_col)
+        # Caution corner splinters
+        cube(h.x - h.hw * 0.7, 0.06, h.z - h.hd * 0.85, 0.35, 0.05, 0.16, 0x8e5c30, ry=18)
+        cube(h.x + h.hw * 0.65, 0.06, h.z + h.hd * 0.85, 0.38, 0.05, 0.16, 0x8e5c30, ry=-22)
 
-    # Outer perimeter walls (warm cream plaster with baseboard trim)
-    # Left & right walls
-    cube(-6.0, 1.2, -1.0, 0.4, 2.4, 19.6, 0xdccbb4)
-    cube(6.0, 1.2, -1.0, 0.4, 2.4, 19.6, 0xdccbb4)
-    # North wall behind attic landing
-    cube(0.0, 1.5, -10.55, 12.4, 3.0, 0.4, 0xcab89e)
-    # South low wall (kept short so camera never clips!)
-    cube(0.0, 0.45, 8.45, 12.4, 0.9, 0.4, 0xba9f82)
+    # Outer walls
+    wcol = rd["wall_col"]
+    cube(-7.7, 1.35, 0.0, 0.4, 2.7, 12.6, wcol)
+    cube(7.7, 1.35, 0.0, 0.4, 2.7, 12.6, wcol)
+    # South low wall (kept short so camera never clips)
+    cube(0.0, 0.42, 6.2, 15.8, 0.84, 0.4, 0xa89278)
+    # North wall split around the central doorway (x from -1.35 to 1.35)
+    cube(-4.55, 1.45, -6.2, 6.4, 2.9, 0.4, wcol)
+    cube(4.55, 1.45, -6.2, 6.4, 2.9, 0.4, wcol)
+    cube(0.0, 2.65, -6.2, 2.8, 0.5, 0.44, wcol)
 
-    # Interior Living Room / Den divider walls with brass doorframe posts
-    cube(-4.08, 1.15, 0.0, 3.85, 2.3, 0.65, 0xd2be9e)
-    cube(4.08, 1.15, 0.0, 3.85, 2.3, 0.65, 0xd2be9e)
-    cube(-2.12, 1.2, 0.0, 0.16, 2.4, 0.76, 0x7a4e2c)
-    cube(2.12, 1.2, 0.0, 0.16, 2.4, 0.76, 0x7a4e2c)
+    # Interior divider walls (if any)
+    for x0, x1, z0, z1 in g.walls:
+        cx = (x0 + x1) * 0.5
+        cz = (z0 + z1) * 0.5
+        cube(cx, 1.15, cz, x1 - x0, 2.3, z1 - z0, wcol)
 
-    # Stairwell side walls
-    cube(-4.15, 1.35, -8.45, 3.8, 2.7, 4.2, 0xcab596)
-    cube(4.15, 1.35, -8.45, 3.8, 2.7, 4.2, 0xcab596)
+    # Doorframe & Lock Zone on North Wall
+    cube(-1.42, 1.3, -6.05, 0.22, 2.6, 0.55, 0x6a4020)
+    cube(1.42, 1.3, -6.05, 0.22, 2.6, 0.55, 0x6a4020)
+    cube(0.0, 2.52, -6.05, 3.05, 0.22, 0.55, 0x6a4020)
 
-    # Wooden Staircase (5 risers from z=-6.35 to z=-8.35)
-    for s in range(5):
-        sz = -6.55 - s * 0.40
-        sh = 0.25 * (s + 1)
-        col = 0xa87442 if (s % 2 == 0) else 0x9c6838
-        cube(0.0, sh * 0.5, sz, 4.4, sh, 0.42, col)
-    # Upstairs Landing Platform
-    cube(0.0, 0.625, -9.4, 4.4, 1.25, 2.2, 0xb88652)
-
-    # Glowing Golden Attic Hatch & Pull-Down Wooden Ladder!
+    # Glowing floor lock mat in front of door
     pulse = 0.5 + 0.5 * math.sin(t() * 5.0)
-    glow_col = 0xffe878 if pulse > 0.5 else 0xffcc42
-    # Glowing landing zone mat under ladder
-    cube(0.0, 1.28, -9.45, 2.4, 0.06, 1.6, glow_col)
-    # Overhead attic hatch frame
-    cube(0.0, 3.7, -9.75, 2.3, 0.18, 1.4, 0x6b4222)
-    cube(0.0, 3.62, -9.75, 1.9, 0.08, 1.0, 0xfff2a8)
-    # Slanted wooden pull-down ladder rails + 6 rungs
-    cube(-0.55, 2.45, -9.55, 0.12, 2.6, 0.14, 0xc9924c, rx=-14)
-    cube(0.55, 2.45, -9.55, 0.12, 2.6, 0.14, 0xc9924c, rx=-14)
-    for r_i in range(6):
-        ry_p = 1.45 + r_i * 0.38
-        rz_p = -9.28 - r_i * 0.095
-        cube(0.0, ry_p, rz_p, 1.05, 0.09, 0.12, 0xe8b86a)
+    if g.door_open:
+        mat_col = 0x62f29c if pulse > 0.5 else 0x3ec478
+    else:
+        mat_col = 0xffe058 if pulse > 0.5 else 0xd8a832
+    cube(DOOR_X, 0.035, DOOR_LOCK_Z, 2.3, 0.04, 1.5, mat_col)
+    cube(DOOR_X, 0.045, DOOR_LOCK_Z, 1.8, 0.04, 1.0, 0x263244 if not g.door_open else 0xb8ffda)
+
+    # Door panel (swings open into the doorway when unlocked!)
+    if g.door_anim < 0.98:
+        ang = g.door_anim * 85.0
+        rad = math.radians(ang)
+        # Pivot around left hinge (-1.3, -6.0)
+        dx = 1.3 * math.cos(rad)
+        dz = -1.3 * math.sin(rad)
+        door_col = 0x8e562c if g.room_idx < 2 else 0xb88628
+        cube(-1.3 + dx, 1.25, -6.0 + dz, 2.6, 2.45, 0.18, door_col, ry=ang)
+        if not g.door_open:
+            # Big golden padlock on the locked door
+            cube(0.0, 1.25, -5.85, 0.55, 0.62, 0.16, 0xffd23c)
+            cube(0.0, 1.20, -5.75, 0.14, 0.28, 0.06, 0x221810)
+
+    # Beyond the doorway: warm corridor or Golden Attic Ladder on Room 3!
+    if g.room_idx == len(ROOMS) - 1:
+        # Glowing Attic Hatch & Ladder behind final door
+        cube(0.0, 0.02, -7.2, 2.8, 0.05, 2.2, 0xffe878)
+        cube(-0.52, 1.4, -7.3, 0.12, 2.8, 0.14, 0xc9924c, rx=-14)
+        cube(0.52, 1.4, -7.3, 0.12, 2.8, 0.14, 0xc9924c, rx=-14)
+        for ri in range(6):
+            cube(0.0, 0.4 + ri * 0.42, -7.05 - ri * 0.1, 1.0, 0.09, 0.12, 0xe8b86a)
+    else:
+        cube(0.0, 0.02, -7.0, 2.8, 0.05, 1.8, 0xffe4a0 if g.door_open else 0x2a241e)
 
 
-def draw_furniture_item(f, is_hi):
-    x, z, ry = f.x, f.z, f.ry
+def draw_key():
+    k = g.key
+    if k.locked_in:
+        return
+    x, y, z, ry = k.x, k.y, k.z, k.ry
+    rad = math.radians(ry)
+    c_ry = math.cos(rad)
+    s_ry = math.sin(rad)
+
+    def loc(lx, ly, lz):
+        return (x + lx * c_ry + lz * s_ry, y + ly, z - lx * s_ry + lz * c_ry)
+
+    # Subtle glowing ring underneath key so it stands out immediately
+    if k.falling <= 0.0:
+        glow = 0xfff078 if (int(t() * 4.0) % 2 == 0) else 0xffcc30
+        cyl(x, 0.03, z, k.rad + 0.12, 0.03, glow)
+
+    # Oversized gleaming golden skeleton key resting horizontally on the floor!
+    hover_y = 0.28 + (math.sin(t() * 4.5) * 0.04 if k.falling <= 0.0 else 0.0)
+    # Key bow (handle ring)
+    bx, by, bz = loc(-0.32, hover_y, 0.0)
+    cyl(bx, by - 0.10, bz, 0.28, 0.18, 0xffd438)
+    cyl(bx, by - 0.09, bz, 0.13, 0.20, 0x8a5e14)
+    # Key shaft
+    sx, sy, sz = loc(0.14, hover_y, 0.0)
+    cube(sx, sy, sz, 0.68, 0.14, 0.14, 0xffe258, ry=ry)
+    # Key teeth
+    t1x, t1y, t1z = loc(0.32, hover_y, 0.16)
+    cube(t1x, t1y, t1z, 0.12, 0.14, 0.22, 0xffc824, ry=ry)
+    t2x, t2y, t2z = loc(0.46, hover_y, 0.18)
+    cube(t2x, t2y, t2z, 0.12, 0.14, 0.26, 0xffc824, ry=ry)
+
+
+def draw_mousetrap(m):
+    x, z, ry = m.x, m.z, m.ry
+    rad = math.radians(ry)
+    c_ry = math.cos(rad)
+    s_ry = math.sin(rad)
+
+    def loc(lx, ly, lz):
+        return (x + lx * c_ry + lz * s_ry, ly, z - lx * s_ry + lz * c_ry)
+
+    # Wooden base
+    cube(x, 0.07, z, 0.72, 0.10, 0.96, 0xd4a464, ry=ry)
+    # Metal snap bar (flips forward when snapped!)
+    bar_z = 0.25 if m.snap_anim > 0.0 else -0.22
+    bx, by, bz = loc(0.0, 0.18, bar_z)
+    cube(bx, by, bz, 0.58, 0.06, 0.08, 0xb8c4d4, ry=ry)
+    # Spring coil in center
+    cube(x, 0.15, z, 0.64, 0.08, 0.08, 0x8894a4, ry=ry)
+    # Bright yellow cheese wedge on trigger plate
+    if m.cd <= 0.0:
+        cx, cy, cz = loc(0.0, 0.20, 0.24)
+        cube(cx, cy, cz, 0.28, 0.16, 0.24, 0xffe03c, ry=ry + 20)
+
+
+def draw_cat(c):
+    x, y, z, ry = c.x, c.y, c.z, c.ry
+    rad = math.radians(ry)
+    c_ry = math.cos(rad)
+    s_ry = math.sin(rad)
+
+    def loc(lx, ly, lz):
+        return (x + lx * c_ry + lz * s_ry, y + ly, z - lx * s_ry + lz * c_ry)
+
+    # Soft shadow & warning ring when player gets near
+    cyl(x, 0.03, z, 0.48, 0.03, 0x2e2218)
+    if c.alert:
+        cyl(x, 0.04, z, 0.72, 0.03, 0xffaa44)
+
+    # Body
+    cube(x, y + 0.34, z, 0.46, 0.34, 0.76, c.fur, ry=ry)
+    # Chest patch
+    cx, cy, cz = loc(0.0, 0.30, -0.34)
+    cube(cx, cy, cz, 0.30, 0.24, 0.14, c.accent, ry=ry)
+
+    # Head
+    hx, hy, hz = loc(0.0, 0.56, -0.36)
+    cube(hx, hy, hz, 0.38, 0.34, 0.36, c.fur, ry=ry)
+    # Pointy ears
+    for side in (-0.13, 0.13):
+        ex, ey, ez = loc(side, 0.78, -0.34)
+        cube(ex, ey, ez, 0.10, 0.16, 0.10, c.fur, ry=ry)
+    # Glowing eyes
+    eye_col = 0xffe844 if c.scare_t <= 0.0 else 0xffffff
+    for side in (-0.09, 0.09):
+        ex, ey, ez = loc(side, 0.58, -0.54)
+        cube(ex, ey, ez, 0.07, 0.07, 0.05, eye_col, ry=ry)
+
+    # Paws (animate fast when sprinting!)
+    leg_s = math.sin(c.run_t) * 0.14 if c.scare_t > 0.0 else 0.0
+    for sx in (-0.14, 0.14):
+        for sz in (-0.24, 0.24):
+            px, py, pz = loc(sx, 0.12, sz + (leg_s if sz < 0 else -leg_s))
+            cube(px, py, pz, 0.12, 0.24, 0.14, c.accent, ry=ry)
+
+    # Tail (wags gently when calm, sticks straight up puffed when scared!)
+    tail_wag = 0.0 if c.scare_t > 0.0 else math.sin(t() * 3.5 + c.x) * 20.0
+    tail_rx = 12.0 if c.scare_t > 0.0 else -25.0
+    tx, ty, tz = loc(0.0, 0.62 if c.scare_t > 0.0 else 0.52, 0.44)
+    cube(tx, ty, tz, 0.12 if c.scare_t > 0.0 else 0.09, 0.52, 0.12 if c.scare_t > 0.0 else 0.09, c.fur, rx=tail_rx, ry=ry + tail_wag)
+
+
+def draw_furniture_item(f):
+    if f.gone:
+        return
+    x, y, z, ry = f.x, f.y, f.z, f.ry
     tx, tz = f.tilt_x, f.tilt_z
     rad_ry = math.radians(ry)
     c_ry = math.cos(rad_ry)
@@ -755,191 +1275,205 @@ def draw_furniture_item(f, is_hi):
     def loc(lx, ly, lz):
         wx = x + lx * c_ry + lz * s_ry
         wz = z - lx * s_ry + lz * c_ry
-        return (wx, ly, wz)
-
-    if is_hi:
-        cyl(x, 0.04, z, f.rad + 0.14, 0.04, 0xffe058)
+        return (wx, y + ly, wz)
 
     if f.kind == "couch":
-        # 3-seat goofy sofa with chunky back, seat cushions, and armrests
-        cube(x, 0.34, z, 2.3, 0.44, 1.05, f.col, rx=tx, ry=ry, rz=tz)
-        bx, by, bz = loc(0.0, 0.72, -0.36)
-        cube(bx, by, bz, 2.3, 0.62, 0.32, f.col, rx=tx, ry=ry, rz=tz)
-        for side in (-1.04, 1.04):
-            ax, ay, az = loc(side, 0.56, 0.04)
-            cube(ax, ay, az, 0.28, 0.54, 1.05, 0x8e2c3a if f.col == 0xb83c4c else 0x226068, rx=tx, ry=ry, rz=tz)
-        # Toss pillows
-        px1, py1, pz1 = loc(-0.65, 0.66, -0.05)
-        cube(px1, py1, pz1, 0.42, 0.34, 0.24, 0xffd25a, rx=tx, ry=ry + 18, rz=tz)
-        px2, py2, pz2 = loc(0.65, 0.66, -0.05)
-        cube(px2, py2, pz2, 0.42, 0.34, 0.24, 0xf2e4cc, rx=tx, ry=ry - 14, rz=tz)
+        cube(x, y + 0.34, z, 2.2, 0.44, 1.0, f.col, rx=tx, ry=ry, rz=tz)
+        bx, by, bz = loc(0.0, 0.72, -0.34)
+        cube(bx, by, bz, 2.2, 0.60, 0.30, f.col, rx=tx, ry=ry, rz=tz)
+        for side in (-0.98, 0.98):
+            ax, ay, az = loc(side, 0.54, 0.04)
+            cube(ax, ay, az, 0.26, 0.52, 1.0, 0x8e2c3a if f.col == 0xb83c4c else 0x226068, rx=tx, ry=ry, rz=tz)
+        px1, py1, pz1 = loc(-0.62, 0.64, -0.04)
+        cube(px1, py1, pz1, 0.40, 0.32, 0.22, 0xffd25a, rx=tx, ry=ry + 18, rz=tz)
 
     elif f.kind == "table":
-        # Wooden coffee/dining table with 4 legs + little ceramic mug on top
-        cube(x, 0.66, z, 1.75, 0.14, 1.15, f.col, rx=tx, ry=ry, rz=tz)
-        for lx in (-0.72, 0.72):
-            for lz in (-0.44, 0.44):
+        cube(x, y + 0.66, z, 1.65, 0.14, 1.10, f.col, rx=tx, ry=ry, rz=tz)
+        for lx in (-0.68, 0.68):
+            for lz in (-0.42, 0.42):
                 px, py, pz = loc(lx, 0.32, lz)
                 cube(px, py, pz, 0.14, 0.64, 0.14, 0x6a3e20, ry=ry)
-        mx, my, mz = loc(0.32, 0.73, 0.12)
-        cyl(mx, my, mz, 0.13, 0.24, 0x58c4e8)
+        mx, my, mz = loc(0.30, 0.73, 0.10)
+        cyl(mx, my, mz, 0.12, 0.22, 0x58c4e8)
 
     elif f.kind == "armchair":
-        cube(x, 0.36, z, 1.35, 0.44, 1.18, f.col, rx=tx, ry=ry, rz=tz)
-        bx, by, bz = loc(0.0, 0.76, -0.42)
-        cube(bx, by, bz, 1.35, 0.66, 0.32, f.col, rx=tx, ry=ry, rz=tz)
-        for side in (-0.56, 0.56):
-            ax, ay, az = loc(side, 0.58, 0.02)
-            cube(ax, ay, az, 0.26, 0.52, 1.15, 0xa87c24 if f.col == 0xd8a63c else 0x36723e, rx=tx, ry=ry, rz=tz)
+        cube(x, y + 0.36, z, 1.30, 0.44, 1.12, f.col, rx=tx, ry=ry, rz=tz)
+        bx, by, bz = loc(0.0, 0.74, -0.40)
+        cube(bx, by, bz, 1.30, 0.64, 0.30, f.col, rx=tx, ry=ry, rz=tz)
+        for side in (-0.54, 0.54):
+            ax, ay, az = loc(side, 0.56, 0.02)
+            cube(ax, ay, az, 0.24, 0.50, 1.10, 0xa87c24 if f.col == 0xd8a63c else 0x36723e, rx=tx, ry=ry, rz=tz)
 
     elif f.kind == "lamp":
-        # Tall brass floor lamp that leans hilariously with tilt_x / tilt_z!
-        cyl(x, 0.0, z, 0.36, 0.10, 0x7c5a28)
-        lean_x = math.sin(math.radians(tz)) * 0.9
-        lean_z = math.sin(math.radians(tx)) * 0.9
-        cube(x - lean_x * 0.45, 0.92, z + lean_z * 0.45, 0.10, 1.65, 0.10, 0xd8b24c, rx=tx, ry=ry, rz=tz)
-        # Lampshade
-        cube(x - lean_x * 0.95, 1.72, z + lean_z * 0.95, 0.68, 0.52, 0.68, f.col, rx=tx, ry=ry, rz=tz)
-        sphere(x - lean_x * 0.95, 1.68, z + lean_z * 0.95, 0.22, 0xfff8cc)
+        cyl(x, y, z, 0.34, 0.10, 0x7c5a28)
+        lean_x = math.sin(math.radians(tz)) * 0.85
+        lean_z = math.sin(math.radians(tx)) * 0.85
+        cube(x - lean_x * 0.45, y + 0.90, z + lean_z * 0.45, 0.10, 1.60, 0.10, 0xd8b24c, rx=tx, ry=ry, rz=tz)
+        cube(x - lean_x * 0.90, y + 1.68, z + lean_z * 0.90, 0.64, 0.48, 0.64, f.col, rx=tx, ry=ry, rz=tz)
+        sphere(x - lean_x * 0.90, y + 1.64, z + lean_z * 0.90, 0.20, 0xfff8cc)
 
     elif f.kind == "ottoman":
-        cyl(x, 0.06, z, 0.52, 0.44, f.col)
-        cyl(x, 0.48, z, 0.48, 0.12, 0xffe4b8)
+        cyl(x, y + 0.06, z, 0.50, 0.42, f.col)
+        cyl(x, y + 0.46, z, 0.46, 0.12, 0xffe4b8)
 
     elif f.kind == "bookshelf":
-        cube(x, 0.95, z, 1.85, 1.85, 0.65, f.col, rx=tx, ry=ry, rz=tz)
-        # Colorful book rows on front face
-        for shelf_y, bcol in ((0.45, 0xe84c4c), (0.95, 0x4ca8e8), (1.45, 0x62d26e)):
+        cube(x, y + 0.92, z, 1.80, 1.80, 0.64, f.col, rx=tx, ry=ry, rz=tz)
+        for shelf_y, bcol in ((0.44, 0xe84c4c), (0.92, 0x4ca8e8), (1.40, 0x62d26e)):
             bx, by, bz = loc(0.0, shelf_y, 0.28)
-            cube(bx, by, bz, 1.52, 0.28, 0.16, bcol, rx=tx, ry=ry, rz=tz)
+            cube(bx, by, bz, 1.48, 0.26, 0.16, bcol, rx=tx, ry=ry, rz=tz)
 
     else:  # moving box
-        cube(x, 0.48, z, 1.0, 0.95, 1.0, f.col, rx=tx, ry=ry, rz=tz)
-        cube(x, 0.97, z, 1.02, 0.04, 0.20, 0x8a6438, rx=tx, ry=ry, rz=tz)
+        cube(x, y + 0.46, z, 0.96, 0.92, 0.96, f.col, rx=tx, ry=ry, rz=tz)
+        cube(x, y + 0.94, z, 0.98, 0.04, 0.18, 0x8a6438, rx=tx, ry=ry, rz=tz)
 
 
 def draw_player():
     x, y, z = g.px, g.py, g.pz
-    bob = abs(math.sin(g.walk_t)) * 0.10 if (abs(g.pvx) + abs(g.pvz)) > 0.3 else 0.0
+    moving = (abs(g.pvx) + abs(g.pvz)) > 0.3 and g.player_fall <= 0.0
+    bob = abs(math.sin(g.walk_t)) * 0.10 if moving else 0.0
     rad = math.radians(g.face)
     fx = math.sin(rad)
     fz = -math.cos(rad)
     rx = math.cos(rad)
     rz = math.sin(rad)
 
-    # Shadow disc
-    cyl(x, y + 0.03, z, 0.38, 0.03, 0x3b2a1c)
-    # Legs
-    leg_s = math.sin(g.walk_t) * 0.14 if (abs(g.pvx) + abs(g.pvz)) > 0.3 else 0.0
+    if g.player_fall <= 0.0:
+        cyl(x, 0.03, z, 0.38, 0.03, 0x3b2a1c)
+
+    leg_s = math.sin(g.walk_t) * 0.14 if moving else 0.0
     cube(x - rx * 0.14 + fx * leg_s, y + 0.28, z - rz * 0.14 + fz * leg_s, 0.18, 0.54, 0.20, 0x2c4268, ry=g.face)
     cube(x + rx * 0.14 - fx * leg_s, y + 0.28, z + rz * 0.14 - fz * leg_s, 0.18, 0.54, 0.20, 0x2c4268, ry=g.face)
-    # Torso
     cube(x, y + 0.80 + bob, z, 0.52, 0.62, 0.32, 0x3898e8, ry=g.face)
-    # Head + hair cap
     sphere(x, y + 1.32 + bob, z, 0.26, 0xffd2a8)
     cube(x - fx * 0.05, y + 1.48 + bob, z - fz * 0.05, 0.44, 0.18, 0.42, 0x5c381c, ry=g.face)
-    # Arms (reach forward dramatically during shove!)
-    reach = 0.45 if g.shove_anim > 0.0 else 0.16
+
+    reach = 0.42 if g.shove_anim > 0.0 else 0.18
     for side in (-0.34, 0.34):
         ax = x + rx * side + fx * reach
         az = z + rz * side + fz * reach
-        cube(ax, y + 0.86 + bob, az, 0.16, 0.18, 0.42 if g.shove_anim > 0.0 else 0.26, 0xffd2a8, ry=g.face)
+        cube(ax, y + 0.86 + bob, az, 0.16, 0.18, 0.40 if g.shove_anim > 0.0 else 0.26, 0xffd2a8, ry=g.face)
 
 
 def draw_hud():
     now = t()
     basis = cam_basis(get_cam_tuple())
 
-    # Draw tether line / drag cursor when grabbing with mouse
-    if g.state == "play" and g.grab_mode == "mouse" and g.grab_idx >= 0:
-        f = g.furn[g.grab_idx]
-        p = project_pt(basis, f.x, 0.6, f.z)
-        if p is not None:
-            sx, sy = int(p[0]), int(p[1])
-            mx, my = int(mouse_x()), int(mouse_y())
-            # Dotted tether line between furniture and cursor
-            steps = 8
-            for i in range(steps + 1):
-                u = i / float(steps)
-                lx = int(sx + (mx - sx) * u)
-                ly = int(sy + (my - sy) * u)
-                rect(lx - 1, ly - 1, 3, 3, 0xffe058)
-
-    # Attic Ladder floating 2D beacon indicator
     if g.state == "play":
-        ap = project_pt(basis, 0.0, 2.8, -9.5)
-        if ap is not None and ap[1] > 24:
-            ax = clamp(int(ap[0]), 28, 292)
-            ay = clamp(int(ap[1]) - 10, 24, 210)
-            bob = int(math.sin(now * 6.0) * 3.0)
-            shadow_text("ATTIC!", ax - 20, ay + bob, 0xffe058, small=True)
-        else:
-            # Ladder still north off-screen -> show top arrow!
-            bob = int(math.sin(now * 6.0) * 2.0)
-            rect(112, 23 + bob, 96, 11, 0xb8101828)
-            center_text("^ ATTIC LADDER ^", 26 + bob, 0xffe058, small=True)
+        # Floating 2D Key marker so the golden key is always easy to spot
+        if not g.key.locked_in and g.key.falling <= 0.0:
+            kp = project_pt(basis, g.key.x, 1.05, g.key.z)
+            if kp is not None:
+                kx = clamp(int(kp[0]) - 8, 8, 300)
+                ky = clamp(int(kp[1]) - 8, 24, 212)
+                bob = int(math.sin(now * 6.0) * 2.0)
+                shadow_text("KEY", kx, ky + bob, 0xffe858, small=True)
+
+        # Floating Door status marker
+        dp = project_pt(basis, DOOR_X, 2.55, DOOR_Z + 0.2)
+        if dp is not None:
+            dx = clamp(int(dp[0]), 36, 284)
+            dy = clamp(int(dp[1]) - 6, 24, 210)
+            bob = int(math.sin(now * 5.0) * 2.0)
+            if g.door_open:
+                lbl = "ATTIC!" if g.room_idx == len(ROOMS) - 1 else "NEXT ROOM!"
+                shadow_text(lbl, dx - len(lbl) * 2, dy + bob, 0x62f29c, small=True)
+            else:
+                lbl = "PUSH KEY HERE"
+                shadow_text(lbl, dx - len(lbl) * 2, dy + bob, 0xffe058, small=True)
+
+        # Cat alert "?" or "!" indicator
+        for c in g.cats:
+            if c.scare_t > 0.0 or c.alert:
+                cp = project_pt(basis, c.x, c.y + 1.25, c.z)
+                if cp is not None:
+                    sym = "!" if c.scare_t > 0.0 else "?"
+                    col = 0xff5a66 if c.scare_t > 0.0 else 0xffd24c
+                    shadow_text(sym, int(cp[0]) - 3, int(cp[1]) - 8, col)
+
+        # World-space floating popups
+        for p in g.popups:
+            pp = project_pt(basis, p[1], p[2], p[3])
+            if pp is not None:
+                px = clamp(int(pp[0]) - len(p[0]) * 2, 6, 314 - len(p[0]) * 4)
+                py = clamp(int(pp[1]), 24, 214)
+                shadow_text(p[0], px, py, p[4], small=True)
+
+        # Brief room name banner on room entry
+        if g.room_banner_t > 0.0:
+            rect(86, 32, 148, 22, 0xc80c1220)
+            rect(86, 32, 148, 2, 0xffe058)
+            center_text("ROOM " + str(g.room_idx + 1) + "/3: " + g.room["name"], 38, 0xffe058, small=True)
 
     # Top HUD bar
     rect(0, 0, 320, 20, 0xcc0c1220)
     rect(0, 19, 320, 1, 0x304868)
-    shadow_text("ATTIC PATH", 8, 4, 0x46c8ff)
+    rm_lbl = "RM " + str(g.room_idx + 1) + "/" + str(len(ROOMS))
+    shadow_text(rm_lbl, 8, 4, 0x46c8ff)
 
     rem = max(0.0, TIME_LIMIT - g.elapsed)
-    t_col = 0xff4858 if rem <= 8.0 else 0xffffff
+    t_col = 0xff4858 if rem <= 15.0 else 0xffffff
     center_text("TIME " + fmt_time(g.elapsed) + "s", 4, t_col)
 
-    sh_str = "SHOVES:" + str(g.shoves)
-    shadow_text(sh_str, 312 - len(sh_str) * 7, 4, 0xffe058)
+    st_str = "OPEN!" if g.door_open else "LOCKED"
+    st_col = 0x62f29c if g.door_open else 0xffe058
+    shadow_text(st_str, 312 - len(st_str) * 7, 4, st_col)
 
     frac = clamp(rem / TIME_LIMIT, 0.0, 1.0)
-    rect(0, 18, int(320 * frac), 2, 0xff4858 if rem <= 8.0 else 0x62f29c)
+    rect(0, 18, int(320 * frac), 2, 0xff4858 if rem <= 15.0 else 0x62f29c)
 
-    # Subtle bottom controls strip during gameplay
+    # Bottom controls strip
     if g.state == "play":
         rect(0, 226, 320, 14, 0xa80b101c)
-        center_text("WASD:RUN   SPACE:SHOVE   CLICK+DRAG:FLING FURNITURE", 230, 0xc8daf0, small=True)
+        center_text("WASD:PUSH KEY & PROPS   SPACE:NUDGE   R:RESET ROOM", 230, 0xc8daf0, small=True)
 
     # Title Overlay
     if g.state == "title":
         rect(0, 0, 320, 240, 0x90080e18)
-        rect(24, 34, 272, 166, 0xe8101828)
-        rect(24, 34, 272, 3, 0xffe058)
-        rect(24, 198, 272, 2, 0x304868)
-        center_text("HOUSE GAUNTLET - STAGE 2", 44, 0x46c8ff, small=True)
-        center_text("ATTIC PATH", 58, 0xffe058)
-        center_text("SHOVE COUCHES, TABLES & LAMPS ASIDE", 84, 0xffffff, small=True)
-        center_text("AND RUN UPSTAIRS TO THE ATTIC LADDER!", 96, 0xc8daf0, small=True)
-        rect(38, 112, 244, 38, 0x18253a)
-        center_text("WASD / ARROWS : RUN", 118, 0x9ec8e8, small=True)
-        center_text("SPACE : SHOVE NEARBY FURNITURE", 128, 0x9ec8e8, small=True)
-        center_text("CLICK & DRAG : FLING ANY FURNITURE", 138, 0x9ec8e8, small=True)
+        rect(18, 26, 284, 184, 0xe8101828)
+        rect(18, 26, 284, 3, 0xffe058)
+        rect(18, 208, 284, 2, 0x304868)
+        center_text("HOUSE GAUNTLET - 3D SOKOBAN", 36, 0x46c8ff, small=True)
+        center_text("ATTIC PATH", 49, 0xffe058)
+        center_text("FIND THE KEY IN EACH ROOM & PUSH IT TO THE DOOR!", 72, 0xffffff, small=True)
+        center_text("NO PICKING UP - CONTINUOUS 3D PUSHING ONLY!", 83, 0xc8daf0, small=True)
+        rect(30, 96, 260, 62, 0x18253a)
+        center_text("WASD / ARROWS : WALK & PUSH", 102, 0x9ec8e8, small=True)
+        center_text("SPACE : FORWARD NUDGE   -   R : RESET ROOM", 112, 0x9ec8e8, small=True)
+        center_text("WATCH OUT FOR: BROKEN FLOORBOARD HOLES,", 125, 0xffb86c, small=True)
+        center_text("JUMPY CATS, SLICK SILK RUGS & MOUSETRAPS!", 135, 0xffb86c, small=True)
+        center_text("CLEAR ALL 3 ROOMS TO REACH THE ATTIC!", 146, 0x62f29c, small=True)
         pulse = (int(now * 3.0) % 2) == 0
-        center_text("CLICK OR SPACE TO START", 164, 0x62f29c if pulse else 0x3ac272)
+        center_text("CLICK OR SPACE TO START", 170, 0x62f29c if pulse else 0x3ac272)
         if g.best_score > 0:
-            center_text("BEST: " + str(g.best_score) + " (" + fmt_time(g.best_time) + "s)", 184, 0xffe058, small=True)
+            center_text("BEST: " + str(g.best_score) + " (" + fmt_time(g.best_time) + "s)", 192, 0xffe058, small=True)
 
     # Game Over / Win Overlay
     elif g.state == "over":
         rect(0, 0, 320, 240, 0xb0080d16)
-        rect(36, 36, 248, 162, 0xec101828)
-        rect(36, 36, 248, 3, 0x62f29c if g.won else 0xff5a66)
-        rect(36, 196, 248, 2, 0x304868)
-        center_text("REACHED THE ATTIC!" if g.won else "STUCK IN CLUTTER!", 48, 0x62f29c if g.won else 0xff5a66)
-        center_text("SCORE: " + str(g.score), 76, 0xffe058)
-        center_text("TIME: " + fmt_time(g.elapsed) + "s", 98, 0xffffff)
-        center_text("FURNITURE SHOVED: " + str(g.shoves), 116, 0x46c8ff)
+        rect(32, 34, 256, 168, 0xec101828)
+        rect(32, 34, 256, 3, 0x62f29c if g.won else 0xff5a66)
+        rect(32, 200, 256, 2, 0x304868)
+        center_text("REACHED THE ATTIC!" if g.won else "LOCKED OUT!", 46, 0x62f29c if g.won else 0xff5a66)
+        center_text("SCORE: " + str(g.score), 74, 0xffe058)
+        center_text("TIME: " + fmt_time(g.elapsed) + "s", 96, 0xffffff)
+        center_text("ROOMS CLEARED: " + str(len(ROOMS) if g.won else g.room_idx) + "/3", 114, 0x46c8ff)
+        center_text("CATS SPOOKED: " + str(g.cat_scares) + "   RESETS: " + str(g.resets), 132, 0xc8daf0, small=True)
         if not challenge_mode():
             pulse = (int(now * 3.0) % 2) == 0
-            center_text("CLICK OR SPACE TO PLAY AGAIN", 162, 0x62f29c if pulse else 0x3ac272)
+            center_text("CLICK OR SPACE TO PLAY AGAIN", 166, 0x62f29c if pulse else 0x3ac272)
 
 
 def _draw():
     cx, cy, cz, tx, ty, tz, fov = get_cam_tuple()
     cam(cx, cy, cz, tx, ty, tz, fov)
-    draw_house()
-    for i, f in enumerate(g.furn):
-        is_hi = (g.state == "play") and (i == g.grab_idx or (g.grab_idx < 0 and i == g.hover_idx))
-        draw_furniture_item(f, is_hi)
+    draw_room()
+    for m in g.mousetraps:
+        draw_mousetrap(m)
+    for f in g.furn:
+        draw_furniture_item(f)
+    draw_key()
+    for c in g.cats:
+        draw_cat(c)
     draw_player()
     for pt in g.dust:
         s = max(0.05, 0.22 * (1.0 - pt[6] / pt[7]))
