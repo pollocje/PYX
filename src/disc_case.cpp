@@ -1182,13 +1182,27 @@ void DiscCase::drawRackScene() {
     float hold = holdAmount(state, time, held);
     if (hold < 0.05f) {
         Camera3D cam = rackCamera();
+        auto spineAt = [&](int i, Vector2& a, Vector2& b) {
+            Matrix m = rackMatrix(i);
+            a = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
+            b = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, -CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
+        };
+        // a case poking out comes towards you and covers a sliver of its neighbours: their titles would
+        // land on top of its title, so those step aside
+        float pokedY = -1000;
+        for (int i = 0; i < n; i++)
+            if (poke[i] > 0.3f) {
+                Vector2 a, b;
+                spineAt(i, a, b);
+                pokedY = (a.y + b.y) / 2;
+            }
         for (int i = 0; i < n; i++) {
             if (std::fabs(-i * RACK_P - rackCam) > 1.2f) continue;
-            Matrix m = rackMatrix(i);
-            Vector2 a = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
-            Vector2 b = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, -CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
+            Vector2 a, b;
+            spineAt(i, a, b);
             float cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
             if (cy < 24 || cy > 200) continue;  // under the bars
+            if (poke[i] <= 0.3f && std::fabs(cy - pokedY) < 13) continue;
             int room = (int)(std::fabs(b.x - a.x) - 40) / ui::CW;  // leave the art stamp and the stripe clear
             std::string t = discs[i].title;
             if ((int)t.size() > room) t = t.substr(0, std::max(0, room - 1)) + ".";
