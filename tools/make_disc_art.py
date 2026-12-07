@@ -205,7 +205,7 @@ def tiltlift():
     save(img, "tiltlift")
 
 
-ALL = {"tiltlift": tiltlift, "baseball": baseball, "demo": demo, "monkey": monkey, "physics": physics}
+ALL = {"tiltlift": tiltlift, "baseball": baseball, "monkey": monkey}  # (demo and physics: those discs were removed)
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:

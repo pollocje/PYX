@@ -773,26 +773,40 @@ struct App {
 
 namespace fs = std::filesystem;
 
-// Where to find the disc when none is given on the command line:
-//   1. discs/demo in the current folder (running from the project while developing)
-//   2. discs/demo next to the executable (the Windows zip: PYX.exe + discs/)
-//   3. discs/demo next to the executable's parent folder (a plain `cmake --build build`:
+// Which disc in a discs folder to start in: "demo" if there is one, otherwise the first disc by name
+// (a disc is a folder with a main.py). Empty if the folder has none.
+static std::string firstDisc(const fs::path& dir) {
+    std::error_code ec;
+    if (fs::is_regular_file(dir / "demo" / "main.py", ec)) return (dir / "demo").string();
+    std::vector<std::string> names;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_directory(ec) && fs::is_regular_file(it->path() / "main.py", ec)) names.push_back(it->path().filename().string());
+    if (names.empty()) return {};
+    std::sort(names.begin(), names.end());
+    return (dir / names[0]).string();
+}
+
+// Where to find the disc when none is given on the command line, looking for a discs folder:
+//   1. discs/ in the current folder (running from the project while developing)
+//   2. discs/ next to the executable (the Windows zip: PYX.exe + discs/)
+//   3. discs/ next to the executable's parent folder (a plain `cmake --build build`:
 //      PYX.exe sits in build/, discs/ is one level up in the project root)
-//   4. Documents/PYX/discs/demo, copied there on first run from the app bundle (macOS PYX.app,
+//   4. Documents/PYX/discs, copied there on first run from the app bundle (macOS PYX.app,
 //      which may be read-only after downloading)
 std::string findDefaultDisc() {
     std::error_code ec;
-    if (fs::is_directory("discs/demo", ec)) return "discs/demo";
+    std::string d = firstDisc("discs");
+    if (!d.empty()) return d;
 #ifdef PYX_DEV_DISCS
     // personal build (tools/dev-app.sh): always work on the project's own discs
-    if (fs::is_directory(fs::path(PYX_DEV_DISCS) / "demo", ec)) return (fs::path(PYX_DEV_DISCS) / "demo").string();
+    d = firstDisc(fs::path(PYX_DEV_DISCS));
+    if (!d.empty()) return d;
 #endif
     fs::path exeDir = GetApplicationDirectory();
-    if (fs::is_directory(exeDir / "discs" / "demo", ec)) return (exeDir / "discs" / "demo").string();
-
-    if (fs::is_directory(exeDir / "carts" / "demo", ec)) return (exeDir / "carts" / "demo").string();  // old name
-
-    if (fs::is_directory(exeDir / ".." / "discs" / "demo", ec)) return (exeDir / ".." / "discs" / "demo").string();
+    for (const fs::path& dir : {exeDir / "discs", exeDir / "carts" /* the old name */, exeDir / ".." / "discs"}) {
+        d = firstDisc(dir);
+        if (!d.empty()) return d;
+    }
 
     const char* home = std::getenv("HOME");
     if (!home) home = std::getenv("USERPROFILE");
@@ -801,14 +815,15 @@ std::string findDefaultDisc() {
     fs::path oldDiscs = fs::path(home) / "Documents" / "PYX" / "carts";  // what the folder used to be called
     if (!fs::exists(userDiscs, ec) && fs::is_directory(oldDiscs, ec)) {
         fs::rename(oldDiscs, userDiscs, ec);
-        if (ec) return (oldDiscs / "demo").string();
+        if (ec) return firstDisc(oldDiscs);
     }
     fs::path bundled = exeDir / ".." / "Resources" / "discs";
-    if (!fs::is_directory(userDiscs / "demo", ec) && fs::is_directory(bundled, ec)) {
+    if (firstDisc(userDiscs).empty() && fs::is_directory(bundled, ec)) {
         fs::create_directories(userDiscs, ec);
         fs::copy(bundled, userDiscs, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
     }
-    return (userDiscs / "demo").string();
+    d = firstDisc(userDiscs);
+    return d.empty() ? (userDiscs / "demo").string() : d;
 }
 
 int main(int argc, char** argv) {

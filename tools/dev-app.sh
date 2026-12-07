@@ -14,4 +14,4 @@ cmake -S . -B build-mac -DCMAKE_BUILD_TYPE=Release -DPYX_BUNDLE=ON -DPYX_UNIVERS
 cmake --build build-mac -j8 > /dev/null
 codesign --force --deep --sign - build-mac/PYX.app 2> /dev/null
 touch build-mac/PYX.app  # so macOS notices a changed icon
-echo "updated build-mac/PYX.app (opens $ROOT/discs/demo)"
+echo "updated build-mac/PYX.app (opens the first disc in $ROOT/discs)"

@@ -7,7 +7,6 @@ Make low-poly 3D games in Python, with every tool built in.</p>
 <p align="center"><a href="docs/GUIDE.md">User Guide</a> · <a href="#build--run">Build &amp; run</a> · <a href="#python-api">Python API</a></p>
 
 <p align="center"><img src="docs/images/baseball.png" width="49%" alt="Home Run Derby: a batter waiting on a pitch"> <img src="docs/images/monkey.png" width="49%" alt="Monkey Net: netting a monkey in the jungle"></p>
-<p align="center"><img src="docs/images/physics.png" width="49%" alt="Physics Playground: a wall of crates blown apart"> <img src="docs/images/demo.png" width="49%" alt="The demo disc: collecting coins at night"></p>
 
 ## What is it?
 
@@ -16,7 +15,7 @@ the original PlayStation era: 320x240, wobbling vertices, warped textures, dithe
 model editor, animator, sound editor, texture painter and particle editor all live in one small program.
 Games are called **discs**: plain folders you can share as a single `.pyxdisc` file.
 
-The four games above come with it: **Home Run Derby**, **Monkey Net**, **Physics Playground** and a **demo** to learn from.
+The games above come with it, **Home Run Derby** and **Monkey Net**, along with plenty more in `discs/`.
 
 ## What can it do?
 
@@ -61,7 +60,7 @@ from its textures, or paint your own.
 ## Build & run
 
     cmake -S . -B build && cmake --build build -j
-    ./build/pyx discs/demo
+    ./build/pyx discs/baseball
 
 raylib is downloaded and built into PYX on the first build, so nothing needs to be installed to run it.
 
@@ -200,8 +199,8 @@ Adjustable effects with presets and a live preview, saved as `particles/<name>.t
 
 ## Physics
 
-Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MAP tab. See `discs/physics`
-and the [User Guide](docs/GUIDE.md#16-physics).
+Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MAP tab. See the
+[User Guide](docs/GUIDE.md#16-physics).
 
 ## Layout
 

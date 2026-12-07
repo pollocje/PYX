@@ -39,15 +39,15 @@ you write your game in **Python**, build levels in the **map editor**, make char
 | **Mac** | Unzip `PYX-mac.zip` and double-click **PYX.app**. The first time, macOS may block it because it isn't signed: right-click the app, choose **Open**, then **Open** again. (Or go to System Settings → Privacy & Security → **Open Anyway**.) |
 | **Windows** | Unzip `PYX-windows.zip` and double-click **PYX/PYX.exe**. If you see "Windows protected your PC", click **More info**, then **Run anyway**. |
 
-PYX opens the **demo** game in the editor. Press **Cmd+R** (or click the green **RUN** button) to play it:
-arrow keys to move, **Z** to jump, **X** to switch cameras. Press **Ctrl+Q** and answer **YES** to come back to the editor.
+PYX opens the first game in its discs folder in the editor. Press **Cmd+R** (or click the green **RUN** button) to play it.
+Press **Ctrl+Q** and answer **YES** to come back to the editor.
 
 ### Where your work is saved
 
 | Platform | Location |
 |---|---|
-| Mac | `Documents/PYX/discs/demo` (copied there the first time PYX opens) |
-| Windows | the `discs/demo` folder next to `PYX.exe` |
+| Mac | `Documents/PYX/discs/<game>` (copied there the first time PYX opens) |
+| Windows | the `discs/<game>` folder next to `PYX.exe` |
 
 Saving happens with **Cmd+S**, and automatically every time you press **Run**.
 
@@ -834,9 +834,9 @@ demo/
   `name-2` and nothing is overwritten. Imports can only create files inside the discs folder.
 - **Older versions** called discs "carts". Old `.pyxcart` files still import. On a Mac, `Documents/PYX/carts` is renamed
   to `discs` by itself; on Windows, copy your games from the old `carts` folder into `discs`.
-- **Making a new game:** copy a disc folder (e.g. `demo`) inside the `discs` folder, rename it, and open it
+- **Making a new game:** copy a disc folder (e.g. `baseball`) inside the `discs` folder, rename it, and open it
   from the disc menu.
-- **Included discs:** `demo` (the coin-collecting example) and `baseball` (a Home Run Derby: Space to swing).
+- **Included discs:** `baseball` (a Home Run Derby: Space to swing) and many more.
   `baseball/main.py` is a good example of a complete game: states, timing, physics, cameras, animation and sound.
 
 ---
@@ -918,7 +918,6 @@ HIT only lands on map floors, not on shapes your code draws.
 ## 16. Physics
 
 Bodies fall, tumble, bounce, stack and push each other, and they hit the map's solid boxes.
-Open the **physics** disc to play with all of it.
 
 ### Without code
 
