@@ -58,6 +58,11 @@ public:
 
     void debugState(const std::string& s);
 
+    // The disc case opened from the desk sits on it: this maps the case's space onto the desk's,
+    // and drawDeskForCase() draws the desk around it, in the case's space, with the case's camera.
+    static Matrix caseToDesk();
+    void drawDeskForCase();
+
 private:
     enum State {
         DESK,
@@ -139,7 +144,7 @@ private:
     // Camera & 3D drawing
     Camera3D liveDeskCamera() const;
     Camera3D zoomDeskCamera(bool toCrt, float k) const;
-    void drawDesk3D(const Camera3D& cam);
+    void drawDesk3D(const Camera3D& cam, bool wallet = true);
     void drawDisc3D(int allIdx, Matrix m, float shine);
     void drawStage3D(bool showDiscs, bool intermissionMode);
     void drawShowcaseHud();

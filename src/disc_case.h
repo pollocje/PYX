@@ -2,6 +2,7 @@
 #pragma once
 #include "particles.h"
 #include "raylib.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -12,17 +13,26 @@ public:
     enum Result { NONE, CLOSE, PLAY, EDIT };
 
     // Discs are the folders next to the current one; opens at `current`.
-    void open(Renderer* r, const std::vector<std::string>& names, const std::string& current);
+    // With a backdrop (the hub's desk, drawn in the case's coordinates) the case opens straight away,
+    // with no fade: the hub has already moved its camera to where this one starts.
+    void open(Renderer* r, const std::vector<std::string>& names, const std::string& current,
+              std::function<void()> backdrop = nullptr);
     Result frame();  // input + queues and renders the whole screen into the renderer's output
     const std::string& chosen() const { return picked; }
     void unload();
     void debugState(const std::string& s);  // "open", "browse", "flip", "held", "play" for --discs screenshots
 
+    // The closed case, for the hub to line its zoom up with: the camera the case opens from,
+    // and the height of the closed lid's top for that many discs.
+    static Camera3D closedCamera();
+    static float closedTop(int discCount);
+
 private:
-    enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING };
+    enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING, MOVE };
     struct Disc { std::string folder, title, creator; bool highscore = false; bool simple = false; Texture2D tex{}; };
 
     Renderer* R = nullptr;
+    std::function<void()> backdrop;  // set: drawn instead of the case's own table
     std::vector<Disc> discs;
     std::string current, picked;
     Mesh discMesh{}, leafMesh{}, shellMesh{}, stitchMesh{};
@@ -47,6 +57,14 @@ private:
 
     ParticleSystem sparkle;
 
+    // moving a disc to another pocket: it hovers over where it would go and the others shift along
+    std::vector<Disc> before;  // the order when the move started (ESC puts it back)
+    Vector3 movePos{};         // where the hovering disc is drawn (glides after the pocket it's over)
+    void moveTo(int slot);
+    void moveInput();
+    void endMove(bool keep);
+    Matrix liftedMatrix(int slot, float l) const;
+
     void makeAssets();
     void makeLabel(Disc& d);
     // A face is one side of a page (face 0 is inside the lid, the last inside the base); each holds two discs.
@@ -59,6 +77,8 @@ private:
     void set(State s) { state = s; time = 0; }
     void sound(int kind);
     Camera3D camera() const;
+    static Camera3D cameraAt(float k);  // k: 0 closed .. 1 open
+    static int spreadsFor(int discCount) { return discCount + 3 > 12 ? (discCount + 3) / 4 : 3; }
     float pageAngle(int face) const;
     Matrix pageMatrix(int face, float up, float out, float z) const;
     Matrix slotMatrix(int slot) const;

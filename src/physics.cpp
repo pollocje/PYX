@@ -226,6 +226,8 @@ Matrix Body::transform() const { return MatrixMultiply(rotation(), MatrixTransla
 void World::clear() {
     bs.clear();
     statics.clear();
+    staticGrid.clear();
+    staticGrid.dirty = true;
     joints.clear();
     prev.clear();
     cur.clear();
@@ -234,9 +236,28 @@ void World::clear() {
     bs.reserve(MAX);  // bodies never move in memory
 }
 
-void World::addStatic(Vector3 lo, Vector3 hi) {
+void World::gridStatics() const {
+    if (!staticGrid.dirty) return;
+    staticGrid.clear();
+    for (size_t i = 0; i < statics.size(); i++) {
+        const Body& s = statics[i];
+        staticGrid.add((int)i, s.pos.x - s.half.x, s.pos.z - s.half.z, s.pos.x + s.half.x, s.pos.z + s.half.z);
+    }
+}
+
+void World::setBrushOff(int brush, bool off) {
+    for (Body& s : statics)
+        if (s.brush == brush) s.off = off;
+    if (!off) return;
+    for (Body& b : bs)  // whatever was resting on it falls
+        if (b.used && b.asleep) wake(b);
+}
+
+void World::addStatic(Vector3 lo, Vector3 hi, int brush) {
     Body b;
     b.used = true;
+    b.brush = brush;
+    staticGrid.dirty = true;
     b.pos = mul(add(lo, hi), 0.5f);
     b.half = mul(sub(hi, lo), 0.5f);
     b.mass = b.im = 0;
@@ -370,8 +391,12 @@ bool World::raycast(Vector3 o, Vector3 dir, float dist, int skip, RayHit& out) c
     bool hit = false;
     float best = dist, t;
     Vector3 n;
-    for (const Body& s : statics)
-        if (rayBox(o, dir, obb(s), best, t, n)) { best = t; out.id = 0; out.normal = n; hit = true; }
+    gridStatics();
+    staticGrid.ray(o.x, o.z, dir.x, dir.z, best, [&](int i) {
+        const Body& s = statics[i];
+        if (!s.off && rayBox(o, dir, obb(s), best, t, n)) { best = t; out.id = 0; out.normal = n; hit = true; }
+        return best;
+    });
     for (const Body& b : bs) {
         if (!b.used || b.id == skip) continue;
         if (b.kind == BOX) {
@@ -529,6 +554,7 @@ void World::step(float dt) {
     }
 
     // find contacts
+    gridStatics();
     cur.clear();
     std::vector<Aabb> boxes(bs.size());
     for (size_t i = 0; i < bs.size(); i++)
@@ -544,11 +570,17 @@ void World::step(float dt) {
         Body& a = bs[i];
         if (!a.used) continue;
         if (!a.asleep && a.im > 0)
-            for (size_t s = 0; s < statics.size(); s++) {
+        {
+            static std::vector<int> near;  // a wall can sit in several cells: each one once
+            near.clear();
+            staticGrid.query(boxes[i].lo.x, boxes[i].lo.z, boxes[i].hi.x, boxes[i].hi.z, [&](int s) {
                 const Body& st = statics[s];
-                if (overlap(boxes[i].lo, boxes[i].hi, sub(st.pos, st.half), add(st.pos, st.half)))
-                    collide(a, statics[s], (int)i, MAX + (int)s);
-            }
+                if (!st.off && overlap(boxes[i].lo, boxes[i].hi, sub(st.pos, st.half), add(st.pos, st.half))) near.push_back(s);
+            });
+            std::sort(near.begin(), near.end());
+            near.erase(std::unique(near.begin(), near.end()), near.end());
+            for (int s : near) collide(a, statics[s], (int)i, MAX + s);
+        }
         for (size_t k = i + 1; k < bs.size(); k++) {
             Body& b = bs[k];
             if (!b.used || (a.im == 0 && b.im == 0)) continue;
@@ -680,8 +712,12 @@ void World::step(float dt) {
         if (b.im > 0 && dist > thin * 0.5f) {  // fast: don't skip through walls
             float best = 1, t;
             Vector3 n, dir = mul(move, 1 / dist);
-            for (const Body& s : statics)
-                if (rayBox(b.pos, dir, obb(s), dist + thin * 0.5f, t, n)) best = std::min(best, std::max(0.0f, t - thin * 0.5f) / dist);
+            float reach = dist + thin * 0.5f;
+            staticGrid.query(std::min(b.pos.x, b.pos.x + dir.x * reach), std::min(b.pos.z, b.pos.z + dir.z * reach),
+                             std::max(b.pos.x, b.pos.x + dir.x * reach), std::max(b.pos.z, b.pos.z + dir.z * reach), [&](int i) {
+                const Body& s = statics[i];
+                if (!s.off && rayBox(b.pos, dir, obb(s), reach, t, n)) best = std::min(best, std::max(0.0f, t - thin * 0.5f) / dist);
+            });
             move = mul(move, best);
         }
         b.pos = add(b.pos, move);

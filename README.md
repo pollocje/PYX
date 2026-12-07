@@ -113,6 +113,7 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `cls(color)` | background color |
 | `cam(x,y,z, tx=0,ty=0,tz=0, fov=60)` | camera position / look-at target |
 | `fog(color, near=10, far=40)` | distance fog |
+| `psx(warp=1, wobble=1)` | how PSX it looks: `warp=0` stops textures bending as you turn (perspective-correct), `wobble=0` stops vertices snapping to the pixel grid. Set once, in `_init` |
 | `light(dx,dy,dz, ambient=0.35)` | directional light |
 | `cube(x,y,z, sx=1,sy=1,sz=1, color, rx=0,ry=0,rz=0, tex=False)` | box (rotations in degrees) |
 | `sphere(x,y,z, r=0.5, color, tex=False)` | sphere |

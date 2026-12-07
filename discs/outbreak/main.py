@@ -27,12 +27,33 @@ squared = False            # facing where the camera looks: aiming, or a melee w
 # ---- guns ----
 # rate: seconds between shots; spread: degrees of random miss (aimed, from the hip); kick: recoil in degrees.
 # muzzle: where the barrel ends, in the character's space (x right, y up, z forward is -), when aiming level.
+# Each gun takes one calibre ("cal"). Guns with "magkind" take a detachable magazine of that kind; guns with
+# "internal" have their magazine built in (a revolver's cylinder, a shotgun's barrels, a bolt-action's box),
+# an item that never leaves the gun and is loaded a round at a time ("load" seconds each) from loose rounds.
+# hold: which arm poses (aim_<hold>, carry_<hold>); dmg: per bullet or pellet, heads x3; hear: metres the
+# shot carries; pellets: shot pellets per shell, spread over "pellet_spread" degrees.
 GUNS = {
-    "pistol": {"mag": 12, "auto": False, "rate": 0.16, "reload": 1.3, "spread": (0.5, 3.0), "kick": 1.6,
-               "muzzle": (0.06, 1.47, -0.68), "sound": "shot_pistol"},
-    "rifle": {"mag": 30, "auto": True, "rate": 0.1, "reload": 2.1, "spread": (0.35, 3.5), "kick": 0.7,
-              "muzzle": (0.14, 1.38, -0.97), "sound": "shot_rifle"},
+    "pistol": {"cal": "9mm", "magkind": "mag_pistol", "hold": "pistol", "auto": False, "rate": 0.16, "reload": 1.3,
+               "spread": (0.5, 3.0), "kick": 1.6, "muzzle": (0.06, 1.47, -0.68), "sound": "shot_pistol",
+               "dmg": 34, "hear": 32},
+    "revolver": {"cal": ".357", "internal": "cyl_revolver", "hold": "pistol", "auto": False, "rate": 0.42, "load": 0.5,
+                 "spread": (0.4, 3.2), "kick": 3.4, "muzzle": (0.06, 1.47, -0.7), "sound": "shot_revolver",
+                 "dmg": 62, "hear": 38},
+    "rifle": {"cal": "5.56", "magkind": "mag_rifle", "hold": "rifle", "auto": True, "rate": 0.1, "reload": 2.1,
+              "spread": (0.35, 3.5), "kick": 0.7, "muzzle": (0.14, 1.38, -0.97), "sound": "shot_rifle",
+              "dmg": 30, "hear": 46},
+    "carbine": {"cal": ".30c", "magkind": "mag_carbine", "hold": "rifle", "auto": False, "rate": 0.13, "reload": 1.8,
+                "spread": (0.35, 3.2), "kick": 1.1, "muzzle": (0.14, 1.38, -0.86), "sound": "shot_carbine",
+                "dmg": 42, "hear": 40},
+    "shotgun": {"cal": "12ga", "internal": "barrels_shotgun", "hold": "rifle", "auto": False, "rate": 0.28, "load": 0.9,
+                "spread": (0.6, 3.0), "kick": 5.0, "muzzle": (0.14, 1.38, -1.0), "sound": "shot_shotgun",
+                "dmg": 16, "pellets": 9, "pellet_spread": 3.0, "hear": 52},
+    "hunting": {"cal": ".308", "internal": "box_hunting", "hold": "rifle", "auto": False, "rate": 1.15, "load": 0.6,
+                "spread": (0.08, 3.5), "kick": 4.2, "muzzle": (0.14, 1.38, -1.06), "sound": "shot_hunting",
+                "dmg": 120, "hear": 60, "bolt": True},
 }
+AMMO_FOR = {"9mm": "ammo_pistol", "5.56": "ammo_rifle", ".357": "ammo_357", "12ga": "ammo_12ga", ".30c": "ammo_30c",
+            ".308": "ammo_308"}  # calibre -> the loose rounds' item
 RANGE = 120
 
 # ---- melee (two-handed for now: one swing animation, "swing_melee", for all of them) ----
@@ -41,11 +62,11 @@ RANGE = 120
 # stagger: seconds the zombie reels; targets: how many one swing can catch; crit: chance of a crit.
 MELEE = {
     "bat": {"dmg": 45, "reach": 2.0, "arc": 80, "time": 0.8, "push": 3.2, "stagger": 1.0, "targets": 2,
-            "crit": 0.15, "sound": "hit_blunt"},
+            "crit": 0.15, "sound": "hit_blunt", "door": 9},
     "crowbar": {"dmg": 35, "reach": 1.75, "arc": 64, "time": 0.6, "push": 1.8, "stagger": 0.6, "targets": 1,
-                "crit": 0.2, "sound": "hit_metal"},
+                "crit": 0.2, "sound": "hit_metal", "door": 14},
     "axe": {"dmg": 80, "reach": 1.9, "arc": 60, "time": 1.0, "push": 1.4, "stagger": 0.7, "targets": 1,
-            "crit": 0.2, "sound": "hit_chop"},
+            "crit": 0.2, "sound": "hit_chop", "door": 34},
 }
 SWING_LEN = 0.85            # the swing animation's length (build_models.py)
 SWING_HIT = 0.4             # the blow lands this far into it (the weapon passes straight out in front)
@@ -58,8 +79,15 @@ swing_hit = True            # the current swing's blow has been dealt
 # gun) are not in the grid.
 # icon: its tile in textures/items.png (tools/outbreak/make_items.py); heal: what using it does for you.
 ITEMS = {
-    "mag_pistol": {"name": "PISTOL MAG", "w": 1, "h": 1, "cap": 12, "gun": "pistol"},
-    "mag_rifle": {"name": "RIFLE MAG", "w": 1, "h": 2, "cap": 30, "gun": "rifle"},
+    "mag_pistol": {"name": "9MM PISTOL MAG", "w": 1, "h": 1, "cap": 15, "gun": "pistol", "cal": "9mm"},
+    "mag_pistol_ext": {"name": "EXTENDED 9MM MAG", "w": 1, "h": 2, "cap": 30, "gun": "pistol", "cal": "9mm",
+                       "desc": ("Twice the rounds.", "Sticks out a mile.")},
+    "mag_rifle": {"name": "5.56 RIFLE MAG", "w": 1, "h": 2, "cap": 30, "gun": "rifle", "cal": "5.56"},
+    "mag_carbine": {"name": "M1 CARBINE MAG", "w": 1, "h": 2, "cap": 15, "gun": "carbine", "cal": ".30c"},
+    # built into their guns: never in a bag
+    "cyl_revolver": {"name": "CYLINDER", "w": 1, "h": 1, "cap": 6, "gun": "revolver", "cal": ".357", "internal": True},
+    "barrels_shotgun": {"name": "BARRELS", "w": 1, "h": 1, "cap": 2, "gun": "shotgun", "cal": "12ga", "internal": True},
+    "box_hunting": {"name": "MAGAZINE", "w": 1, "h": 1, "cap": 5, "gun": "hunting", "cal": ".308", "internal": True},
     # consumables: "food" fills hunger, "drink" thirst, "heal" health; desc is shown by INSPECT
     "beans": {"name": "CANNED BEANS", "w": 1, "h": 1, "icon": 2, "food": 35, "verb": "ATE",
               "desc": ("A tin of baked beans.", "Still good. Probably.")},
@@ -93,14 +121,34 @@ ITEMS = {
     "pack60": {"name": "60L MOUNTAINEERING PACK", "w": 4, "h": 4, "icon": 21, "wear": "back", "parts": ("torso",),
                "storage": (8, 10), "desc": ("Huge, with a bedroll.", "Holds 8x10.")},
     # loose rounds: a stack of up to 30 in one cell; "rounds" is how many. Drop them on a magazine to load it.
-    "ammo_pistol": {"name": "9MM ROUNDS", "w": 1, "h": 1, "icon": 10, "stack": 30, "ammo": "pistol"},
-    "ammo_rifle": {"name": "5.56 ROUNDS", "w": 1, "h": 1, "icon": 11, "stack": 30, "ammo": "rifle"},
+    "ammo_pistol": {"name": "9MM ROUNDS", "w": 1, "h": 1, "icon": 10, "stack": 50, "ammo": "9mm",
+                    "desc": ("9x19mm Parabellum.", "For the pistol.")},
+    "ammo_rifle": {"name": "5.56 ROUNDS", "w": 1, "h": 1, "icon": 11, "stack": 30, "ammo": "5.56",
+                   "desc": ("5.56x45mm NATO.", "For the AR-15.")},
+    "ammo_357": {"name": ".357 MAGNUM ROUNDS", "w": 1, "h": 1, "icon": 26, "stack": 50, "ammo": ".357",
+                 "desc": (".357 Magnum.", "For the revolver.")},
+    "ammo_12ga": {"name": "12 GAUGE SHELLS", "w": 1, "h": 1, "icon": 27, "stack": 25, "ammo": "12ga",
+                  "desc": ("12 gauge buckshot.", "For the shotgun.")},
+    "ammo_30c": {"name": ".30 CARBINE ROUNDS", "w": 1, "h": 1, "icon": 28, "stack": 50, "ammo": ".30c",
+                 "desc": (".30 Carbine.", "For the M1 carbine.")},
+    "ammo_308": {"name": ".308 WIN ROUNDS", "w": 1, "h": 1, "icon": 29, "stack": 20, "ammo": ".308",
+                 "desc": (".308 Winchester.", "For the hunting rifle.")},
     # weapons: they lie flat (handle left); "slot" is where they're equipped. A gun item carries its "mag".
     "bat": {"name": "BASEBALL BAT", "w": 4, "h": 1, "icon": 12, "slot": "primary"},
     "axe": {"name": "FIRE AXE", "w": 4, "h": 2, "icon": 13, "slot": "primary"},
     "crowbar": {"name": "CROWBAR", "w": 3, "h": 1, "icon": 14, "slot": "primary"},
-    "pistol": {"name": "PISTOL", "w": 2, "h": 1, "icon": 15, "slot": "secondary"},
-    "rifle": {"name": "RIFLE", "w": 4, "h": 2, "icon": 16, "slot": "primary"},
+    "pistol": {"name": "9MM PISTOL", "w": 2, "h": 1, "icon": 15, "slot": "secondary",
+               "desc": ("Takes 9mm mags.", "15 rounds, or 30.")},
+    "rifle": {"name": "AR-15", "w": 4, "h": 2, "icon": 16, "slot": "primary",
+              "desc": ("Fully automatic.", "5.56, 30-round mags.")},
+    "revolver": {"name": ".357 REVOLVER", "w": 2, "h": 1, "icon": 22, "slot": "secondary",
+                 "desc": ("Six shots of .357.", "Loads a round at a time.")},
+    "shotgun": {"name": "DOUBLE BARREL", "w": 4, "h": 1, "icon": 23, "slot": "primary",
+                "desc": ("Two shells of 12 gauge.", "Loud. Very loud.")},
+    "carbine": {"name": "M1 CARBINE", "w": 4, "h": 1, "icon": 24, "slot": "primary",
+                "desc": ("Light, semi-automatic.", ".30 Carbine, 15-round mags.")},
+    "hunting": {"name": "HUNTING RIFLE", "w": 4, "h": 1, "icon": 25, "slot": "primary",
+                "desc": ("Bolt action, scoped.", "Five rounds of .308.")},
 }
 SLOT_KEY = {"primary": "1", "secondary": "2"}
 WEAR_SLOTS = ("top", "legs", "back")   # what you can wear, shown on the character screen (C)
@@ -157,6 +205,7 @@ DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, 
 
 def _init():
     global px, py, pz, yaw, GX0, GZ0, GNX, GNZ, hunger, thirst
+    psx(warp=0, wobble=0)  # no PSX texture warping or vertex wobble: steadier to look around in
     s = map_thing("player_start")
     if s:
         px, pz, yaw = s.x, s.z, s.yaw
@@ -177,7 +226,9 @@ def _init():
     load_nav()
     load_map_labels()
     load_containers()
+    load_doors()
     load_places()
+    seed_horde()
     populate(True)
     if DEBUG_MAP:
         toggle_map()
@@ -232,7 +283,8 @@ def new_item(kind, rounds=None):
     full = d.get("cap", d.get("stack", 0))
     it = {"kind": kind, "x": 0, "y": 0, "rot": False, "rounds": full if rounds is None else rounds}
     if kind in GUNS:
-        it["mag"] = None
+        inner = GUNS[kind].get("internal")
+        it["mag"] = new_item(inner, 0) if inner else None
     if "pocket" in d or "storage" in d:
         it["items"] = []
     return it
@@ -382,12 +434,33 @@ def swap_mag(gun):
 
 
 def ammo_in_bag(gun):
-    n = m = 0
+    """(rounds in magazines for this gun, how many magazines, loose rounds of its calibre) you carry."""
+    n = m = loose = 0
+    cal = GUNS[gun]["cal"]
     for it in carried():
-        if ITEMS[it["kind"]].get("gun") == gun:
+        d = ITEMS[it["kind"]]
+        if d.get("gun") == gun:
             n += it["rounds"]
             m += 1
-    return n, m
+        elif d.get("ammo") == cal:
+            loose += it["rounds"]
+    return n, m, loose
+
+
+def load_round(gun):
+    """One loose round from the bag into a gun with a built-in magazine. False if there's no room or none."""
+    m = gun["mag"]
+    if m["rounds"] >= ITEMS[m["kind"]]["cap"]:
+        return False
+    cal = GUNS[gun["kind"]]["cal"]
+    for it in carried():
+        if ITEMS[it["kind"]].get("ammo") == cal and it["rounds"] > 0:
+            it["rounds"] -= 1
+            m["rounds"] += 1
+            if it["rounds"] == 0:  # the last of the stack
+                grid_of(it)["items"].remove(it)
+            return True
+    return False
 
 
 def toggle_inventory():
@@ -646,9 +719,9 @@ def draw_menu(mx, my):
 
 # ---- rounds: loading magazines, emptying them, stacking ----
 def gun_of(it):
-    """Which gun's rounds this holds (magazines and loose rounds), or None."""
+    """The calibre this holds (magazines and loose rounds), or None."""
     d = ITEMS[it["kind"]]
-    return d.get("gun") or d.get("ammo")
+    return d.get("cal") or d.get("ammo")
 
 
 def room_in(it):
@@ -672,7 +745,7 @@ def empty_mag(mag):
     if not mag["rounds"]:
         say("ALREADY EMPTY")
         return
-    kind = "ammo_" + ITEMS[mag["kind"]]["gun"]
+    kind = AMMO_FOR[ITEMS[mag["kind"]]["cal"]]
     for it in carried():
         if it["kind"] == kind and mag["rounds"]:
             combine(mag, it)
@@ -696,17 +769,23 @@ CONTAINER_NAME = {"cupboard": "CUPBOARD", "fridge": "FRIDGE", "drawers": "DRAWER
 LOOT = {
     "cupboard": [("daypack", 0.08, 1), ("pack30", 0.04, 1), ("bottle_empty", 0.2, 1), ("bat", 0.04, 1),
                  ("crowbar", 0.03, 1), ("beans", 0.5, 3), ("chips", 0.35, 2), ("water", 0.25, 2),
-                 ("pills", 0.08, 1), ("bandage", 0.06, 1)],
+                 ("pills", 0.08, 1), ("bandage", 0.06, 1),
+                 ("shotgun", 0.012, 1), ("hunting", 0.008, 1), ("ammo_12ga", 0.03, 1), ("ammo_308", 0.015, 1)],  # rare
     "fridge": [("water", 0.55, 3), ("beans", 0.2, 1), ("chips", 0.15, 1)],
     "drawers": [("daypack", 0.06, 1), ("crowbar", 0.03, 1), ("tshirt", 0.45, 2), ("tshirt_white", 0.3, 1), ("hoodie", 0.3, 1), ("jeans", 0.35, 1), ("bandage", 0.12, 1), ("pills", 0.08, 1),
-                ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1)],
-    "gun_locker": [("pack60", 0.06, 1), ("pack30", 0.08, 1), ("rifle", 0.25, 1), ("pistol", 0.45, 1), ("mag_pistol", 0.6, 2), ("mag_rifle", 0.45, 2),
-                   ("ammo_pistol", 0.6, 3), ("ammo_rifle", 0.5, 3), ("bandage", 0.25, 1), ("axe", 0.08, 1),
+                ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1),
+                ("pistol", 0.012, 1), ("revolver", 0.012, 1), ("ammo_357", 0.03, 1)],  # a gun in the sock drawer: rare
+    "gun_locker": [("pack60", 0.06, 1), ("pack30", 0.08, 1), ("rifle", 0.15, 1), ("pistol", 0.3, 1), ("revolver", 0.2, 1),
+                   ("shotgun", 0.2, 1), ("carbine", 0.12, 1), ("hunting", 0.15, 1),
+                   ("mag_pistol", 0.5, 2), ("mag_pistol_ext", 0.08, 1), ("mag_rifle", 0.35, 2), ("mag_carbine", 0.25, 2),
+                   ("ammo_pistol", 0.5, 2), ("ammo_rifle", 0.35, 2), ("ammo_357", 0.35, 2), ("ammo_12ga", 0.4, 2),
+                   ("ammo_30c", 0.25, 2), ("ammo_308", 0.3, 2), ("bandage", 0.25, 1), ("axe", 0.08, 1),
                    ("crowbar", 0.08, 1)],
     "shelf": [("pack60", 0.03, 1), ("pack30", 0.05, 1), ("daypack", 0.06, 1), ("bottle_empty", 0.2, 2), ("bat", 0.05, 1), ("crowbar", 0.05, 1), ("axe", 0.03, 1), ("beans", 0.4, 4), ("chips", 0.4, 4), ("water", 0.35, 3), ("bandage", 0.15, 2), ("pills", 0.12, 2)],
-    "desk": [("daypack", 0.05, 1), ("bottle_empty", 0.15, 1), ("chips", 0.3, 1), ("water", 0.3, 1), ("pills", 0.15, 1), ("bandage", 0.05, 1), ("ammo_pistol", 0.03, 1)],
+    "desk": [("daypack", 0.05, 1), ("bottle_empty", 0.15, 1), ("chips", 0.3, 1), ("water", 0.3, 1), ("pills", 0.15, 1), ("bandage", 0.05, 1), ("ammo_pistol", 0.03, 1),
+             ("revolver", 0.006, 1)],
     "body": [("bottle_empty", 0.06, 1), ("chips", 0.12, 1), ("beans", 0.08, 1), ("water", 0.1, 1), ("pills", 0.08, 1), ("bandage", 0.08, 1),
-             ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1)],
+             ("mag_pistol", 0.04, 1), ("ammo_pistol", 0.06, 1), ("ammo_357", 0.03, 1), ("ammo_12ga", 0.03, 1)],
 }
 containers = []             # {"kind", "x", "y", "z", "yaw", "items" (None until opened)}
 sinks = []                  # {"kind": "sink", "x", "y", "z", "yaw", "works"}: some still have water
@@ -746,6 +825,254 @@ def use_sink(sk):
     sfx("water", vol=0.7)
 
 
+# ---------------------------------------------------------------- doors and windows
+# Every outside doorway has a pair of leaves. build_map.py makes each pair twice, shut across the doorway and
+# swung open into the building, and map_show() shows one pair or the other. Some doors are locked: break one
+# down with a melee weapon, or pry it open with a crowbar in your hands. A zombie that's after you and walks
+# into a shut door bangs on it until it gives. Glass breaks to a blow or a bullet, and that carries; a broken
+# window can be climbed through.
+doors = []      # {"kind": "door", "x", "y", "z", "yaw" (faces out), "w", "shut": [brush, brush], "open": [...],
+                #  "state": "shut" / "open" / "broken", "locked", "known" (you've tried it), "hp"}
+windows = []    # {"kind": "window", "x", "y" (the sill), "z", "yaw" (0: runs along x), "w", "glass", "broken"}
+dw_cells = {}   # (4 m cell x, z) -> the doors and windows there
+DW_CELL = 4.0
+DOOR_LOCKED = 0.35          # the chance a door is locked
+DOOR_HP = 100.0
+ZOMBIE_BANG = 4.0           # what one zombie's blow does to a door
+GLASS_HEARING = 24          # metres breaking glass carries
+DOOR_HEARING = 12           # bashing at a door
+climb = None                # climbing through a window: (start, from x, y, z, to x, y, z, over y)
+CLIMB_TIME = 0.8
+
+
+def load_doors():
+    for th in map_things("door"):
+        f = th.name.split(",")
+        dr = {"kind": "door", "x": th.x, "y": th.y, "z": th.z, "yaw": th.yaw, "w": float(f[4]),
+              "shut": [int(f[0]), int(f[1])], "open": [int(f[2]), int(f[3])]}
+        doors.append(dr)
+        file_dw(dr)
+    for th in map_things("window"):
+        f = th.name.split(",")
+        wd = {"kind": "window", "x": th.x, "y": th.y, "z": th.z, "yaw": th.yaw, "w": float(f[1]), "glass": int(f[0])}
+        windows.append(wd)
+        file_dw(wd)
+    reset_doors()
+
+
+def file_dw(o):
+    key = (int(o["x"] // DW_CELL), int(o["z"] // DW_CELL))
+    if key not in dw_cells:
+        dw_cells[key] = []
+    dw_cells[key].append(o)
+
+
+def dw_near(x, z):
+    """The doors and windows in the cells around (x, z): everything within 4 m, and some more."""
+    out = []
+    cx, cz = int(x // DW_CELL), int(z // DW_CELL)
+    for i in (cx - 1, cx, cx + 1):
+        for j in (cz - 1, cz, cz + 1):
+            lst = dw_cells.get((i, j))
+            if lst:
+                out.extend(lst)
+    return out
+
+
+def reset_doors():
+    for dr in doors:
+        set_door(dr, "shut")
+        dr["locked"] = rnd() < DOOR_LOCKED
+        dr["known"] = False
+        dr["hp"] = DOOR_HP
+    for wd in windows:
+        wd["broken"] = False
+        map_show(wd["glass"], True)
+
+
+def set_door(dr, state):
+    dr["state"] = state
+    for i in dr["shut"]:
+        map_show(i, state == "shut")
+    for i in dr["open"]:
+        map_show(i, state == "open")
+
+
+def frame_of(o):
+    """A door or window's directions: (along the opening x, z, out through it x, z)."""
+    r = math.radians(o["yaw"])
+    return math.cos(r), math.sin(r), math.sin(r), math.cos(r)
+
+
+def local(o, x, z):
+    """Where (x, z) is from a door or window: (along the opening, out through it)."""
+    ax, az, nx, nz = frame_of(o)
+    dx, dz = x - o["x"], z - o["z"]
+    return dx * ax + dz * az, dx * nx + dz * nz
+
+
+def loudness(x, z):
+    """How loud something at (x, z) sounds to you."""
+    return max(0.12, 1 - math.sqrt((x - px) ** 2 + (z - pz) ** 2) / 40)
+
+
+def use_door(dr):
+    """E at a door: open it or shut it, or find it's locked (a crowbar in your hands pries it)."""
+    if dr["state"] == "open":
+        if swing_door(dr, "shut"):
+            sfx("door_shut", vol=0.7)
+        return
+    if dr["locked"]:
+        dr["known"] = True
+        if weapon == "crowbar":
+            if swing_door(dr, "open"):
+                dr["locked"] = False
+                sfx("hit_metal", vol=0.8)
+                sfx("door_open")
+                noise(dr["x"], dr["z"], DOOR_HEARING)
+                say("PRIED IT OPEN")
+        else:
+            sfx("locked", vol=0.7)
+            say("IT'S LOCKED")
+        return
+    if swing_door(dr, "open"):
+        sfx("door_open")
+
+
+def swing_door(dr, state):
+    """Open or shut it, unless the leaves would swing into you or a zombie."""
+    old = dr["state"]
+    near = [zb for zb in zombies if abs(zb["x"] - dr["x"]) < 2.5 and abs(zb["z"] - dr["z"]) < 2.5
+            and not zombie_blocked(zb["x"], zb["y"], zb["z"])]
+    was = blocked(px, py, pz)
+    set_door(dr, state)
+    stuck = not was and blocked(px, py, pz)
+    for zb in near:
+        if zombie_blocked(zb["x"], zb["y"], zb["z"]):
+            stuck = True
+    if stuck:
+        set_door(dr, old)
+        say("SOMETHING'S IN THE WAY")
+        return False
+    return True
+
+
+def hurt_door(dr, dmg, by_zombie=False):
+    """A blow to a shut door. At 0 it gives way."""
+    if dr["state"] != "shut":
+        return
+    dr["hp"] -= dmg
+    v = loudness(dr["x"], dr["z"])
+    if dr["hp"] > 0:
+        sfx("door_bang", vol=v)
+        return
+    set_door(dr, "broken")
+    dr["locked"] = False
+    sfx("door_break", vol=v)
+    burst("impact", dr["x"], dr["y"] + 1.0, dr["z"], s=1.6)
+    if not by_zombie:
+        say("THE DOOR GIVES WAY")
+    elif v > 0.6:
+        say("THEY'VE BROKEN THE DOOR DOWN")
+
+
+def break_window(wd):
+    wd["broken"] = True
+    map_show(wd["glass"], False)
+    v = loudness(wd["x"], wd["z"])
+    sfx("glass", vol=v)
+    sfx("glass_tink", vol=v * 0.6)
+    burst("glass", wd["x"], wd["y"] + 0.6, wd["z"])
+    noise(wd["x"], wd["z"], GLASS_HEARING)
+
+
+def struck(reach):
+    """The shut door or whole window straight ahead of you within reach (nothing in between), or None."""
+    best, bs = None, reach
+    ey = py + 1.3
+    for da in (0, -18, 18):
+        r = math.radians(body_yaw + da)
+        fx, fz = math.sin(r), -math.cos(r)
+        for o in dw_near(px, pz):
+            if (o["kind"] == "door" and o["state"] != "shut") or (o["kind"] == "window" and o["broken"]):
+                continue
+            top = o["y"] + (2.15 if o["kind"] == "door" else 1.2)
+            if not (o["y"] < ey < top):
+                continue
+            a0, n0 = local(o, px, pz)
+            ax, az, nx, nz = frame_of(o)
+            dn = fx * nx + fz * nz
+            if abs(dn) < 0.2:
+                continue
+            s_ = -n0 / dn
+            if not (0 < s_ < bs):
+                continue
+            if abs(a0 + (fx * ax + fz * az) * s_) > o["w"] / 2 + 0.05:
+                continue
+            h = raycast(px, ey, pz, fx, 0, fz, s_ + 0.2)
+            if h and h.dist < s_ - 0.12:  # a wall or something in the way first
+                continue
+            best, bs = o, s_
+    return best
+
+
+def pane_at(x, y, z):
+    """The whole window or shut door a bullet stopped on at (x, y, z), or None."""
+    for o in dw_near(x, z):
+        if o["kind"] == "window" and not o["broken"]:
+            a, n = local(o, x, z)
+            if abs(n) < 0.08 and abs(a) < o["w"] / 2 + 0.02 and o["y"] - 0.02 < y < o["y"] + 1.22:
+                return o
+        elif o["kind"] == "door" and o["state"] == "shut":
+            a, n = local(o, x, z)
+            if abs(n) < 0.1 and abs(a) < o["w"] / 2 + 0.02 and o["y"] < y < o["y"] + 2.2:
+                return o
+    return None
+
+
+def door_in_way(x, z):
+    """A shut door a zombie at (x, z) is up against, or None."""
+    for o in dw_near(x, z):
+        if o["kind"] == "door" and o["state"] == "shut":
+            a, n = local(o, x, z)
+            if abs(a) < o["w"] / 2 + 0.2 and abs(n) < 0.8:
+                return o
+    return None
+
+
+def start_climb(wd):
+    """Over the sill of a broken window to the other side."""
+    global climb, body_yaw
+    a, n = local(wd, px, pz)
+    ax, az, nx, nz = frame_of(wd)
+    side = -1 if n > 0 else 1
+    a = max(-wd["w"] / 2 + 0.25, min(wd["w"] / 2 - 0.25, a)) if wd["w"] > 0.5 else 0.0
+    tx, tz = wd["x"] + ax * a + nx * side * 0.8, wd["z"] + az * a + nz * side * 0.8
+    f = map_floor(tx, tz, wd["y"] + 0.3)
+    ty = f if f is not None else py
+    if blocked(tx, ty, tz):
+        say("NO ROOM ON THE OTHER SIDE")
+        return
+    climb = (t(), px, py, pz, tx, ty, tz, wd["y"] + 0.15)
+    body_yaw = math.degrees(math.atan2(tx - px, -(tz - pz)))
+    sfx("open", vol=0.4)
+
+
+def climb_update():
+    """Partway over the sill: up, across and down."""
+    global climb, px, py, pz, vy
+    k = (t() - climb[0]) / CLIMB_TIME
+    if k >= 1:
+        px, py, pz = climb[4], climb[5], climb[6]
+        vy, climb = 0.0, None
+        return
+    e = k * k * (3 - 2 * k)
+    px = climb[1] + (climb[4] - climb[1]) * e
+    pz = climb[3] + (climb[6] - climb[3]) * e
+    base = climb[2] + (climb[5] - climb[2]) * e
+    py = base + max(0.0, climb[7] - base) * math.sin(k * math.pi)
+
+
 def roll_loot(kind):
     items = []
     g = {"items": items, "w": CONTAINER_SIZE[kind][0], "h": CONTAINER_SIZE[kind][1]}
@@ -760,8 +1087,11 @@ def roll_loot(kind):
                 else:
                     n = None
                 it = new_item(name, min(n, d.get("cap", d.get("stack", 0))) if n is not None else None)
-                if name in GUNS and rnd() < 0.5:  # a gun: sometimes with a magazine in it
-                    it["mag"] = new_item("mag_" + name, int(ITEMS["mag_" + name]["cap"] * rnd()))
+                if name in GUNS and "internal" in GUNS[name]:  # loaded with what was left in it
+                    it["mag"]["rounds"] = int((ITEMS[it["mag"]["kind"]]["cap"] + 1) * rnd() * 0.8)
+                elif name in GUNS and rnd() < 0.5:  # a gun: sometimes with a magazine in it
+                    mk = GUNS[name]["magkind"]
+                    it["mag"] = new_item(mk, int(ITEMS[mk]["cap"] * rnd()))
                 put_in(it, g)
     return items
 
@@ -781,6 +1111,13 @@ def find_nearby():
         d = math.sqrt((c["x"] - px) ** 2 + (c["z"] - pz) ** 2)
         if d < bd and d < 1.6:
             best, bd = c, d
+    for o in dw_near(px, pz):
+        if (o["kind"] == "door" and o["state"] == "broken") or (o["kind"] == "window" and not o["broken"]):
+            continue
+        a, n = local(o, px, pz)
+        d = math.sqrt(max(0.0, abs(a) - o["w"] / 2) ** 2 + n * n)
+        if d < bd and abs(py - o["y"]) < 1.2 and d < (1.6 if o["kind"] == "door" else 1.2):
+            best, bd = o, d
     return best
 
 
@@ -812,7 +1149,8 @@ def mag_cell(slot):
     if not w or w["kind"] not in GUNS:
         return None
     x, y, _, _ = slot_box(slot)
-    m = ITEMS["mag_" + w["kind"]]
+    g = GUNS[w["kind"]]
+    m = ITEMS[w["mag"]["kind"] if w["mag"] else (g.get("magkind") or g["internal"])]  # sized to what's in it
     return x + GUN_W + 6, y, m["w"] * CELL, m["h"] * CELL
 
 
@@ -935,7 +1273,7 @@ def inventory_update():
         elif not looting:
             for slot, _, _, _ in SLOTS:
                 c, w = mag_cell(slot), equip.get(slot)
-                if c and w["mag"] and inside(mx, my, c):
+                if c and w["mag"] and inside(mx, my, c) and not ITEMS[w["mag"]["kind"]].get("internal"):
                     held = {"item": w["mag"], "from": "mag:" + slot, "gx": 0, "gy": 0}
                     w["mag"] = None
                     break
@@ -1047,6 +1385,27 @@ def draw_item(it, x, y, w, h):
         r(cx - 1, 14, 8, 3, 0x24262c)
         if it["rounds"]:
             r(cx + 1, 3, 4, 2, 0xd4a640)
+    elif kind == "mag_pistol_ext":  # the pistol mag, twice as long
+        cx = lw // 2 - 3
+        r(cx, 5, 6, 28, 0x3a3d44)
+        r(cx + 1, 6, 1, 26, 0x50545c)
+        r(cx - 1, 32, 8, 3, 0x24262c)
+        if it["rounds"]:
+            r(cx + 1, 3, 4, 2, 0xd4a640)
+    elif kind == "mag_carbine":  # short and straight
+        cx = lw // 2 - 3
+        r(cx, 5, 7, 22, 0x34373e)
+        r(cx + 1, 6, 1, 20, 0x4a4e56)
+        r(cx - 1, 26, 9, 3, 0x202228)
+        if it["rounds"]:
+            r(cx + 1, 3, 5, 2, 0xd4a640)
+    elif d.get("internal"):  # a gun's own magazine: a dot for each round it holds, brass when loaded
+        cap = d["cap"]
+        cols = 3 if cap > 2 else cap
+        for i in range(cap):
+            bx, by = 3 + (i % cols) * 5, 4 + (i // cols) * 6
+            r(bx, by, 4, 5, 0xd4a640 if i < it["rounds"] else 0x2a2c30)
+        return
     elif kind == "mag_rifle":
         # a curved magazine: steps that lean forward as they go down
         for i in range(6):
@@ -1396,9 +1755,31 @@ def fire(g):
     m["rounds"] -= 1
     next_shot = t() + g["rate"]
     spread = g["spread"][0 if mouse_btn(1) else 1] + (1.5 if speed > 0.5 else 0)
-    # the bullet leaves the muzzle and flies at the crosshair point (plus a little spread)
-    tx, ty, tz = crosshair_point(yaw + (rnd() * 2 - 1) * spread, pitch + (rnd() * 2 - 1) * spread)
+    # where this shot goes (plus a little spread); a shotgun's pellets each scatter about it
+    ay = yaw + (rnd() * 2 - 1) * spread
+    ap = pitch + (rnd() * 2 - 1) * spread
     mx, my, mz = muzzle_pos(g)
+    ps = g.get("pellet_spread", 0)
+    for _ in range(g.get("pellets", 1)):
+        tx, ty, tz = crosshair_point(ay + (rnd() * 2 - 1) * ps, ap + (rnd() * 2 - 1) * ps)
+        shoot_ray(g, mx, my, mz, tx, ty, tz)
+    hear(weapon)
+    sfx(g["sound"])
+    sfx(g["sound"] + "_boom", vol=0.8)
+    if g.get("bolt"):
+        sfx("bolt", vol=0.5)
+    elif "internal" not in g:
+        sfx("shell", vol=0.35)
+    burst("muzzle", mx, my, mz, yaw=body_yaw)
+    # recoil
+    k = g["kick"] * (0.7 + rnd() * 0.6)
+    pitch = min(40, pitch + k)
+    kick_back += k * 0.8
+    yaw += (rnd() * 2 - 1) * g["kick"] * 0.4
+
+
+def shoot_ray(g, mx, my, mz, tx, ty, tz):
+    """One bullet or pellet from the muzzle towards (tx, ty, tz): what it hits, and its tracer."""
     vx, vy_, vz = tx - mx, ty - my, tz - mz
     dist = math.sqrt(vx * vx + vy_ * vy_ + vz * vz)
     hx, hy, hz, n = tx, ty, tz, None
@@ -1424,18 +1805,17 @@ def fire(g):
         s, zb, head = zh
         hx, hy, hz, n, flesh = mx + vx / dist * s, my + vy_ / dist * s, mz + vz / dist * s, None, True
         corpse_hit = None
-        hurt_zombie(zb, DAMAGE[weapon], head, vx, vz)
-    hear(weapon)
-    sfx(g["sound"])
-    sfx(g["sound"] + "_boom", vol=0.8)
-    sfx("shell", vol=0.35)
-    burst("muzzle", mx, my, mz, yaw=body_yaw)
+        if zb["hp"] > 0:  # (another pellet may have finished it already)
+            hurt_zombie(zb, g["dmg"], head, vx, vz)
+    if not flesh and n is not None and h and hd > h.dist - 0.05:
+        o = pane_at(hx, hy, hz)
+        if o is not None:
+            if o["kind"] == "window":
+                break_window(o)
+                n = None  # no hole left hanging where the glass was
+            else:
+                hurt_door(o, g["dmg"] * 0.35)
     tracers.append([mx, my, mz, hx, hy, hz, t(), n, flesh])
-    # recoil
-    k = g["kick"] * (0.7 + rnd() * 0.6)
-    pitch = min(40, pitch + k)
-    kick_back += k * 0.8
-    yaw += (rnd() * 2 - 1) * g["kick"] * 0.4
 
 
 def add_hole(x, y, z, n):
@@ -1492,12 +1872,18 @@ def draw_shots():
 # half second the distance from each spot to you is worked out, and a zombie heads for whichever linked spot
 # is closest to you. When it can see you close by it just walks straight at you.
 ZOMBIE_MODELS = ("zombie_a", "zombie_b", "zombie_c")
-ZOMBIES_NEAR = 14           # how many to keep around you
+# Zombies far from you sleep: all that's kept of one is where it is (HX, HZ), a few bytes instead of a whole
+# zombie, so the neighbourhood can hold hundreds. Come within ACTIVE_R and it wakes on the nearest nav spot;
+# wander off past SLEEP_R while it isn't after you and it sleeps again. A noise draws sleeping ones towards
+# it (HT, a metre a second, straight), and they wake already looking for you.
+HORDE = 600                 # zombies in the whole neighbourhood at the start
+ACTIVE_R, SLEEP_R = 60, 80
+ACTIVE_MAX = 80             # at most this many awake at once (more if they get close)
+START_CLEAR = 30            # none start this close to where you do
+HX, HZ, HT = [], [], []     # sleeping zombies: x, z, and the (x, z) of a noise they're heading for, or None
 ZOMBIE_R = 0.3
 ZOMBIE_HP = 100
 SIGHT, SIGHT_CONE = 24, 70  # metres, and degrees either side of where it faces
-HEARING = {"pistol": 32, "rifle": 46}
-DAMAGE = {"pistol": 34, "rifle": 30}   # body shot; head shots do three times as much
 MELEE_HEARING = 9           # metres a melee hit carries
 BITE = 15                   # damage to you per hit
 zombies = []                # dicts, see spawn_zombie
@@ -1508,6 +1894,7 @@ NAVX, NAVZ, NAVL = [], [], []   # nav spots and their links
 nav_cells = {}              # (cell x, cell z) -> spot indexes, 8 m cells
 nav_dist = {}               # spot -> walking distance to the player (only spots within reach)
 nav_time = 0.0
+zframe = 0                  # frames counted, to share out the far zombies' turns
 NAV_CELL = 8.0
 FAR = 1e9
 
@@ -1596,34 +1983,91 @@ def spawn_zombie(k):
         "speed": 0.8 + rnd() * 0.5, "moving": 0.0, "walk_t": rnd() * 2, "phase": rnd() * 5,
         "node": k, "aware": 0.0, "see": False, "think": t() + rnd() * 0.3, "attack": -10.0, "hit_done": True,
         "flinch": 0.0, "groan": t() + 2 + rnd() * 8, "pause": 0.0, "last_x": x, "last_z": z, "stuck_t": t(),
-        "stun": 0.0, "kx": 0.0, "kz": 0.0,  # knocked back by a melee hit: reels until "stun", sliding at kx, kz
+        "stun": 0.0, "kx": 0.0, "kz": 0.0, "door": None,  # knocked back by a melee hit: reels until "stun", sliding at kx, kz
         "items": roll_loot("body"),  # what's in its pockets: only found by searching the body
     })
 
 
-def populate(first=False):
-    """Keep about ZOMBIES_NEAR around: let far-off ones go, and bring new ones in out of sight."""
-    global zombies
-    zombies = [zb for zb in zombies if zb["aware"] > t() or (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 < 95 * 95]
+def seed_horde():
+    """Scatter the neighbourhood's zombies over the nav spots, asleep, none right by the start."""
+    HX.clear()
+    HZ.clear()
+    HT.clear()
     tries = 0
-    while len(zombies) < ZOMBIES_NEAR and tries < 40 and NAVX:
+    while len(HX) < HORDE and tries < HORDE * 4 and NAVX:
         tries += 1
         k = int(rnd() * len(NAVX)) % len(NAVX)
-        d = math.sqrt((NAVX[k] - px) ** 2 + (NAVZ[k] - pz) ** 2)
-        lo = 22 if first else 40
-        if not (lo < d < 75):
+        if (NAVX[k] - px) ** 2 + (NAVZ[k] - pz) ** 2 < START_CLEAR * START_CLEAR:
             continue
-        if d < 55 and sees(px, py + 1.5, pz, NAVX[k], 1.5, NAVZ[k]):
-            continue  # don't pop into view
-        spawn_zombie(k)
+        HX.append(NAVX[k])
+        HZ.append(NAVZ[k])
+        HT.append(None)
+
+
+def populate(first=False):
+    """Once a second: far-off zombies that aren't after you sleep, sleeping ones drift towards noises, and
+    the ones that come within ACTIVE_R wake up."""
+    global zombies
+    now = t()
+    keep = []
+    for zb in zombies:
+        if zb["aware"] <= now and (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 > SLEEP_R * SLEEP_R:
+            HX.append(zb["x"])
+            HZ.append(zb["z"])
+            HT.append(None)
+        else:
+            keep.append(zb)
+    zombies = keep
+    i = 0
+    while i < len(HX):
+        tg = HT[i]
+        if tg is not None:
+            dx, dz = tg[0] - HX[i], tg[1] - HZ[i]
+            L = math.sqrt(dx * dx + dz * dz)
+            nx, nz = HX[i] + dx / L, HZ[i] + dz / L
+            if L < 4:
+                HT[i] = None
+            elif (nx - px) ** 2 + (nz - pz) ** 2 > (ACTIVE_R - 5) ** 2:  # it waits out there to wake,
+                HX[i], HZ[i] = nx, nz                                    # rather than waking in your face
+        d2 = (HX[i] - px) ** 2 + (HZ[i] - pz) ** 2
+        if d2 < ACTIVE_R * ACTIVE_R and (len(zombies) < ACTIVE_MAX or d2 < 30 * 30):
+            wake(i)  # the last one moves into slot i
+        else:
+            i += 1
+
+
+def wake(i):
+    """Sleeping zombie i becomes a whole zombie on the nav spot nearest it."""
+    x, z, tg = HX[i], HZ[i], HT[i]
+    HX[i], HZ[i], HT[i] = HX[-1], HZ[-1], HT[-1]
+    HX.pop()
+    HZ.pop()
+    HT.pop()
+    near = nav_near(x, z, 10)
+    if not near:
+        return
+    spawn_zombie(near[0][1])
+    if tg is not None:
+        zombies[-1]["aware"] = t() + 12
 
 
 def hear(gun):
     """A gunshot: everything within earshot knows where you are for a while."""
-    r = HEARING[gun]
+    noise(px, pz, GUNS[gun]["hear"], 14)
+
+
+def noise(x, z, r, secs=10):
+    """Something loud at (x, z): zombies within r come for you, and sleeping ones twice as far off drift closer."""
+    now = t()
     for zb in zombies:
-        if (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 < r * r:
-            zb["aware"] = max(zb["aware"], t() + 14)
+        if (zb["x"] - x) ** 2 + (zb["z"] - z) ** 2 < r * r:
+            if zb["aware"] < now:
+                zb["node"] = None  # it was wandering: find a new way
+            zb["aware"] = max(zb["aware"], now + secs)
+    r2 = 4 * r * r
+    for i in range(len(HX)):
+        if (HX[i] - x) ** 2 + (HZ[i] - z) ** 2 < r2:
+            HT[i] = (x, z)
 
 
 def pick_node(zb):
@@ -1659,7 +2103,7 @@ def zombie_blocked(x, y, z):
 
 
 def update_zombies(d):
-    global hp, hurt_t, nav_time
+    global hp, hurt_t, nav_time, zframe
     now = t()
     alive = dead_t == 0
     chasing = False
@@ -1670,10 +2114,27 @@ def update_zombies(d):
     if alive and now >= nav_time and chasing:
         update_nav_dist()
         nav_time = now + 0.5
+    # who's where, by the metre: zombies only need to keep out of the way of the ones right next to them
+    grid = {}
     for zb in zombies:
+        key = int(zb["x"] // 1) * 100000 + int(zb["z"] // 1)
+        if key in grid:
+            grid[key].append(zb)
+        else:
+            grid[key] = [zb]
+    zframe += 1
+    d0 = d
+    for zi, zb in enumerate(zombies):
         x, z = zb["x"], zb["z"]
         dx, dz = px - x, pz - z
         dist = math.sqrt(dx * dx + dz * dz)
+        # far off and not after you: moves every third frame (three frames' worth)
+        if dist > 35 and zb["aware"] <= now and now >= zb["stun"]:
+            if (zframe + zi) % 3:
+                continue
+            d = d0 * 3
+        else:
+            d = d0
         # look and listen a few times a second
         if now >= zb["think"]:
             zb["think"] = now + 0.25 + rnd() * 0.1
@@ -1705,19 +2166,33 @@ def update_zombies(d):
         if now - zb["attack"] < 1.0:
             if not zb["hit_done"] and now - zb["attack"] > 0.45:
                 zb["hit_done"] = True
-                if alive and dist < 1.5:
+                if zb["door"] is not None:  # banging on a door, not you
+                    hurt_door(zb["door"], ZOMBIE_BANG, True)
+                    zb["door"] = None
+                    if alive and dist < 14:  # it can hear you in there
+                        zb["aware"] = max(zb["aware"], now + 6)
+                elif alive and dist < 1.5:
                     hp -= BITE
                     hurt_t = now
                     sfx("hurt")
                     if hp <= 0:
                         die()
-            zb["yaw"] += turn_towards(zb["yaw"], math.degrees(math.atan2(dx, -dz)), 120 * d)
+            if zb["door"] is not None:
+                tdx, tdz = zb["door"]["x"] - x, zb["door"]["z"] - z
+            else:
+                tdx, tdz = dx, dz
+            zb["yaw"] += turn_towards(zb["yaw"], math.degrees(math.atan2(tdx, -tdz)), 120 * d)
             zb["moving"] = 0.0
             continue
         if aware and dist < 1.15 and zb["see"] and now - zb["attack"] > 1.7:  # a moment to recover between swipes
             zb["attack"], zb["hit_done"] = now, False
             sfx("zswipe", vol=0.7)
             continue
+        if aware and zb["moving"] < 0.3 and now - zb["attack"] > 1.4:  # up against a shut door: bang on it
+            dr = door_in_way(x, z)
+            if dr is not None:
+                zb["attack"], zb["hit_done"], zb["door"] = now, False, dr
+                continue
         # where to walk
         tx = tz = None
         if aware and zb["see"] and dist < 14:
@@ -1747,14 +2222,20 @@ def update_zombies(d):
                 step = want * d
                 nx, nz = x + fx * step, z + fz * step
                 # keep out of each other's way, and off the player
-                for o in zombies:
-                    if o is not zb:
-                        ox, oz = nx - o["x"], nz - o["z"]
-                        q = ox * ox + oz * oz
-                        if 0.0001 < q < 0.36:
-                            s = (0.6 - math.sqrt(q)) * 0.5
-                            nx += ox / math.sqrt(q) * s
-                            nz += oz / math.sqrt(q) * s
+                gx, gz = int(nx // 1), int(nz // 1)
+                for gi in (gx - 1, gx, gx + 1):
+                    for gj in (gz - 1, gz, gz + 1):
+                        cell = grid.get(gi * 100000 + gj)
+                        if cell is None:
+                            continue
+                        for o in cell:
+                            if o is not zb:
+                                ox, oz = nx - o["x"], nz - o["z"]
+                                q = ox * ox + oz * oz
+                                if 0.0001 < q < 0.36:
+                                    s = (0.6 - math.sqrt(q)) * 0.5
+                                    nx += ox / math.sqrt(q) * s
+                                    nz += oz / math.sqrt(q) * s
                 if alive and (nx - px) ** 2 + (nz - pz) ** 2 < 0.75 * 0.75:
                     nx, nz = x, z
                 if not zombie_blocked(nx, zb["y"], z):
@@ -1837,9 +2318,16 @@ def melee_blow(m):
             zb["attack"], zb["hit_done"] = -10.0, True
     if n:
         sfx(m["sound"])
-        for zb in zombies:  # a fight is not silent, but far quieter than a gunshot
-            if (zb["x"] - px) ** 2 + (zb["z"] - pz) ** 2 < MELEE_HEARING * MELEE_HEARING:
-                zb["aware"] = max(zb["aware"], now + 8)
+        noise(px, pz, MELEE_HEARING, 8)  # a fight is not silent, but far quieter than a gunshot
+        return
+    o = struck(m["reach"] + 0.2)
+    if o is not None:
+        if o["kind"] == "window":
+            break_window(o)
+        else:
+            sfx(m["sound"], vol=0.8)
+            hurt_door(o, m["door"])
+            noise(o["x"], o["z"], DOOR_HEARING, 8)
         return
     h = raycast(px, py + 1.3, pz, fx, 0, fz, m["reach"])
     if h and (h.body is None or not ragdoll_of(h.body)):
@@ -1952,7 +2440,7 @@ def die():
 def restart():
     """Back to the start, with the starting kit and fresh zombies."""
     global px, py, pz, yaw, pitch, hp, dead_t, zombies, corpses, equip, kills, vy, map_open
-    global inv_open, looting, held, swing_t, hunger, thirst, worn, char_mode
+    global inv_open, looting, held, swing_t, hunger, thirst, worn, char_mode, climb
     s = map_thing("player_start")
     if s:
         px, pz, yaw = s.x, s.z, s.yaw
@@ -1970,6 +2458,9 @@ def restart():
         sk["works"] = rnd() < SINK_WORKS
     equip, worn, swing_t = {}, {}, -10.0
     starting_kit()
+    reset_doors()
+    climb = None
+    seed_horde()
     populate(True)
 
 
@@ -2259,6 +2750,21 @@ def draw_compass():
         text(where, lx, 22, 0xe0dccc, True)
 
 
+def prompt_for(o):
+    k = o["kind"]
+    if k == "sink":
+        return "E  USE SINK"
+    if k == "window":
+        return "E  CLIMB THROUGH"
+    if k == "door":
+        if o["state"] == "open":
+            return "E  CLOSE DOOR"
+        if o["known"] and o["locked"]:
+            return "E  PRY OPEN" if weapon == "crowbar" else "LOCKED: BREAK IT OR PRY IT"
+        return "E  OPEN DOOR"
+    return "E  SEARCH " + CONTAINER_NAME[k]
+
+
 def turn_towards(a, b, step):
     """How far to turn from angle a towards b (degrees), at most `step`."""
     diff = (b - a + 180) % 360 - 180
@@ -2304,6 +2810,10 @@ def _update():
             toggle_inventory()
         elif nearby and nearby["kind"] == "sink" and not inv_open and not map_open:
             use_sink(nearby)
+        elif nearby and nearby["kind"] == "door" and not inv_open and not map_open:
+            use_door(nearby)
+        elif nearby and nearby["kind"] == "window" and not inv_open and not map_open and not climb:
+            start_climb(nearby)
         elif nearby and not inv_open and not map_open:
             open_search(nearby)
     if keyp("tab") or keyp("i"):
@@ -2338,6 +2848,12 @@ def _update():
     r = kick_back * min(1, 8 * d)
     pitch -= r
     kick_back -= r
+
+    if climb:
+        climb_update()
+        aiming = squared = False
+        speed = 0.0
+        return
 
     for slot, k in SLOT_KEY.items():
         if keyp(k) and hand != slot:
@@ -2397,22 +2913,38 @@ def gun_update(d, was_locked, w):
     global reload_end, aiming, body_yaw, gun_pitch, aim_hold, squared
     g = GUNS[weapon]
     reloading = t() < reload_end
-    if reload_end and not reloading:  # reload finished: swap in the fullest magazine from the bag
-        swap_mag(w)
-        reload_end = 0.0
+    internal = "internal" in g
+    if reload_end and not reloading:
+        if internal:  # a round in; on to the next while there's room and rounds
+            load_round(w)
+            sfx("shell", vol=0.5)
+            if room_in(w["mag"]) > 0 and ammo_in_bag(weapon)[2] > 0:
+                reload_end = t() + g["load"]
+                reloading = True
+            else:
+                reload_end = 0.0
+        else:  # reload finished: swap in the fullest magazine from the bag
+            swap_mag(w)
+            reload_end = 0.0
     if keyp("r") and not reloading:
-        if best_mag(w):
+        if internal:
+            if room_in(w["mag"]) == 0:
+                say("IT'S FULL")
+            elif ammo_in_bag(weapon)[2] > 0:
+                reload_end = t() + g["load"]
+                sfx("reload", vol=0.6)
+            else:
+                say("NO " + ITEMS[AMMO_FOR[g["cal"]]]["name"])
+        elif best_mag(w):
             reload_end = t() + g["reload"]
             sfx("reload")
         else:
-            loose = 0
-            for it in carried():
-                if ITEMS[it["kind"]].get("ammo") == weapon:
-                    loose += it["rounds"]
-            say("LOAD A MAG IN YOUR BAG (TAB)" if loose else "NO " + ("PISTOL" if weapon == "pistol" else "RIFLE") + " MAGS")
+            say("LOAD A MAG IN YOUR BAG (TAB)" if ammo_in_bag(weapon)[2] else "NO " + g["cal"].upper() + " MAGS")
 
     debug_fire = DEBUG_FIRE and 1 < t() < 1 + DEBUG_FIRE
     trigger = (was_locked and (mouse_btn(0) if g["auto"] else mouse_btnp(0))) or debug_fire
+    if trigger and internal and reloading and w["mag"]["rounds"] > 0:  # stop loading to shoot
+        reload_end = 0.0
     can_fire = trigger and t() >= next_shot and t() >= reload_end
     was_aiming = aiming
     aiming = (was_locked and mouse_btn(1)) or t() < aim_hold or can_fire
@@ -2541,7 +3073,7 @@ def draw_player():
     kind = w["kind"] if w else None
     upper, upper_t, pose = None, 0, None
     if kind and kind in GUNS:
-        upper = ("aim_" if aiming else "carry_") + kind
+        upper = ("aim_" if aiming else "carry_") + GUNS[kind]["hold"]
         if aiming:  # bend at the hips to point the gun where the camera looks
             pose = {"torso": (gun_pitch, 0, 0), "head": (-gun_pitch * 0.25, 0, 0)}
     elif kind:
@@ -2611,8 +3143,11 @@ def _draw():
     if g:
         m = w["mag"]
         in_gun = m["rounds"] if m else 0
-        spare, mags = ammo_in_bag(kind)
-        ammo = kind.upper() + "  " + (str(in_gun) if m else "--") + " | " + str(mags) + " MAG" + ("" if mags == 1 else "S")
+        spare, mags, loose = ammo_in_bag(kind)
+        if "internal" in g:
+            ammo = ITEMS[kind]["name"] + "  " + str(in_gun) + " | " + str(loose) + " LOOSE"
+        else:
+            ammo = ITEMS[kind]["name"] + "  " + (str(in_gun) if m else "--") + " | " + str(mags) + " MAG" + ("" if mags == 1 else "S")
         text(ammo, 4, 228, 0xd0c8a0 if in_gun else 0xe06050)
     else:
         text(ITEMS[kind]["name"] if kind else "UNARMED", 4, 228, 0xd0c8a0)
@@ -2627,12 +3162,12 @@ def _draw():
     draw_compass()
     if t() < reload_end:
         text_mid("RELOADING", 150, 0xd0c8a0)
-    elif g and in_gun == 0 and best_mag(w):
+    elif g and in_gun == 0 and (ammo_in_bag(kind)[2] if "internal" in g else best_mag(w)):
         text_mid("R TO RELOAD", 150, 0xe06050)
     if t() < note_t:
         text_mid(note, 164, 0xe06050)
     if nearby and not dead_t:
-        s = "E  USE SINK" if nearby["kind"] == "sink" else "E  SEARCH " + CONTAINER_NAME[nearby["kind"]]
+        s = prompt_for(nearby)
         rect(160 - len(s) * 7 // 2 - 3, 181, len(s) * 7 + 6, 13, 0x90000000)
         text_mid(s, 182, 0xe0dccc)
     if not mouse_locked():

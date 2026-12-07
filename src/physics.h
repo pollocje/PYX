@@ -2,6 +2,7 @@
 // Sequential impulses with warm starting, fixed 120 Hz steps, sleeping.
 #pragma once
 #include "raylib.h"
+#include "boxgrid.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -31,6 +32,7 @@ struct Body {
     Color color = WHITE;
     std::string tex, model;
     int brush = -1;  // map brush this came from
+    bool off = false;  // a wall that has been taken away (map_show)
 
     Matrix rotation() const;
     Matrix transform() const;
@@ -44,7 +46,8 @@ public:
     float gravity = 20;
 
     void clear();
-    void addStatic(Vector3 min, Vector3 max);
+    void addStatic(Vector3 min, Vector3 max, int brush = -1);
+    void setBrushOff(int brush, bool off);  // turns the walls made from a map brush off and on
     int spawn(Kind k, Vector3 pos, Vector3 half, float mass);  // returns an id, 0 if full
     Body* get(int id);
     void remove(int id);
@@ -76,6 +79,8 @@ private:
     struct Aabb { Vector3 lo, hi; };
 
     std::vector<Body> bs, statics;
+    mutable BoxGrid staticGrid;
+    void gridStatics() const;
     std::vector<Joint> joints;
     std::unordered_map<uint64_t, Manifold> prev, cur;
     float acc = 0, lastDt = 1.0f / 60;

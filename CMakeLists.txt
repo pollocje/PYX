@@ -60,6 +60,7 @@ set(PYX_SOURCES
   src/physics.cpp
   src/disc_meta.cpp
   src/disc_case.cpp
+  src/profile.cpp
   src/highscore.cpp
   src/boot.cpp
   src/splash.cpp

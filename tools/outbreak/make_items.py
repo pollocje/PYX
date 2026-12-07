@@ -229,9 +229,88 @@ def rifle(d):  # 4x2: wood stock left, receiver, magazine down, barrel right
     d.rectangle((72, 11, 74, 12), fill=dark)                   # front sight
 
 
+def ammo_357(d):  # .357 magnum: longer cases than 9 mm, flat-nosed, two rows
+    rounds(d, 3, 7, 2, 3, 0)
+    rounds(d, 4, 7, 2, 1, 7)
+
+
+def ammo_12ga(d):  # shotgun shells: red hulls, brass heads
+    red, red_l, red_d, brass, dark = (176, 40, 34), (214, 80, 66), (120, 24, 20), (212, 166, 64), (150, 110, 40)
+    for i in range(3):
+        x = 1 + i * 6
+        d.rectangle((x, 1, x + 4, 9), fill=red)
+        d.line((x, 1, x, 9), fill=red_l)
+        d.line((x + 4, 1, x + 4, 9), fill=red_d)
+        d.rectangle((x, 10, x + 4, 12), fill=brass)
+        d.line((x, 12, x + 4, 12), fill=dark)
+
+
+def ammo_30c(d):  # .30 carbine: small straight cases, round noses, two rows
+    rounds(d, 4, 6, 2, 1, 0)
+    rounds(d, 4, 6, 2, 1, 7)
+
+
+def ammo_308(d):  # .308: big bottlenecked rifle rounds
+    rounds(d, 3, 12, 5, 2, 0)
+
+
+def revolver(d):  # 2x1: barrel right, cylinder, wooden grip down at the left
+    steel, light, dark, wood = (88, 92, 102), (132, 136, 146), (44, 46, 52), (118, 78, 48)
+    d.rectangle((15, 3, 35, 6), fill=steel)                    # barrel
+    d.line((15, 3, 35, 3), fill=light)
+    d.rectangle((15, 7, 30, 8), fill=dark)                     # ejector rod
+    d.rectangle((9, 2, 15, 9), fill=steel)                     # cylinder
+    d.line((9, 5, 15, 5), fill=dark)
+    d.point((7, 1), fill=dark)                                 # hammer
+    d.polygon([(4, 7), (10, 9), (9, 17), (3, 16)], fill=wood)
+    d.arc((9, 7, 16, 14), 0, 180, fill=dark)                   # trigger guard
+    d.point((35, 2), fill=light)
+
+
+def shotgun(d):  # 4x1: stock left, the action, two barrels to the right
+    wood, wood_d, steel, light, dark = (138, 92, 54), (100, 66, 38), (80, 84, 94), (124, 128, 138), (40, 42, 48)
+    d.polygon([(1, 7), (20, 6), (22, 10), (1, 14)], fill=wood)   # stock
+    d.line((1, 7, 20, 6), fill=(168, 118, 74))
+    d.line((1, 14, 22, 10), fill=wood_d)
+    d.rectangle((21, 5, 30, 10), fill=steel)                   # action
+    d.rectangle((30, 4, 76, 5), fill=light)                    # top barrel
+    d.rectangle((30, 6, 76, 7), fill=steel)                    # bottom barrel
+    d.rectangle((32, 8, 50, 10), fill=wood)                    # fore-end
+    d.arc((22, 8, 28, 14), 0, 180, fill=dark)
+
+
+def carbine(d):  # 4x1: a short all-wood rifle, small magazine
+    wood, wood_d, steel, dark = (150, 100, 58), (108, 72, 40), (80, 84, 94), (40, 42, 48)
+    d.polygon([(1, 7), (18, 6), (20, 11), (1, 14)], fill=wood)   # butt
+    d.line((1, 14, 20, 11), fill=wood_d)
+    d.rectangle((18, 6, 52, 10), fill=wood)                    # stock
+    d.line((18, 10, 52, 10), fill=wood_d)
+    d.rectangle((22, 4, 36, 5), fill=steel)                    # receiver
+    d.rectangle((52, 6, 74, 7), fill=dark)                     # barrel
+    d.rectangle((44, 5, 46, 10), fill=steel)                   # barrel band
+    d.rectangle((30, 11, 34, 16), fill=dark)                   # magazine
+    d.point((73, 5), fill=dark)
+
+
+def hunting(d):  # 4x1: bolt-action with a scope on top
+    wood, wood_d, steel, dark = (126, 82, 46), (92, 58, 32), (80, 84, 94), (30, 32, 36)
+    d.polygon([(1, 9), (18, 8), (21, 13), (1, 16)], fill=wood)   # butt
+    d.line((1, 16, 21, 13), fill=wood_d)
+    d.rectangle((18, 9, 50, 12), fill=wood)                    # stock
+    d.rectangle((22, 7, 34, 8), fill=steel)                    # receiver
+    d.rectangle((34, 8, 76, 9), fill=steel)                    # barrel
+    d.rectangle((20, 2, 40, 4), fill=dark)                     # scope
+    d.rectangle((38, 1, 41, 5), fill=dark)
+    d.line((25, 5, 25, 6), fill=dark)
+    d.line((35, 5, 35, 6), fill=dark)
+    d.point((22, 10), fill=steel)                              # bolt knob
+
+
 ICONS = [None, None, beans, chips, water, bandage, pills, tshirt, hoodie, jeans, ammo_pistol, ammo_rifle, bat, axe, crowbar,
-         pistol, rifle, tshirt_white, bottle_empty, daypack, pack30, pack60]  # 0, 1: mags
-SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2), (1, 1), (1, 1), (4, 1), (4, 2), (3, 1), (2, 1), (4, 2), (2, 2), (1, 2), (3, 3), (3, 4), (4, 4)]
+         pistol, rifle, tshirt_white, bottle_empty, daypack, pack30, pack60,
+         revolver, shotgun, carbine, hunting, ammo_357, ammo_12ga, ammo_30c, ammo_308]  # 0, 1: mags
+SIZES = [(1, 1), (1, 2), (1, 1), (1, 1), (1, 2), (1, 1), (1, 1), (2, 2), (2, 2), (2, 2), (1, 1), (1, 1), (4, 1), (4, 2), (3, 1), (2, 1), (4, 2), (2, 2), (1, 2), (3, 3), (3, 4), (4, 4),
+         (2, 1), (4, 1), (4, 1), (4, 1), (1, 1), (1, 1), (1, 1), (1, 1)]
 
 
 def main():

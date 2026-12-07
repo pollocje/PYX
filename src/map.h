@@ -2,6 +2,7 @@
 //   Brushes: axis-aligned boxes (floors, walls, platforms) with color/texture/solid.
 //   Things:  typed markers (player_start, camera, coin, ...) that scripts interpret.
 #pragma once
+#include "boxgrid.h"
 #include "raylib.h"
 #include <string>
 #include <vector>
@@ -48,7 +49,7 @@ public:
     bool save(const std::string& path) const;
     void reset();
 
-    void markDirty() { meshesDirty = true; }
+    void markDirty() { meshesDirty = true; grid.dirty = true; }
     void applyWorld(Renderer& r) const;
     void draw(Renderer& r);  // applies world settings + queues all brushes
     void unloadMeshes();
@@ -59,6 +60,8 @@ public:
 
 private:
     std::vector<Mesh> meshes;
+    mutable BoxGrid grid;  // brushes by where they are, for the collision helpers
+    void gridBrushes() const;
     bool meshesDirty = true;
     void rebuild();
 };

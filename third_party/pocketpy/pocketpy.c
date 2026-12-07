@@ -9693,6 +9693,11 @@ double dmath_acos(double x) {
 }
 
 double dmath_atan(double x) {
+    /* PYX: for big |x|, x / sqrt(1 + x*x) can round to just over 1 and asin() of that is nan
+       (atan2(-3.7, -1e-16) came out nan). Above 1, use atan(x) = +-pi/2 - atan(1/x). */
+    if (dmath_isnan(x)) return x;
+    if (x > 1) return DMATH_PI / 2 - dmath_atan(1 / x);
+    if (x < -1) return -DMATH_PI / 2 - dmath_atan(1 / x);
     return dmath_asin(x / dmath_sqrt(1 + x * x));
 }
 

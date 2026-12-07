@@ -56,6 +56,7 @@ public:
     Camera3D camera{};
     Color fogColor{0, 0, 0, 255};
     float fogNear = 10.0f, fogFar = 40.0f;
+    float warp = 1.0f, wobble = 1.0f;  // PSX texture warping and vertex wobble (0 = off), set by psx()
     Vector3 lightDir{-0.4f, -1.0f, -0.3f};
     float ambient = 0.35f;
 
@@ -75,6 +76,11 @@ public:
     void rect(int x, int y, int w, int h, Color c);
     void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
     void text(const std::string& s, int x, int y, Color c, bool small = false);
+
+    // Moves everything queued since mark() by `m` (applied after each draw's own transform),
+    // e.g. to draw one scene's props inside another scene's coordinates.
+    size_t mark() const { return q3d.size(); }
+    void transformSince(size_t from, Matrix m);
 
     void resetFrameState();
     // Executes queued commands into the low-res target.
@@ -104,5 +110,5 @@ private:
     std::vector<Particle3D> qfx;
     Mesh fxMesh{};  // refilled for every batch of particles
     void drawParticles();
-    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale, locGlow;
+    int locResolution, locLightDir, locAmbient, locViewPos, locFogColor, locFogNear, locFogFar, locUvScale, locGlow, locWarp, locWobble;
 };
