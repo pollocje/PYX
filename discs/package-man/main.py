@@ -1,4 +1,4 @@
-`# PACKAGE MAN
+# PACKAGE MAN
 # Drive the 5-house cul-de-sac and blast heavy cat food bags onto every porch!
 #   WASD / Arrows : Drive van (or waddle on foot)
 #   Q / Left-Click  : Fire LEFT package cannon
