@@ -7,6 +7,7 @@
 #     RUN   warn them: wardens are near, dodge them        CALL  ring every phone in the city
 #     GUN   one shot that drops a warden for a while       JUMP  vault single walls for a while
 #     BIKE  move much faster for a while                   HELP  the code key again
+#     DECODE  the decoder is blurred; this clears it for 7 seconds (costly)
 #
 # Reading the code:   street = lowercase letters    wall = digits     runner = their initial
 #                     warden = (c) (r), drawn from textures/warden.png
@@ -101,13 +102,14 @@ MAPS = [
 
 # name, runners, civilians, decoder radius, how fast lit code fades, first turn, turn every, tip, warden chase speed
 JOBS = [
-    ("JOB 1", 1, 4, 6, 0.65, 28, 40, "Send KAI to a phone, then type CALL.", 2.2),
+    ("JOB 1", 1, 4, 6, 0.65, 28, 40, "Send KAI to a phone, then type CALL. The decoder is blurry: DECODE clears it for 7 seconds, but it eats bandwidth.", 2.2),
     ("JOB 2", 2, 6, 5, 0.75, 22, 26, "Wardens chase any runner they see. RUN makes a runner faster and steer around wardens.", 2.9),
     ("JOB 3", 3, 8, 4, 0.9, 16, 18, "Civilians show ! just before they turn into wardens.", 3.1),
     ("JOB 4", 3, 10, 2, 1.05, 12, 13, "The decoder only shows two cells around a runner.", 3.3),
 ]
 NAMES = ["KAI", "ROO", "VEX"]
-COSTS = {"RUN": 10, "CALL": 10, "BIKE": 25, "JUMP": 30, "GUN": 35}
+COSTS = {"RUN": 10, "CALL": 10, "BIKE": 25, "JUMP": 30, "GUN": 35, "DECODE": 40}
+DECODE_TIME = 7.0
 
 A_STREET = "abcdefghijmnpqstuwxyz"
 A_WALL = "0123456789"
@@ -331,6 +333,7 @@ def start_job(k):
     g.prompt = ""
     g.bw = BW_MAX
     g.ring = 0.0
+    g.decode = 0.0
     g.t = 0.0
     g.next_turn = job[5]
     g.log = ""
@@ -406,6 +409,15 @@ def run_command(text):
             g.ring = RING_TIME
             sfx("ring")
             say("PHONES RINGING")
+        return
+    if cmd == "DECODE":
+        if g.decode > 0:
+            say("ALREADY DECODING")
+            return
+        if spend("DECODE"):
+            g.decode = DECODE_TIME
+            sfx("load")
+            say("DECODER CLEAR")
         return
     if cmd in ("RUN", "GUN", "JUMP", "BIKE"):
         if not alive:
@@ -689,6 +701,11 @@ def update_play():
         g.ring -= dt()
         if g.ring <= 0:
             say("CALL ENDED")
+    if g.decode > 0:
+        g.decode -= dt()
+        if g.decode <= 0:
+            say("DECODER BLURRED")
+            sfx("glitch", 0.5)
     if TEST and TEST[1]:
         auto_operator()
     else:
@@ -861,6 +878,9 @@ def draw_decoder():
     ox = 268 - size // 2
     oy = 52 - size // 2
     cx, cy = cell(c)
+    if g.decode <= 0:
+        draw_decoder_blur(c, R, S, ox, oy, cx, cy)
+        return
     for dy in range(-R, R + 1):
         for dx in range(-R, R + 1):
             x = cx + dx
@@ -897,6 +917,54 @@ def draw_decoder():
     junk = [0, 0, 20, 60][g.job]
     for k in range(junk):
         rect(223 + int(rnd(90)), 13 + int(rnd(78)), 1 + int(rnd(3)), 1, 0x2a5a32)
+    # time left on the clear picture
+    left = min(1.0, g.decode / DECODE_TIME)
+    rect(222, 89, 93, 2, 0x0a1c0e)
+    rect(222, 89, int(93 * left), 2, C_HI if g.decode > 2 or int(t() * 6) % 2 else C_LO)
+
+
+def mix(a, b, f):
+    # blend two 0xRRGGBB colors, f = 0 gives a, 1 gives b
+    r = int(((a >> 16) & 255) * (1 - f) + ((b >> 16) & 255) * f)
+    gg = int(((a >> 8) & 255) * (1 - f) + ((b >> 8) & 255) * f)
+    bb = int((a & 255) * (1 - f) + (b & 255) * f)
+    return (r << 16) | (gg << 8) | bb
+
+
+def draw_decoder_blur(c, R, S, ox, oy, cx, cy):
+    # the decoder out of focus: walls smear into each other, and anyone nearby is
+    # only a grey smudge (no telling a warden from a civilian). DECODE clears it.
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            x = cx + dx
+            y = cy + dy
+            if x < 0 or y < 0 or x >= COLS or y >= ROWS:
+                continue
+            n = 0
+            k = 0
+            for jy in (-1, 0, 1):
+                for jx in (-1, 0, 1):
+                    k += 1
+                    if wall(x + jx, y + jy):
+                        n += 1
+            rect(ox + (dx + R) * S, oy + (dy + R) * S, S, S, mix(0x0b160d, 0x3a4a3e, n / k))
+    now = t()
+    for lst in (g.civs, g.wardens, g.crew):
+        for e in lst:
+            if lst is g.crew and e.state in ("out", "lost"):
+                continue
+            dx = e.x - cx
+            dy = e.y - cy
+            if abs(dx) > R + 0.4 or abs(dy) > R + 0.4:
+                continue
+            wob = math.sin(now * 3 + e.x * 1.7 + e.y) * S * 0.4
+            px = ox + int((dx + R) * S + wob)
+            py = oy + int((dy + R) * S - wob * 0.6)
+            rect(px - S, py - S, S * 3, S * 3, 0x30a0b0a4)
+            rect(px - S // 2, py - S // 2, S * 2, S * 2, 0x50a0b0a4)
+    if int(now * 2) % 2 == 0:
+        text("TYPE DECODE", 248, 85, C_LO, small=True)
+    text("BLURRED", 274, 4, 0x6a3a32, small=True)
 
 
 def draw_crew_panel():
@@ -935,7 +1003,7 @@ def draw_terminal():
     if g.log_t < 0.25 and int(g.log_t * 20) % 2:
         msg = ""
     text(msg[:43], 8, 193, 0xb8ffc8)
-    text("RUN 10  CALL 10  BIKE 25  JUMP 30  GUN 35  HELP", 8, 210, C_MID, small=True)
+    text("RUN 10  CALL 10  BIKE 25  JUMP 30  GUN 35  DECODE 40  HELP", 8, 210, C_MID, small=True)
     text("ARROWS CURSOR  ENTER SEND  1-3 / TAB PICK RUNNER", 8, 217, C_LO, small=True)
     # bandwidth bar
     text("BANDWIDTH", 8, 227, C_LO, small=True)
