@@ -1,0 +1,5 @@
+pyxsound 1
+synth sqr 0.60 0.001 0.05 0.20 0.06 0.0 0.90
+pattern 6 600
+note 0 76 1
+note 2 83 3
