@@ -29,7 +29,7 @@ public:
 
 private:
     enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING, MOVE };
-    struct Disc { std::string folder, title, creator; bool highscore = false; bool simple = false; Texture2D tex{}; };
+    struct Disc { std::string folder, title, creator; bool highscore = false; bool simple = false; Texture2D tex{}, spine{}; };
 
     Renderer* R = nullptr;
     std::function<void()> backdrop;  // set: drawn instead of the case's own table
@@ -87,4 +87,27 @@ private:
     void drawScene();
     void drawDisc(int i, Matrix m, float shine);
     void drawHud();
+
+    // ---- the rack ("list view"): every disc in a jewel case, lying flat in a tall rack, spines out.
+    // Hover pokes one out; choosing it slides it out, turns it to face you and opens it, disc in the tray.
+    bool rack = false;
+    float liftFreeze = -1;         // testing (--discs rack-lift:0.5): stop the take-out at this moment
+    int rackSel = 0;               // the case you're on
+    float rackCam = 0, rackAim = 0;  // camera height, and where it's heading
+    std::vector<float> poke;       // how far each case sticks out
+    Mesh boxMesh{};
+    Texture2D woodTex{}, wallTex{};
+    void setView(bool toRack);
+    void makeSpine(Disc& d);
+    Camera3D rackCamera() const;
+    Matrix rackMatrix(int i) const;    // a case in the rack (case space: cover faces +z, spine on the left)
+    Matrix presentMatrix() const;      // a case held up in front of you
+    Matrix heldCaseMatrix(float t) const;  // between the two: t 0 = in the rack, 1 = in front of you
+    int caseUnder(Vector2 m) const;
+    void rackInput();
+    void rackMoveInput();
+    void drawRackScene();
+    void drawCase(int i, Matrix m, float lidOpen, bool disc);
+    void box(Matrix m, Vector3 size, Vector3 at, Color c, Texture2D* t = nullptr, bool glow = false);
+    void rackHud();
 };
