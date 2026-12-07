@@ -1,0 +1,5 @@
+# PYX disc metadata
+creator venty
+simple true
+highscore true
+challenge_type endurance

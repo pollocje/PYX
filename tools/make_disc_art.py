@@ -191,7 +191,21 @@ def physics():
     save(img, "physics")
 
 
-ALL = {"baseball": baseball, "demo": demo, "monkey": monkey, "physics": physics}
+# ------------------------------------------------------------------ TILT LIFT: a board of holes, a tipped bar, a ball
+def tiltlift():
+    img, d, px = new((20, 32, 60))
+    holes = [(14, 14), (26, 9), (44, 12), (52, 24), (9, 30), (38, 22), (20, 46), (50, 42), (32, 52), (12, 44)]
+    for x, y in holes:
+        d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=(4, 4, 8), outline=(138, 147, 166))
+    d.ellipse((40, 30, 47, 37), fill=(4, 4, 8), outline=(255, 210, 90))   # the lit hole
+    d.line([(4, 50), (60, 36)], fill=(201, 206, 214), width=2)          # the bar, tipped
+    d.ellipse((26, 37, 33, 44), fill=(242, 245, 250), outline=(120, 128, 140))
+    d.point((28, 39), fill=(255, 255, 255))
+    finish(px, (12, 12, 18), (210, 60, 138))
+    save(img, "tiltlift")
+
+
+ALL = {"tiltlift": tiltlift, "baseball": baseball, "demo": demo, "monkey": monkey, "physics": physics}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
