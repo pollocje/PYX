@@ -1,0 +1,203 @@
+pyxmap 1
+world 0a0610 6 60 0.45 35 -55
+brush -2 0 11.9 2 2.8 0.2 7a2a22 door 1
+brush 0 0 11.9 2 2.8 0.2 7a2a22 door 1
+brush -15.1 0 5 0.2 2.6 2.5 7a2a22 door 1
+brush -15 -0.3 -12 30 0.3 24 c89a5a gymfloor 1
+brush -15 8 -12 30 0.3 24 2a2830 - 1
+brush -15.15 0 -12 0.3 8 17 b8b0a0 block 1
+brush -15.15 2.6 5 0.3 5.4 2.5 b8b0a0 block 1
+brush -15.15 0 7.5 0.3 8 4.5 b8b0a0 block 1
+brush 14.85 0 -12 0.3 8 24 b8b0a0 block 1
+brush -15 0 -12.15 30 8 0.3 b8b0a0 block 1
+brush -15 0 11.85 13 8 0.3 b8b0a0 block 1
+brush -2 2.8 11.85 4 5.2 0.3 b8b0a0 block 1
+brush 2 0 11.85 13 8 0.3 b8b0a0 block 1
+brush -8 0 -12 16 1.05 4 5a2a3a stage 1
+brush -1.6 0 -8 3.2 0.7 0.6 5a2a3a stage 1
+brush -1.6 0 -7.4 3.2 0.35 0.6 5a2a3a stage 1
+brush -8.4 0 -12 0.4 4.5 4.4 6a1a28 curtain 1
+brush 8 0 -12 0.4 4.5 4.4 6a1a28 curtain 1
+brush -8.4 4.5 -8 16.8 0.9 0.4 6a1a28 curtain 1
+brush -10.15 7.4 -12 0.3 0.3 24 3a3a40 - 0
+brush -5.15 7.4 -12 0.3 0.3 24 3a3a40 - 0
+brush -0.15 7.4 -12 0.3 0.3 24 3a3a40 - 0
+brush 4.85 7.4 -12 0.3 0.3 24 3a3a40 - 0
+brush 9.85 7.4 -12 0.3 0.3 24 3a3a40 - 0
+brush -15 7.1 -10.3 30 0.3 0.4 3a3a40 - 0
+brush -15 0 -6 0.9 3.2 15 8a6a40 bleach 1
+brush 14.1 0 -6 0.9 3.2 15 8a6a40 bleach 1
+brush -30 -0.3 12 60 0.3 5 a8a49a terrazzo 1
+brush -30 3.4 12 60 0.3 5 d8d4c8 tile 1
+brush -30 0 11.85 15 3.4 0.3 c8c0a8 block 1
+brush 15 0 11.85 15 3.4 0.3 c8c0a8 block 1
+brush -15 3.4 11.85 30 4.6 0.3 b8b0a0 block 1
+brush -30.15 0 12 0.3 3.4 5 c8c0a8 block 1
+brush 29.85 0 12 0.3 3.4 5 c8c0a8 block 1
+brush -30 0 16.85 27.6 3.4 0.3 c8c0a8 block 1
+brush -2.4 2.9 16.85 4.8 0.5 0.3 c8c0a8 block 1
+brush 2.4 0 16.85 27.6 3.4 0.3 c8c0a8 block 1
+brush -29.5 0 16.25 26.3 2 0.6 3a6a9a locker 1
+brush 3.2 0 16.25 26.3 2 0.6 3a6a9a locker 1
+brush -29.5 0 12.15 14 2 0.6 3a6a9a locker 1
+brush 15.5 0 12.15 14 2 0.6 3a6a9a locker 1
+brush 4 0 16.2 3 2.2 0.65 5a4030 - 1
+brush 4.1 0.9 16.15 2.8 1.2 0.1 9ac0d0 - 0
+brush -40 -0.3 17 80 0.3 45 2e3034 asphalt 1
+brush -30 3.7 16.85 60 5.3 0.3 8a5a44 brick 1
+brush -30 0 16.85 27.6 3.7 0.3 8a5a44 brick 0
+brush 2.4 0 16.85 27.6 3.7 0.3 8a5a44 brick 0
+brush -3.4 2.9 17.15 6.8 0.5 2.35 6a6a70 - 1
+brush -3.32 0 19.3 0.24 2.9 0.3 6a6a70 - 1
+brush 3.08 0 19.3 0.24 2.9 0.3 6a6a70 - 1
+brush -14 0 17.15 28 0.3 1.85 9a968c - 1
+brush -40 0 2 10 7 15.15 7a4e3c brick 1
+brush 30 0 2 10 7 15.15 7a4e3c brick 1
+brush -25.65 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -22.45 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -19.25 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -16.05 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -12.85 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -9.65 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -6.45 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -3.25 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -0.05 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 3.15 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 6.35 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 9.55 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 12.75 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 15.95 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 19.15 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 22.35 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 25.55 0 27.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -25.65 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -22.45 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -19.25 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -16.05 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -12.85 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -9.65 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -6.45 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -3.25 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -0.05 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 3.15 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 6.35 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 9.55 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 12.75 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 15.95 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 19.15 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 22.35 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush 25.55 0 41.4 0.1 0.01 5.2 d8d4c8 - 0
+brush -40 0 61.8 36 1.6 0.2 5a5e64 fence 1
+brush 4 0 61.8 36 1.6 0.2 5a5e64 fence 1
+brush -40.1 0 17 0.2 1.6 45 5a5e64 fence 1
+brush 39.9 0 17 0.2 1.6 45 5a5e64 fence 1
+brush -30.12 0 23.88 0.24 6 0.24 4a4e54 - 1
+brush -30.12 0 36.88 0.24 6 0.24 4a4e54 - 1
+brush -30.12 0 51.88 0.24 6 0.24 4a4e54 - 1
+brush -15.12 0 23.88 0.24 6 0.24 4a4e54 - 1
+brush -15.12 0 36.88 0.24 6 0.24 4a4e54 - 1
+brush -15.12 0 51.88 0.24 6 0.24 4a4e54 - 1
+brush -0.12 0 23.88 0.24 6 0.24 4a4e54 - 1
+brush -0.12 0 36.88 0.24 6 0.24 4a4e54 - 1
+brush -0.12 0 51.88 0.24 6 0.24 4a4e54 - 1
+brush 14.88 0 23.88 0.24 6 0.24 4a4e54 - 1
+brush 14.88 0 36.88 0.24 6 0.24 4a4e54 - 1
+brush 14.88 0 51.88 0.24 6 0.24 4a4e54 - 1
+brush 29.88 0 23.88 0.24 6 0.24 4a4e54 - 1
+brush 29.88 0 36.88 0.24 6 0.24 4a4e54 - 1
+brush 29.88 0 51.88 0.24 6 0.24 4a4e54 - 1
+thing hoop - -14.6 5 0 90 0
+thing hoop - 14.6 5 0 270 0
+thing lamp - -30 6 24 0 0
+thing lamp - -30 6 37 0 0
+thing lamp - -30 6 52 0 0
+thing lamp - -15 6 24 0 0
+thing lamp - -15 6 37 0 0
+thing lamp - -15 6 52 0 0
+thing lamp - 0 6 24 0 0
+thing lamp - 0 6 37 0 0
+thing lamp - 0 6 52 0 0
+thing lamp - 15 6 24 0 0
+thing lamp - 15 6 37 0 0
+thing lamp - 15 6 52 0 0
+thing lamp - 30 6 24 0 0
+thing lamp - 30 6 37 0 0
+thing lamp - 30 6 52 0 0
+thing road - 0 0 66 0 0
+thing spawn queen 0 1.05 -10 180 0
+thing bucket - 0 7.05 -10.1 0 0
+thing throne - 0 1.05 -11.1 180 0
+thing disco - 0 6.4 1 0 0
+thing banner - 0 6.2 -11.8 0 0
+thing dj - -11 0 -5 90 0
+thing punch - 11 0 -5 270 0
+thing table - -10.0381 0 -2.95218 0 0
+thing table - -4.66063 0 -3.02748 0 0
+thing table - 5.00627 0 -2.93009 0 0
+thing table - 9.74773 0 -2.99047 0 0
+thing table - -9.89609 0 2.73438 0 0
+thing table - -5.3247 0 2.34272 0 0
+thing table - 4.67254 0 2.74772 0 0
+thing table - 10.1548 0 2.1335 0 0
+thing table - -9.61425 0 8.37181 0 0
+thing table - -4.87686 0 8.09245 0 0
+thing table - 4.726 0 7.612 0 0
+thing table - 10.0227 0 7.64764 0 0
+thing speaker - -12 0 -10.5 0 0
+thing speaker - -9 0 -10.5 0 0
+thing speaker - 9 0 -10.5 0 0
+thing speaker - 12 0 -10.5 0 0
+thing student - -7.435 0 -1.87085 142.407 0
+thing student - -0.865573 0 1.10797 207.394 0
+thing student - 0.458979 0 4.10438 179.982 0
+thing student - 3.89879 0 1.35995 162.253 0
+thing student - 11.9437 0 9.43537 207.217 0
+thing student - 4.98743 0 -0.770842 158.373 0
+thing student - -5.06304 0 -4.44665 201.303 0
+thing student - -2.3904 0 7.19875 170.921 0
+thing student - 10.993 0 7.20965 140.044 0
+thing student - -6.96678 0 8.15408 177.599 0
+thing student - 11.5286 0 0.461366 145.843 0
+thing student - 3.10692 0 6.17766 161.582 0
+thing student - -9.90854 0 -0.511216 217.126 0
+thing student - 6.19297 0 -3.73012 159.711 0
+thing student - -9.57489 0 -4.6016 203.762 0
+thing student - -7.73572 0 2.88943 175.794 0
+thing student - -7.42357 0 5.47841 150.477 0
+thing student - 3.44916 0 -3.75238 173.66 0
+thing student - -4.70052 0 7.77298 156.857 0
+thing student - 11.7432 0 -2.30135 160.662 0
+thing student - 6.54455 0 -0.565669 163.706 0
+thing student - 1.98564 0 -1.85481 188.103 0
+thing teacher - -13.6 0 10 90 0
+thing teacher - 13.6 0 -2 270 0
+thing teacher - 11.5 0 -6.5 270 0
+thing student hall -12 0 14.5 133.813 0
+thing student hall -9 0 15.4 163.155 0
+thing student hall 18 0 14 345.288 0
+thing student hall 21 0 15 174.141 0
+thing student hall -24 0 14.2 206.846 0
+thing teacher hall 8 0 14.5 270 0
+thing trash - -25 0 13 0 0
+thing trash - -18 0 13 0 0
+thing trash - -11 0 13 0 0
+thing trash - 11 0 13 0 0
+thing trash - 18 0 13 0 0
+thing trash - 25 0 13 0 0
+thing student lot -6 0 23 311.949 0
+thing student lot 7 0 25 65.818 0
+thing student lot -14 0 40 55.4887 0
+thing student lot 12 0 38 327.033 0
+thing student lot 20 0 50 294.409 0
+thing student lot -20 0 27 89.8195 0
+thing car c0 -16 0 30 180 0
+thing car c1 -9.6 0 30 0 0
+thing car c2 -3.2 0 30 180 0
+thing car c3 9.6 0 30 0 0
+thing car c4 19.2 0 30 180 0
+thing car c5 -22.4 0 44 0 0
+thing car c6 -6.4 0 44 180 0
+thing car c7 3.2 0 44 0 0
+thing car c8 12.8 0 44 180 0
+thing car c9 25.6 0 44 0 0
+thing limo - 0 0 22.5 90 0

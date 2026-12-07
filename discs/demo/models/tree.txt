@@ -1,5 +1,0 @@
-pyxmodel 1
-part cyl 0 0.75 0 0.4 1.5 0.4 0 0 0 8a6a4a wood
-part cone 0 2.1 0 2.2 1.6 2.2 0 0 0 3e7a4a grass
-part cone 0 3.0 0 1.6 1.4 1.6 0 22.5 0 7a9a6a grass
-part cone 0 3.75 0 0.9 1 0.9 0 0 0 7a9a6a grass
