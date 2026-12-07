@@ -1,0 +1,2 @@
+pyxmodel 1
+part box -1.375 0.5 1.5 1 1 1 0 0 0 c0cbdc - -
