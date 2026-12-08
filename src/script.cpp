@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "particles.h"
 #include "physics.h"
+#include "ground.h"
 #include "sound.h"
 #include "raymath.h"
 #include <unordered_map>
@@ -393,6 +394,113 @@ bool f_paint(int argc, py_StackRef argv) {
     GETF(1, x); GETF(2, y); GETF(3, r); GETC(4, c);
     if (!R->paint(py_tostr(py_arg(0)), x, y, r, c))
         return ValueError("no canvas named '%s': make it with canvas() first", py_tostr(py_arg(0)));
+    RET_NONE();
+}
+
+// ---------- ground: a diggable heightfield with sliding loose dirt ----------
+bool f_ground(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    GETF(2, cell); GETF(3, x); GETF(4, z); GETF(5, h); GETF(6, floor); GETF(7, angle);
+    ground::make((int)py_toint(py_arg(0)), (int)py_toint(py_arg(1)), cell, x, z, h, floor, angle);
+    RET_NONE();
+}
+bool f_ground_colors(int argc, py_StackRef argv) {
+    GETC(0, top); GETC(1, loose);
+    ground::setColors(top, loose);
+    RET_NONE();
+}
+bool f_ground_layer(int argc, py_StackRef argv) {
+    GETF(0, depth); GETC(1, c);
+    ground::addLayer(depth, c);
+    RET_NONE();
+}
+bool f_ground_h(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, z);
+    py_newfloat(py_retval(), ground::height(x, z));
+    return true;
+}
+bool f_ground_solid(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, z);
+    py_newfloat(py_retval(), ground::solid(x, z));
+    return true;
+}
+bool f_ground_loose(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, z);
+    py_newfloat(py_retval(), ground::loose(x, z));
+    return true;
+}
+bool f_ground_dig(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, r); GETF(4, vol);
+    float bank, loose;
+    ground::dig(x, y, z, r, vol, &bank, &loose);
+    py_newtuple(py_retval(), 2);
+    py_newfloat(py_r0(), bank);
+    py_tuple_setitem(py_retval(), 0, py_r0());
+    py_newfloat(py_r0(), loose);
+    py_tuple_setitem(py_retval(), 1, py_r0());
+    return true;
+}
+bool f_ground_dump(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, z); GETF(2, vol); GETF(3, r);
+    py_newfloat(py_retval(), ground::dump(x, z, r, vol));
+    return true;
+}
+bool f_ground_settle(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_int);
+    py_newint(py_retval(), ground::settle((int)py_toint(py_arg(0))));
+    return true;
+}
+bool f_ground_ray(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, dx); GETF(4, dy); GETF(5, dz); GETF(6, dist);
+    Vector3 h;
+    if (!ground::ray({x, y, z}, {dx, dy, dz}, dist, &h)) RET_NONE();
+    py_newtuple(py_retval(), 3);
+    const float v[3] = {h.x, h.y, h.z};
+    for (int i = 0; i < 3; i++) {
+        py_newfloat(py_r0(), v[i]);
+        py_tuple_setitem(py_retval(), i, py_r0());
+    }
+    return true;
+}
+bool f_ground_pile(int argc, py_StackRef argv) {
+    GETF(0, mn);
+    ground::Pile p = ground::pile(mn);
+    const float v[5] = {p.height, p.x, p.z, p.width, p.volume};
+    py_newtuple(py_retval(), 5);
+    for (int i = 0; i < 5; i++) {
+        py_newfloat(py_r0(), v[i]);
+        py_tuple_setitem(py_retval(), i, py_r0());
+    }
+    return true;
+}
+bool f_ground_hole(int, py_StackRef) {
+    float d, v;
+    ground::hole(&d, &v);
+    py_newtuple(py_retval(), 2);
+    py_newfloat(py_r0(), d);
+    py_tuple_setitem(py_retval(), 0, py_r0());
+    py_newfloat(py_r0(), v);
+    py_tuple_setitem(py_retval(), 1, py_r0());
+    return true;
+}
+bool f_ground_slides(int, py_StackRef) {
+    std::vector<ground::Slide> sl = ground::slides();
+    py_newlistn(py_retval(), (int)sl.size());
+    for (int i = 0; i < (int)sl.size(); i++) {
+        const float v[6] = {sl[i].x, sl[i].y, sl[i].z, sl[i].dx, sl[i].dz, sl[i].amount};
+        py_Ref t = py_list_getitem(py_retval(), i);
+        py_newtuple(t, 6);
+        for (int j = 0; j < 6; j++) {
+            py_newfloat(py_r0(), v[j]);
+            py_tuple_setitem(t, j, py_r0());
+        }
+    }
+    return true;
+}
+bool f_ground_draw(int argc, py_StackRef argv) {
+    GETT(0, tx);
+    ground::draw(*R, tx);
     RET_NONE();
 }
 
@@ -1344,6 +1452,20 @@ void registerApi() {
     py_bind(m, "tube(x1, y1, z1, x2, y2, z2, r=0.1, color=0xffffff, tex=False, ux=0, uy=1, uz=0)", f_tube);
     py_bind(m, "canvas(name, w, h, color=0xffffff)", f_canvas);
     py_bind(m, "paint(name, x, y, r=1, color=0)", f_paint);
+    py_bind(m, "ground(w, d, cell=0.25, x=0, z=0, h=0, floor=-30, angle=34)", f_ground);
+    py_bind(m, "ground_colors(top, loose)", f_ground_colors);
+    py_bind(m, "ground_layer(depth, color)", f_ground_layer);
+    py_bind(m, "ground_h(x, z)", f_ground_h);
+    py_bind(m, "ground_solid(x, z)", f_ground_solid);
+    py_bind(m, "ground_loose(x, z)", f_ground_loose);
+    py_bind(m, "ground_dig(x, y, z, r=0.3, vol=0.05)", f_ground_dig);
+    py_bind(m, "ground_dump(x, z, vol, r=0.3)", f_ground_dump);
+    py_bind(m, "ground_settle(steps=8)", f_ground_settle);
+    py_bind(m, "ground_ray(x, y, z, dx, dy, dz, dist=50)", f_ground_ray);
+    py_bind(m, "ground_pile(min=0.1)", f_ground_pile);
+    py_bind(m, "ground_hole()", f_ground_hole);
+    py_bind(m, "ground_slides()", f_ground_slides);
+    py_bind(m, "ground_draw(tex=False)", f_ground_draw);
     py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)", f_model);
     py_bind(m, "anim_length(model, anim)", f_anim_length);
     py_bind(m, "sfx(name, vol=1)", f_sfx);
@@ -1454,6 +1576,7 @@ bool load(const std::string& path) {
     soundCache.clear();
     fxCache.clear();
     particles.clear();
+    ground::clear();
     audio::stopAll();
 
     char* src = LoadFileText(path.c_str());
@@ -1471,6 +1594,7 @@ bool update() {
     readMouseDelta();
     if (!callGlobal("_update")) return false;
     world.update(GetFrameTime());
+    ground::settle(24);  // loose dirt keeps sliding by itself
     return true;
 }
 bool draw() {
@@ -1483,6 +1607,7 @@ bool draw() {
 const std::string& error() { return lastError; }
 void shutdown() {
     gameMap.unloadMeshes();
+    ground::clear();
     py_finalize();
 }
 

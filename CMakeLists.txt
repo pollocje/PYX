@@ -58,6 +58,7 @@ set(PYX_SOURCES
   src/particles.cpp
   src/fx_editor.cpp
   src/physics.cpp
+  src/ground.cpp
   src/disc_meta.cpp
   src/disc_case.cpp
   src/profile.cpp
