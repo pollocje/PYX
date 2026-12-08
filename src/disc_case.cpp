@@ -170,6 +170,46 @@ std::string discCreator(const std::string& disc) {
     return {};
 }
 int centerX(const std::string& s) { return 160 - ui::monoWidth(s) / 2; }
+
+void drawTextOutlined(Renderer* R, const std::string& s, int x, int y, Color c, Color outline = Color{0, 0, 0, 220}) {
+    R->text(s, x - 1, y, outline);
+    R->text(s, x + 1, y, outline);
+    R->text(s, x, y - 1, outline);
+    R->text(s, x, y + 1, outline);
+    R->text(s, x + 1, y + 1, outline);
+    R->text(s, x, y, c);
+}
+
+// Rad 90s neon starburst sticker badge for newest games!
+void drawNewBadge90s(Renderer* R, int cx, int cy, double t, bool compact) {
+    float pulse = 0.5f + 0.5f * (float)std::sin(t * 7.0);
+    Color bg = pulse > 0.5f ? ui::hex(0xffe629) : ui::hex(0x38f7ff);
+    Color border = pulse > 0.5f ? ui::hex(0xff2a9d) : ui::hex(0xff3864);
+    Color shadow = ui::hex(0x160824);
+    if (compact) {
+        int w = 21, h = 9;
+        int x = cx, y = cy;
+        R->rect(x + 1, y + 1, w, h, shadow);
+        R->rect(x, y, w, h, border);
+        R->rect(x + 1, y + 1, w - 2, h - 2, bg);
+        R->rect(x - 1, y - 1, 2, 2, ui::hex(0xffffff));
+        R->rect(x + w - 1, y + h - 1, 2, 2, ui::hex(0x38f7ff));
+        R->text("NEW!", x + 3, y + 2, ui::hex(0x140820), true);
+        return;
+    }
+    int bob = (int)std::lround(std::sin(t * 5.0 + cx * 0.1) * 1.5);
+    int w = 34, h = 13;
+    int x = cx - w / 2, y = cy - h / 2 + bob;
+    R->rect(x + 2, y + 2, w, h, shadow);
+    R->rect(x - 2, y + 3, w + 4, h - 6, border);
+    R->rect(x + 3, y - 2, w - 6, h + 4, border);
+    R->rect(x, y, w, h, border);
+    R->rect(x + 1, y + 1, w - 2, h - 2, bg);
+    R->rect(x - 2, y - 1, 2, 2, ui::hex(0x38f7ff));
+    R->rect(x + w, y + h - 1, 2, 2, ui::hex(0xffe629));
+    R->rect(x + w, y - 1, 2, 2, ui::hex(0xffffff));
+    R->text("NEW!", x + 4, y + 1, ui::hex(0x140820));
+}
 }  // namespace
 
 // ---------- assets ----------
@@ -243,15 +283,16 @@ void DiscCase::makeAssets() {
         }
         boxMesh = b.build();
     }
-    woodTex = paint(64, 64, [] {  // the rack: pale cheap pine, the kind with a grain printed on
-        ClearBackground(ui::hex(0xb08a5c));
-        for (int i = 0; i < 64; i += 3) DrawRectangle(0, i, 64, 1, ui::hex(i % 9 ? 0xa47f52 : 0x93703f));
-        for (int k = 0; k < 6; k++) DrawEllipse(10 + k * 11, (k * 23) % 60, 3, 2, ui::hex(0x7e5d36));
+    woodTex = paint(64, 64, [] {  // sleek dark walnut/slate rack frame
+        ClearBackground(ui::hex(0x282a36));
+        for (int i = 0; i < 64; i += 4) DrawRectangle(0, i, 64, 1, ui::hex(i % 8 ? 0x242632 : 0x303342));
+        DrawRectangle(0, 0, 2, 64, ui::hex(0x3a3e52));
+        DrawRectangle(62, 0, 2, 64, ui::hex(0x1c1e28));
     });
-    wallTex = paint(64, 64, [] {  // the wall behind it
-        ClearBackground(ui::hex(0x2a2730));
-        for (int y = 0; y < 64; y++)
-            for (int x = (y * 3) % 5; x < 64; x += 5) DrawPixel(x, y, ui::hex(0x2f2c36));
+    wallTex = paint(64, 64, [] {  // clean dark studio backdrop behind the rack
+        ClearBackground(ui::hex(0x14161f));
+        for (int y = 0; y < 64; y += 4)
+            DrawRectangle(0, y, 64, 1, ui::hex(0x171a24));
     });
     leafTex = paint(ART, 2 * ART, [] {  // a page: two pockets, one above the other
         ClearBackground(ui::hex(0x23242c));
@@ -319,16 +360,16 @@ void DiscCase::makeLabel(Disc& d) {
 // lying down, then turned, because the spine runs down the case's left edge (the rack lays it on its side).
 void DiscCase::makeSpine(Disc& d) {
     unsigned h = hashName(d.folder);
-    Color bg = ColorFromHSV((float)(h % 360), 0.45f, 0.22f), ink = ColorFromHSV((float)(h % 360), 0.15f, 0.95f);
-    std::string title = d.title.size() > 19 ? d.title.substr(0, 19) : d.title;
+    Color bg = ColorFromHSV((float)(h % 360), 0.35f, 0.19f);
     Texture2D label = d.tex;
     std::string creator = d.creator;
     RenderTexture2D rt = LoadRenderTexture(SPINE_W, SPINE_H);
     BeginTextureMode(rt);
     ClearBackground(bg);
-    DrawRectangle(0, 0, SPINE_W, 1, ColorBrightness(bg, 0.3f));
-    DrawTexturePro(label, {32, 32, 64, 64}, {3, 1, 12, 12}, {0, 0}, 0, WHITE);
-    (void)ink; (void)title;  // the title is drawn on top in screen space, so it stays sharp (drawRackScene)
+    DrawRectangle(0, 0, SPINE_W, 1, ColorBrightness(bg, 0.35f));
+    DrawRectangle(0, SPINE_H - 1, SPINE_W, 1, ui::hex(0x0c0e14));
+    DrawRectangle(2, 0, 14, SPINE_H, ui::hex(0x10121a));
+    DrawTexturePro(label, {24, 24, 80, 80}, {3, 1, 12, 12}, {0, 0}, 0, WHITE);
     DrawRectangle(SPINE_W - 7, 2, 4, SPINE_H - 4, stitchColor(creator));
     EndTextureMode();
     Image img = LoadImageFromTexture(rt.texture);
@@ -355,22 +396,33 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     for (const std::string& f : names)
         if (std::find(order.begin(), order.end(), f) == order.end()) order.push_back(f);
     int at = 0;
+    std::string maxCreated;
     for (const std::string& c : order) {
         DiscMeta meta = readDiscMeta(c);
         Disc d;
         d.folder = c;
         d.title = meta.title;
         d.creator = meta.creator;
+        d.created = meta.created;
         d.highscore = meta.highscore;
         d.simple = meta.simple;
+        if (!d.created.empty() && d.created > maxCreated) maxCreated = d.created;
         makeLabel(d);
-        if (c == cur) at = (int)discs.size();
         discs.push_back(d);
     }
+    for (Disc& d : discs) d.isNew = (!maxCreated.empty() && d.created == maxCreated);
+    std::stable_sort(discs.begin(), discs.end(), [](const Disc& a, const Disc& b) {
+        if (a.created != b.created) return a.created > b.created;
+        return false;
+    });
+    for (int i = 0; i < (int)discs.size(); i++)
+        if (discs[i].folder == cur) { at = i; break; }
+    searchQuery.clear();
+    searchFocused = false;
     poke.assign(discs.size(), 0);
     sortRack();
     rack = lastRack;
-    rackSel = discs.empty() ? 0 : rackPos[at];
+    rackSel = rackFiltered.empty() ? 0 : (rackPos[at] >= 0 ? rackPos[at] : 0);
     rackCam = rackAim = -rackSel * RACK_P;
     spreads = spreadsFor((int)discs.size());
     spread = at / 4;
@@ -405,8 +457,8 @@ void DiscCase::debugState(const std::string& s) {
         lid = PI;
         setView(true);
         set(BROWSE);
-        if (discs.empty()) return;
-        int d = rackOrder[rackSel];
+        if (rackFiltered.empty()) return;
+        int d = rackFiltered[rackSel];
         if (s == "rack-poke") poke[d] = 1;
         if (s == "rack-held") { pick(d); set(HELD); }
         if (s.rfind("rack-play:", 0) == 0) { pick(d); after = PLAY; set(INSERT); time = (float)std::atof(s.c_str() + 10); }
@@ -673,7 +725,9 @@ void DiscCase::endMove(bool keep) {
 
 // ---------- frame ----------
 DiscCase::Result DiscCase::frame() {
-    while (GetCharPressed()) {}
+    if (!(rack && state == BROWSE && searchFocused)) {
+        while (GetCharPressed()) {}
+    }
     float dt = std::min(GetFrameTime(), 0.05f);
     time += dt;
     auto pad = [](int b) { return IsGamepadAvailable(0) && IsGamepadButtonPressed(0, b); };
@@ -760,11 +814,14 @@ DiscCase::Result DiscCase::frame() {
     }
     for (int i = 0; i < (int)poke.size(); i++) {  // rack: the one you're on sticks out
         float want = 0;
-        if (rack && !discs.empty() && i == rackOrder[rackSel] && (state == BROWSE || state == OPENING)) want = 1;
+        if (rack && !rackFiltered.empty() && rackSel >= 0 && rackSel < (int)rackFiltered.size() &&
+            i == rackFiltered[rackSel] && (state == BROWSE || state == OPENING))
+            want = 1;
         poke[i] += (want - poke[i]) * std::min(1.0f, dt * 14);
     }
     if (rack) {  // the camera follows the one you're on, gently
-        float lo = -((int)discs.size() - 1) * RACK_P + 0.55f, hi = -0.55f;
+        int fn = (int)rackFiltered.size();
+        float lo = -(std::max(1, fn) - 1) * RACK_P + 0.55f, hi = -0.55f;
         float y = -rackSel * RACK_P;
         if (y > rackAim + 0.5f) rackAim = y - 0.5f;
         if (y < rackAim - 0.5f) rackAim = y + 0.5f;
@@ -897,35 +954,54 @@ void DiscCase::drawScene() {
 
 void DiscCase::drawHud() {
     auto label = [&](const std::string& s, int y, Color c) {
-        R->text(s, centerX(s) + 1, y + 1, BLACK);
-        R->text(s, centerX(s), y, c);
+        drawTextOutlined(R, s, centerX(s), y, c);
     };
     Vector2 m = ui::mouse(SCREEN_W, SCREEN_H);
     auto viewButton = [&](const std::string& s) {  // top left: switch between the case and the rack
         bool hov = m.y < 18 && m.x < 78;
-        R->rect(2, 2, 74, 14, hov ? ui::hex(0x34446a) : Color{0, 0, 0, 120});
-        R->text(s, 39 - ui::monoWidth(s) / 2, 3, hov ? WHITE : ui::hex(0x8b9bb4));
+        R->rect(2, 2, 74, 14, hov ? ui::hex(0x3b4f7a) : ui::hex(0x1b1e29));
+        R->rect(2, 2, 74, 1, hov ? ui::hex(0x78a8ff) : ui::hex(0x3a4054));
+        R->rect(2, 15, 74, 1, ui::hex(0x101218));
+        drawTextOutlined(R, s, 39 - ui::monoWidth(s) / 2, 3, hov ? WHITE : ui::hex(0xc4d0e4));
     };
     if (state == BROWSE) {
+        if (!dragging) {
+            Camera3D cam = camera();
+            for (int s = spread * 4; s < spread * 4 + 4; s++) {
+                if (!hasDisc(s) || !discs[s].isNew) continue;
+                Matrix sm = slotMatrix(s);
+                Vector3 corner = Vector3Transform({0.78f, 0.06f, -0.78f}, sm);
+                Vector2 sc = GetWorldToScreenEx(corner, cam, SCREEN_W, SCREEN_H);
+                int bx = (int)Clamp(sc.x, 22.0f, 298.0f);
+                int by = (int)Clamp(sc.y, 26.0f, 198.0f);
+                drawNewBadge90s(R, bx, by, GetTime(), false);
+            }
+        }
         int s = slotAt(side);
-        R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
-        label(discs.empty() ? "NO DISCS" : "CHOOSE A DISC", 3, ui::hex(0xffd040));
+        R->rect(0, 0, 320, 18, Color{10, 12, 18, 215});
+        R->rect(0, 18, 320, 1, ui::hex(0x363c50));
+        label(discs.empty() ? "NO DISCS" : "CHOOSE A DISC", 3, ui::hex(0xffd646));
         viewButton("LIST VIEW");
         std::string page = std::to_string(spread + 1) + "/" + std::to_string(spreads);
-        R->text(page, 316 - ui::monoWidth(page), 3, ui::hex(0x8b9bb4));
-        R->rect(0, 206, 320, 34, Color{0, 0, 0, 170});
+        drawTextOutlined(R, page, 316 - ui::monoWidth(page), 3, ui::hex(0xb8c4da));
+        R->rect(0, 205, 320, 1, ui::hex(0x363c50));
+        R->rect(0, 206, 320, 34, Color{10, 12, 18, 220});
         if (hasDisc(s)) {
             std::string titleLine = discs[s].title;
             if (discs[s].simple) titleLine += " [SIMPLE]";
             if (discs[s].highscore) titleLine += " [HS]";
             label(titleLine, 209, WHITE);
-            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC back", 223, ui::hex(0x8b9bb4));
+            if (discs[s].isNew) {
+                int nx = centerX(titleLine) + ui::monoWidth(titleLine) + 5;
+                if (nx + 30 < 318) drawNewBadge90s(R, nx, 209, GetTime(), true);
+            }
+            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC back", 223, ui::hex(0xa4b2cc));
         } else {
-            label("empty sleeve", 209, ui::hex(0x8b9bb4));
-            label("drag, scroll or arrows to flip   ESC back", 223, ui::hex(0x6b7385));
+            label("empty sleeve", 209, ui::hex(0x9aa8c2));
+            label("drag, scroll or arrows to flip   ESC back", 223, ui::hex(0x78849b));
         }
-        if (spread > 0) R->text("<", 6, 112, ui::hex(0xffd040));
-        if (spread < spreads - 1) R->text(">", 307, 112, ui::hex(0xffd040));
+        if (spread > 0) drawTextOutlined(R, "<", 6, 112, ui::hex(0xffd646));
+        if (spread < spreads - 1) drawTextOutlined(R, ">", 307, 112, ui::hex(0xffd646));
     } else if (state == HELD) {
         R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
         std::string heldTitle = discs[held].title;
@@ -967,21 +1043,49 @@ void DiscCase::sortRack() {
         return k;
     };
     std::stable_sort(rackOrder.begin(), rackOrder.end(), [&](int a, int b) { return key(a) < key(b); });
-    rackPos.assign(n, 0);
-    for (int s = 0; s < n; s++) rackPos[rackOrder[s]] = s;
+    rebuildRackFilter();
+}
+
+void DiscCase::rebuildRackFilter() {
+    int n = (int)discs.size();
+    std::string q = searchQuery;
+    for (char& c : q) c = (char)std::tolower((unsigned char)c);
+    rackFiltered.clear();
+    rackPos.assign(n, -1);
+    for (int idx : rackOrder) {
+        if (!q.empty()) {
+            std::string hay = discs[idx].title + " " + discs[idx].folder;
+            for (char& c : hay) c = (char)std::tolower((unsigned char)c);
+            if (hay.find(q) == std::string::npos) continue;
+        }
+        rackPos[idx] = (int)rackFiltered.size();
+        rackFiltered.push_back(idx);
+    }
+    int fn = (int)rackFiltered.size();
+    if (fn == 0) {
+        rackSel = 0;
+        rackAim = 0;
+    } else {
+        rackSel = std::max(0, std::min(rackSel, fn - 1));
+        rackAim = -rackSel * RACK_P;
+    }
 }
 
 void DiscCase::setView(bool toRack) {
     if (toRack == rack) return;
     sound(0);
     if (toRack) {
+        searchQuery.clear();
+        searchFocused = false;
         sortRack();
         int s = slotAt(side);
-        rackSel = discs.empty() ? 0 : rackPos[std::max(0, std::min(s, (int)discs.size() - 1))];
+        int clamped = std::max(0, std::min(s, (int)discs.size() - 1));
+        rackSel = (discs.empty() || rackPos[clamped] < 0) ? 0 : rackPos[clamped];
         rackCam = rackAim = -rackSel * RACK_P;
         for (float& p : poke) p = 0;
     } else {  // back to the case, open at the page with the disc you were on
-        int d = discs.empty() ? 0 : rackOrder[rackSel];
+        searchFocused = false;
+        int d = rackFiltered.empty() ? 0 : rackFiltered[std::max(0, std::min(rackSel, (int)rackFiltered.size() - 1))];
         spread = d / 4;
         side = (d / 2) % 2;
         row = d % 2;
@@ -1061,13 +1165,14 @@ Matrix DiscCase::heldCaseMatrix(float t) const {
 }
 
 int DiscCase::caseUnder(Vector2 m) const {
+    if (m.y <= 18 || m.y >= 205) return -1;
     Ray ray = GetScreenToWorldRayEx(m, rackCamera(), SCREEN_W, SCREEN_H);
     int best = -1;
     float bestD = 1e9f;
-    for (int i = 0; i < (int)discs.size(); i++) {
+    for (int i = 0; i < (int)rackFiltered.size(); i++) {
         float y = -i * RACK_P;
         if (std::fabs(y - rackCam) > 1.4f) continue;
-        Matrix r = rackMatrix(rackOrder[i]);
+        Matrix r = rackMatrix(rackFiltered[i]);
         BoundingBox bb{{-CASE_H / 2, y - RACK_P / 2, r.m14 - CASE_W / 2}, {CASE_H / 2, y + RACK_P / 2, r.m14 + CASE_W / 2}};
         RayCollision hit = GetRayCollisionBox(ray, bb);
         if (hit.hit && hit.distance < bestD) { bestD = hit.distance; best = i; }
@@ -1080,17 +1185,71 @@ void DiscCase::rackInput() {
     bool moved = Vector2Distance(GetMousePosition(), lastMouse) > 1;
     lastMouse = GetMousePosition();
     auto pad = [](int b) { return IsGamepadAvailable(0) && IsGamepadButtonPressed(0, b); };
-    int n = (int)discs.size();
-    if (IsKeyPressed(KEY_TAB) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && m.y < 18 && m.x < 78)) { setView(false); return; }
+    int n = (int)rackFiltered.size();
+
+    if (IsKeyPressed(KEY_TAB) || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && m.y < 18 && m.x < 78)) {
+        searchFocused = false;
+        setView(false);
+        return;
+    }
+
+    bool inSearch = (m.y < 18 && m.x >= 192 && m.x <= 318);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (inSearch) {
+            if (!searchQuery.empty() && m.x >= 303) {
+                searchQuery.clear();
+                rebuildRackFilter();
+                n = (int)rackFiltered.size();
+            }
+            searchFocused = true;
+            return;
+        } else {
+            searchFocused = false;
+        }
+    }
+    if (!searchFocused && (IsKeyPressed(KEY_SLASH) || (ui::modDown() && IsKeyPressed(KEY_F)))) {
+        searchFocused = true;
+        while (GetCharPressed()) {}
+        return;
+    }
+
+    if (searchFocused) {
+        bool changed = false;
+        int ch = 0;
+        while ((ch = GetCharPressed()) != 0) {
+            if (ch >= 32 && ch <= 126 && searchQuery.size() < 14) {
+                searchQuery.push_back((char)ch);
+                changed = true;
+            }
+        }
+        if (ui::keyRep(KEY_BACKSPACE) && !searchQuery.empty()) {
+            searchQuery.pop_back();
+            changed = true;
+        }
+        if (changed) {
+            rebuildRackFilter();
+            n = (int)rackFiltered.size();
+        }
+        if (IsKeyPressed(KEY_ESCAPE)) {
+            if (!searchQuery.empty()) {
+                searchQuery.clear();
+                rebuildRackFilter();
+            } else {
+                searchFocused = false;
+            }
+            return;
+        }
+    }
+
     int was = rackSel;
-    if (ui::keyRep(KEY_UP) || ui::keyRep(KEY_W) || pad(GAMEPAD_BUTTON_LEFT_FACE_UP)) rackSel--;
-    if (ui::keyRep(KEY_DOWN) || ui::keyRep(KEY_S) || pad(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) rackSel++;
+    if (ui::keyRep(KEY_UP) || (!searchFocused && ui::keyRep(KEY_W)) || pad(GAMEPAD_BUTTON_LEFT_FACE_UP)) rackSel--;
+    if (ui::keyRep(KEY_DOWN) || (!searchFocused && ui::keyRep(KEY_S)) || pad(GAMEPAD_BUTTON_LEFT_FACE_DOWN)) rackSel++;
     if (ui::keyRep(KEY_PAGE_UP) || pad(GAMEPAD_BUTTON_LEFT_TRIGGER_1)) rackSel -= 8;
     if (ui::keyRep(KEY_PAGE_DOWN) || pad(GAMEPAD_BUTTON_RIGHT_TRIGGER_1)) rackSel += 8;
     if (IsKeyPressed(KEY_HOME)) rackSel = 0;
     if (IsKeyPressed(KEY_END)) rackSel = n - 1;
     float wheel = GetMouseWheelMove();  // the wheel scrolls the rack; the mouse picks
-    if (wheel != 0) {
+    if (wheel != 0 && n > 0) {
         rackAim += wheel * RACK_P * 2;  // wheel up goes up the rack
         float lo = -(n - 1) * RACK_P + 0.55f, hi = -0.55f;
         rackAim = lo < hi ? Clamp(rackAim, lo, hi) : (lo + hi) / 2;
@@ -1106,12 +1265,14 @@ void DiscCase::rackInput() {
         audio::play(std::make_shared<const std::vector<float>>(sd.renderSingle(70, 0.06f)), false);
     }
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && under >= 0;
-    if (n && (click || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN))) {
+    bool confirmKey = IsKeyPressed(KEY_ENTER) || (!searchFocused && (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z))) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+    if (n && (click || confirmKey)) {
         if (click) rackSel = under;
-        pick(rackOrder[rackSel]);
+        searchFocused = false;
+        pick(rackFiltered[rackSel]);
         return;
     }
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F9) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+    if (!searchFocused && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F9) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
         sound(3);
         set(CLOSING);
     }
@@ -1149,29 +1310,31 @@ void DiscCase::drawCase(int i, Matrix m, float lidOpen, bool disc) {
 }
 
 void DiscCase::drawRackScene() {
+    R->wobble = 0.0f;
+    R->warp = 0.0f;
     R->camera = rackCamera();
-    R->clearColor = R->fogColor = ui::hex(0x15141a);
+    R->clearColor = R->fogColor = ui::hex(0x11131b);
     float hk = holdAmount(state, time, held);  // holding one: the rack goes dim behind it
-    R->fogNear = 4 - hk * 1.4f;
-    R->fogFar = 9 - hk * 4.6f;
-    R->ambient = 0.5f;
-    R->lightDir = {0.45f, -0.7f, -0.55f};
-    int n = (int)discs.size();
-    float top = 0.4f, bottom = -(n - 1) * RACK_P - 0.4f, mid = (top + bottom) / 2, tall = top - bottom;
+    R->fogNear = 4.2f - hk * 1.4f;
+    R->fogFar = 9.5f - hk * 4.6f;
+    R->ambient = 0.58f;
+    R->lightDir = {0.35f, -0.65f, -0.65f};
+    int fn = (int)rackFiltered.size();
+    int shelfSlots = std::max(fn, 1);
+    float top = 0.4f, bottom = -(shelfSlots - 1) * RACK_P - 0.4f, mid = (top + bottom) / 2, tall = top - bottom;
     Matrix I = MatrixIdentity();
     box(I, {8, 30, 0.1f}, {0, mid, -CASE_W - 0.3f}, WHITE, &wallTex);                                       // the wall
     box(I, {0.06f, tall, CASE_W + 0.04f}, {-CASE_H / 2 - 0.05f, mid, -CASE_W / 2 + 0.02f}, WHITE, &woodTex);  // sides
     box(I, {0.06f, tall, CASE_W + 0.04f}, {CASE_H / 2 + 0.05f, mid, -CASE_W / 2 + 0.02f}, WHITE, &woodTex);
-    box(I, {CASE_H + 0.16f, tall, 0.03f}, {0, mid, -CASE_W - 0.01f}, ui::hex(0x8a6a44), &woodTex);           // back
+    box(I, {CASE_H + 0.16f, tall, 0.03f}, {0, mid, -CASE_W - 0.01f}, ui::hex(0x1c1e2a), &woodTex);           // back
     box(I, {CASE_H + 0.16f, 0.06f, CASE_W + 0.04f}, {0, top + 0.03f, -CASE_W / 2 + 0.02f}, WHITE, &woodTex);  // top, bottom
     box(I, {CASE_H + 0.16f, 0.06f, CASE_W + 0.04f}, {0, bottom - 0.03f, -CASE_W / 2 + 0.02f}, WHITE, &woodTex);
-    for (int i = 0; i < n; i++) {
-        if (std::fabs(-rackPos[i] * RACK_P - rackCam) > 1.6f) continue;
+    for (int slot = 0; slot < fn; slot++) {
+        int i = rackFiltered[slot];
+        if (std::fabs(-slot * RACK_P - rackCam) > 1.6f) continue;
         if (i == held && state != MOVE) continue;
         drawCase(i, rackMatrix(i), -1, false);
     }
-    // titles: drawn flat on the screen over each spine, centred, so they're crisp at any size. Each one goes
-    // where its spine ends up on screen (so it rides out with a case that pokes out).
     float hold = holdAmount(state, time, held);
     if (hold < 0.05f) {
         Camera3D cam = rackCamera();
@@ -1180,39 +1343,48 @@ void DiscCase::drawRackScene() {
             a = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
             b = GetWorldToScreenEx(Vector3Transform({-CASE_W / 2, -CASE_H / 2, 0}, m), cam, SCREEN_W, SCREEN_H);
         };
-        // a case poking out comes towards you and covers a sliver of its neighbours: their titles would
-        // land on top of its title, so those step aside
         float pokedY = -1000;
-        for (int i = 0; i < n; i++)
+        for (int slot = 0; slot < fn; slot++) {
+            int i = rackFiltered[slot];
             if (poke[i] > 0.3f) {
                 Vector2 a, b;
                 spineAt(i, a, b);
                 pokedY = (a.y + b.y) / 2;
             }
-        for (int i = 0; i < n; i++) {
-            if (std::fabs(-rackPos[i] * RACK_P - rackCam) > 1.2f) continue;
+        }
+        for (int slot = 0; slot < fn; slot++) {
+            int i = rackFiltered[slot];
+            if (std::fabs(-slot * RACK_P - rackCam) > 1.2f) continue;
             Vector2 a, b;
             spineAt(i, a, b);
             float cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-            if (cy < 24 || cy > 200) continue;  // under the bars
-            if (poke[i] <= 0.3f && std::fabs(cy - pokedY) < 13) continue;
-            int room = (int)(std::fabs(b.x - a.x) - 40) / ui::CW;  // leave the art stamp and the stripe clear
+            if (cy < 24 || cy > 199) continue;
+            if (poke[i] <= 0.3f && std::fabs(cy - pokedY) < 12) continue;
+            bool sel = (slot == rackSel);
+            if (sel) {
+                int lx = (int)std::min(a.x, b.x), rx = (int)std::max(a.x, b.x);
+                int ty = (int)std::lround(cy - 8);
+                R->rect(lx, ty, rx - lx, 1, ui::hex(0xffd646));
+                R->rect(lx, ty + 16, rx - lx, 1, ui::hex(0xffd646));
+            }
+            int room = (int)(std::fabs(b.x - a.x) - (discs[i].isNew ? 68 : 42)) / ui::CW;
             std::string t = discs[i].title;
             if ((int)t.size() > room) t = t.substr(0, std::max(0, room - 1)) + ".";
-            unsigned h = hashName(discs[i].folder);
-            Color ink = ColorFromHSV((float)(h % 360), 0.12f, rackPos[i] == rackSel ? 1.0f : 0.86f);
+            Color ink = sel ? WHITE : ui::hex(0xdce2f0);
             int x = (int)std::lround(cx - ui::monoWidth(t) / 2.0f), y = (int)std::lround(cy - TEXT_MID);
-            R->text(t, x + 1, y + 1, Color{0, 0, 0, 200});
-            R->text(t, x, y, ink);
+            drawTextOutlined(R, t, x, y, ink, Color{0, 0, 0, 235});
+            if (discs[i].isNew) {
+                int rx = (int)std::max(a.x, b.x) - 34;
+                drawNewBadge90s(R, rx, (int)std::lround(cy - 4), GetTime(), true);
+            }
         }
     }
-    // the one you took out: out of the rack, turned to you, opened
     if (held >= 0 && state != MOVE) {
         float t = state == LIFT ? Clamp(time / 0.75f, 0, 1) : state == BACK ? 1 - Clamp(time / 0.5f, 0, 1) : 1.0f;
         Matrix cm = heldCaseMatrix(t);
         float open = state == LIFT ? Clamp((time - 0.45f) / 0.3f, 0, 1) : state == BACK ? 1 - Clamp(time / 0.25f, 0, 1) : 1.0f;
         drawCase(held, cm, open, state != INSERT);
-        if (state == INSERT) {  // the disc comes up off the tray, spinning, and into the drive (towards you)
+        if (state == INSERT) {
             Matrix d = MatrixMultiply(MatrixRotateY(spin * DEG2RAD), MatrixRotateX(PI / 2));
             d = MatrixMultiply(MatrixMultiply(d, MatrixScale(0.56f, 0.56f, 0.56f)),
                                MatrixMultiply(MatrixTranslate(0.06f, 0, ease(time / 1.1f) * 1.6f), cm));
@@ -1224,35 +1396,70 @@ void DiscCase::drawRackScene() {
 
 void DiscCase::rackHud() {
     auto label = [&](const std::string& s, int y, Color c) {
-        R->text(s, centerX(s) + 1, y + 1, BLACK);
-        R->text(s, centerX(s), y, c);
+        drawTextOutlined(R, s, centerX(s), y, c);
     };
     Vector2 m = ui::mouse(SCREEN_W, SCREEN_H);
-    int n = (int)discs.size();
+    int n = (int)rackFiltered.size();
     if (state == BROWSE || state == OPENING || state == CLOSING) {
-        R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
-        label(n ? "CHOOSE A DISC" : "NO DISCS", 3, ui::hex(0xffd040));
+        R->rect(0, 0, 320, 18, Color{10, 12, 18, 225});
+        R->rect(0, 18, 320, 1, ui::hex(0x363c50));
         bool hov = m.y < 18 && m.x < 78;
-        R->rect(2, 2, 74, 14, hov ? ui::hex(0x34446a) : Color{0, 0, 0, 120});
-        R->text("CASE VIEW", 39 - ui::monoWidth("CASE VIEW") / 2, 3, hov ? WHITE : ui::hex(0x8b9bb4));
-        std::string count = std::to_string(rackSel + 1) + "/" + std::to_string(n);
-        R->text(count, 316 - ui::monoWidth(count), 3, ui::hex(0x8b9bb4));
-        R->rect(0, 206, 320, 34, Color{0, 0, 0, 170});
+        R->rect(2, 2, 74, 14, hov ? ui::hex(0x3b4f7a) : ui::hex(0x1b1e29));
+        R->rect(2, 2, 74, 1, hov ? ui::hex(0x78a8ff) : ui::hex(0x3a4054));
+        drawTextOutlined(R, "CASE VIEW", 39 - ui::monoWidth("CASE VIEW") / 2, 3, hov ? WHITE : ui::hex(0xc4d0e4));
+
+        std::string hdr = n ? (std::to_string(rackSel + 1) + "/" + std::to_string(n)) : "0 MATCHES";
+        drawTextOutlined(R, hdr, 134 - ui::monoWidth(hdr) / 2, 3, n ? ui::hex(0xffd646) : ui::hex(0xff6b7a));
+
+        bool sHov = m.y < 18 && m.x >= 192 && m.x <= 318;
+        Color sBorder = searchFocused ? ui::hex(0x4de6ff) : (sHov ? ui::hex(0x7b8bb0) : ui::hex(0x3c435a));
+        R->rect(192, 2, 126, 14, sBorder);
+        R->rect(193, 3, 124, 12, searchFocused ? ui::hex(0x121828) : ui::hex(0x161924));
+        if (searchQuery.empty() && !searchFocused) {
+            R->text("SEARCH...", 197, 3, ui::hex(0x6e7b96));
+        } else {
+            std::string shown = searchQuery;
+            if (shown.size() > 14) shown = shown.substr(shown.size() - 14);
+            R->text(shown, 197, 3, WHITE);
+            if (searchFocused && ((int)(GetTime() * 2.5) % 2 == 0)) {
+                int cx = 197 + ui::monoWidth(shown);
+                if (cx < 302) R->rect(cx, 4, 2, 9, ui::hex(0x4de6ff));
+            }
+            if (!searchQuery.empty()) {
+                bool xHov = sHov && m.x >= 303;
+                R->rect(304, 3, 13, 12, xHov ? ui::hex(0x5a2432) : ui::hex(0x232736));
+                R->text("x", 307, 3, xHov ? WHITE : ui::hex(0xb8c4da));
+            }
+        }
+
+        if (n == 0) {
+            R->rect(74, 98, 172, 28, Color{12, 14, 22, 220});
+            R->rect(74, 98, 172, 1, ui::hex(0x3c435a));
+            label("NO MATCHING GAMES", 106, ui::hex(0xff8a96));
+        }
+
+        R->rect(0, 205, 320, 1, ui::hex(0x363c50));
+        R->rect(0, 206, 320, 34, Color{10, 12, 18, 225});
         if (n) {
-            const Disc& d = discs[rackOrder[rackSel]];
+            const Disc& d = discs[rackFiltered[rackSel]];
             std::string t = d.title;
             if (d.simple) t += " [SIMPLE]";
             if (d.highscore) t += " [HS]";
             label(t, 209, WHITE);
-            label(d.folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   scroll   TAB case   ESC back", 223, ui::hex(0x8b9bb4));
+            if (d.isNew) {
+                int nx = centerX(t) + ui::monoWidth(t) + 5;
+                if (nx + 30 < 318) drawNewBadge90s(R, nx, 209, GetTime(), true);
+            }
+            label(d.folder == current ? "(in the drive)  ENTER take out" : "ENTER take out  / search  TAB case", 223, ui::hex(0xa4b2cc));
+        } else {
+            label("ESC clear search   TAB case view", 216, ui::hex(0xa4b2cc));
         }
-        // where you are in the rack: a thin bar down the right
         if (n > 1) {
-            R->rect(312, 24, 3, 176, Color{255, 255, 255, 30});
-            R->rect(311, 24 + (int)(170.0f * rackSel / (n - 1)), 5, 6, ui::hex(0xffd040));
+            R->rect(313, 24, 3, 174, Color{255, 255, 255, 24});
+            R->rect(312, 24 + (int)(166.0f * rackSel / (n - 1)), 5, 8, ui::hex(0xffd646));
         }
     } else {
-        drawHud();  // holding it (PLAY / EDIT / MOVE / PUT BACK) and putting it in: same as the case
+        drawHud();
     }
     if (state == OPENING && time < 0.3f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * (1 - time / 0.3f))});
     if (state == CLOSING) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * Clamp(time / 0.4f, 0, 1))});

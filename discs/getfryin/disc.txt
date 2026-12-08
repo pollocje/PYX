@@ -2,3 +2,4 @@
 creator dingle
 highscore true
 challenge_type endurance
+created 2026-12-04

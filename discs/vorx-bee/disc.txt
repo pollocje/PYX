@@ -1,0 +1,4 @@
+creator dingle
+highscore false
+challenge_type simple
+created 2026-12-07

@@ -1066,6 +1066,15 @@ bool f_text(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_crisp_text(int argc, py_StackRef argv) {
+    if (!py_str(py_arg(0))) return false;
+    std::string s = py_tostr(py_retval());
+    GETF(1, x); GETF(2, y); GETC(3, c); GETF(4, size);
+    PY_CHECK_ARG_TYPE(5, tp_bool);
+    ui::queueCrispText(s, x, y, size, c, py_tobool(py_arg(5)));
+    RET_NONE();
+}
+
 // ---------- map ----------
 bool f_map_draw(int, py_StackRef) { syncBrushes(); gameMap.draw(*R); RET_NONE(); }
 
@@ -1369,6 +1378,7 @@ void registerApi() {
     py_bind(m, "rect(x, y, w, h, color=0xffffff)", f_rect);
     py_bind(m, "image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)", f_image);
     py_bind(m, "text(s, x=0, y=0, color=0xffffff, small=False)", f_text);
+    py_bind(m, "crisp_text(s, x=0, y=0, color=0xffffff, size=8, center=False)", f_crisp_text);
     py_bind(m, "map_draw()", f_map_draw);
     py_bind(m, "_map_things_raw()", f_map_things_raw);
     py_bind(m, "map_floor(x, z, y=1000)", f_map_floor);

@@ -29,7 +29,13 @@ public:
 
 private:
     enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING, MOVE };
-    struct Disc { std::string folder, title, creator; bool highscore = false; bool simple = false; Texture2D tex{}, spine{}; };
+    struct Disc {
+        std::string folder, title, creator, created;
+        bool highscore = false;
+        bool simple = false;
+        bool isNew = false;
+        Texture2D tex{}, spine{};
+    };
 
     Renderer* R = nullptr;
     std::function<void()> backdrop;  // set: drawn instead of the case's own table
@@ -94,8 +100,11 @@ private:
     float liftFreeze = -1;         // testing (--discs rack-lift:0.5): stop the take-out at this moment
     // The rack is A to Z by title, whatever order the case is in: rackOrder[slot] is a disc (an index into
     // discs), rackPos[disc] its slot. rackSel is a slot.
-    std::vector<int> rackOrder, rackPos;
+    std::vector<int> rackOrder, rackPos, rackFiltered;
+    std::string searchQuery;
+    bool searchFocused = false;
     void sortRack();
+    void rebuildRackFilter();
     int rackSel = 0;               // the slot you're on
     float rackCam = 0, rackAim = 0;  // camera height, and where it's heading
     std::vector<float> poke;       // how far each case sticks out

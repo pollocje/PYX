@@ -10,6 +10,7 @@ struct DiscMeta {
     bool highscore = false;
     bool simple = false;
     std::string challengeType;  // "quick", "endurance", "simple", or ""
+    std::string created;        // YYYY-MM-DD creation date
 };
 
 // Reads metadata for a disc located at "../<folder>".

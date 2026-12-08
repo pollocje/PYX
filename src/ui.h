@@ -58,6 +58,7 @@ inline int monoWidth(const std::string& s) { return (int)s.size() * CW; }
 // (shrinks by a fraction only if the window is smaller than the canvas).
 struct Layout { int x, y; float scale; };
 Layout layout(int w, int h);
+void queueCrispText(const std::string& s, float x, float y, float size, Color c, bool center = false);
 void present(const Texture2D& tex, int w, int h);
 Vector2 mouse(int w, int h);
 

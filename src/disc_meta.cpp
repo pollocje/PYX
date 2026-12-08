@@ -73,6 +73,8 @@ DiscMeta readDiscMeta(const std::string& folder) {
         } else if (key == "challenge_type" || key == "type" || key == "pace") {
             m.challengeType = lowerStr(val);
             if (m.challengeType == "simple") m.simple = true;
+        } else if (key == "created" || key == "date_created" || key == "date") {
+            m.created = val;
         }
     }
     return m;

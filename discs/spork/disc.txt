@@ -3,3 +3,4 @@ creator dingle
 simple true
 highscore true
 challenge_type quick
+created 2026-12-06
