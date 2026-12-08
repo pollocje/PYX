@@ -142,13 +142,17 @@ void Renderer::shutdown() {
     for (auto& m : meshes) UnloadMesh(m);
     UnloadMesh(planeFine);
     for (auto& m : shapeMeshes) UnloadMesh(m);
-    for (auto& t : textures) UnloadTexture(t);  // includes checker
+    for (auto& t : textures) UnloadTexture(t);  // includes checker and canvases
+    for (auto& [_, cv] : canvases) UnloadImage(cv.img);
+    canvases.clear();
     UnloadShader(shader);
     UnloadRenderTexture(target);
 }
 
 void Renderer::loadTextures() {
-    for (size_t i = 1; i < textures.size(); i++) UnloadTexture(textures[i]);
+    for (size_t i = 1; i < textures.size(); i++) UnloadTexture(textures[i]);  // canvases too
+    for (auto& [_, cv] : canvases) UnloadImage(cv.img);
+    canvases.clear();
     textures = {checker};
     names = {"checker"};
     if (!DirectoryExists("textures")) return;
@@ -176,6 +180,67 @@ int Renderer::texId(const std::string& name) const {
 Texture2D Renderer::textureFor(int id) const {
     if (id >= 1 && id <= (int)textures.size()) return textures[id - 1];
     return Texture2D{rlGetTextureIdDefault(), 1, 1, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+}
+
+int Renderer::canvas(const std::string& name, int w, int h, Color fill) {
+    w = std::clamp(w, 1, 1024);
+    h = std::clamp(h, 1, 1024);
+    auto it = canvases.find(name);
+    if (it != canvases.end() && it->second.img.width == w && it->second.img.height == h) {
+        ImageClearBackground(&it->second.img, fill);
+        it->second.dirty = true;
+        return it->second.id;
+    }
+    Image img = GenImageColor(w, h, fill);
+    Texture2D t = LoadTextureFromImage(img);
+    SetTextureFilter(t, TEXTURE_FILTER_POINT);
+    SetTextureWrap(t, TEXTURE_WRAP_REPEAT);  // so a painted tile can floor a whole plane
+    if (it != canvases.end()) {  // a new size: swap the texture in place, keeping its id
+        UnloadImage(it->second.img);
+        UnloadTexture(textures[it->second.id - 1]);
+        textures[it->second.id - 1] = t;
+        it->second.img = img;
+        it->second.dirty = false;
+        return it->second.id;
+    }
+    textures.push_back(t);
+    names.push_back(name);
+    Canvas cv;
+    cv.id = (int)textures.size();
+    cv.img = img;
+    canvases[name] = cv;
+    return cv.id;
+}
+
+bool Renderer::paint(const std::string& name, float x, float y, float r, Color c) {
+    auto it = canvases.find(name);
+    if (it == canvases.end()) return false;
+    Image& img = it->second.img;
+    Color* px = (Color*)img.data;
+    float a = c.a / 255.0f;
+    int x0 = std::max(0, (int)std::floor(x - r)), x1 = std::min(img.width - 1, (int)std::ceil(x + r));
+    int y0 = std::max(0, (int)std::floor(y - r)), y1 = std::min(img.height - 1, (int)std::ceil(y + r));
+    float r2 = std::max(r * r, 0.25f);
+    for (int py = y0; py <= y1; py++)
+        for (int qx = x0; qx <= x1; qx++) {
+            float dx = qx + 0.5f - x, dy = py + 0.5f - y;
+            if (dx * dx + dy * dy > r2) continue;
+            Color& d = px[py * img.width + qx];
+            d.r = (unsigned char)(d.r + (c.r - d.r) * a);
+            d.g = (unsigned char)(d.g + (c.g - d.g) * a);
+            d.b = (unsigned char)(d.b + (c.b - d.b) * a);
+            d.a = 255;
+        }
+    it->second.dirty = true;
+    return true;
+}
+
+void Renderer::uploadCanvases() {
+    for (auto& [_, cv] : canvases)
+        if (cv.dirty) {
+            UpdateTexture(textures[cv.id - 1], cv.img.data);
+            cv.dirty = false;
+        }
 }
 
 void Renderer::resetFrameState() {
@@ -307,7 +372,7 @@ const char* smallGlyph(char ch) {
         {'?', "110001010000010"}, {'+', "000010111010000"}, {'(', "001010010010001"}, {')', "100010010010100"},
         {'%', "101001010100101"}, {'&', "010101010101011"}, {'#', "101111101111101"}, {'=', "000111000111000"},
         {'_', "000000000000111"}, {'"', "101101000000000"}, {'<', "001010100010001"}, {'>', "100010001010100"},
-        {'*', "101010101000000"},
+        {'*', "101010101000000"}, {'$', "011110010011110"},
     };
     if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
     auto it = g.find(ch);
@@ -435,6 +500,7 @@ void Renderer::drawParticles() {
 }
 
 void Renderer::flush() {
+    uploadCanvases();
     Vector3 fc{fogColor.r / 255.0f, fogColor.g / 255.0f, fogColor.b / 255.0f};
     SetShaderValue(shader, locFogColor, &fc, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader, locFogNear, &fogNear, SHADER_UNIFORM_FLOAT);

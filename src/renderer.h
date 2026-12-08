@@ -94,7 +94,16 @@ public:
     const std::vector<std::string>& texNames() const { return names; }  // index = id - 1
     Texture2D textureFor(int id) const;
 
+    // Canvases: textures a game paints while it runs (canvas() / paint() in scripts). They live
+    // among the disc's textures, so tex="name" and image("name", ...) use them, and are gone
+    // when the game restarts.
+    int canvas(const std::string& name, int w, int h, Color fill);  // makes or clears one; its texture id
+    bool paint(const std::string& name, float x, float y, float r, Color c);  // a dot; false = no such canvas
+    void uploadCanvases();  // sends painted canvases to the GPU (flush() does this)
+
 private:
+    struct Canvas { int id = 0; Image img{}; bool dirty = false; };
+    std::unordered_map<std::string, Canvas> canvases;
     RenderTexture2D target{};
     Shader shader{};
     Material material{};

@@ -24,7 +24,7 @@ const std::unordered_set<std::string> KEYWORDS = {
     "break", "continue", "lambda", "try", "except", "finally", "raise", "with", "yield",
     "del", "assert"};
 const std::unordered_set<std::string> API = {
-    "cls", "cam", "fog", "psx", "light", "cube", "sphere", "plane", "cyl", "model", "rect", "text",
+    "cls", "cam", "fog", "psx", "light", "cube", "sphere", "plane", "cyl", "shape", "tube", "canvas", "paint", "model", "rect", "text",
     "btn", "btnp", "t", "dt", "rnd", "_init", "_update", "_draw", "print", "range", "len",
     "str", "int", "float", "abs", "min", "max", "math", "list", "dict", "self", "map_draw",
     "map_things", "map_thing", "map_floor", "map_blocked", "cam_thing", "Thing", "anim_length", "sfx", "music", "stop_sounds", "burst", "emit", "clear_fx",

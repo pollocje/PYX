@@ -642,12 +642,12 @@ void ModelEditor::sidePanel() {
     } else {
         mono("ADD SHAPE", x, y, col::faint);
         y += 12;
-        const char* labels[SH_COUNT] = {"BOX", "WEDGE", "CYL", "CONE", "PYR", "BALL"};
+        const char* labels[SH_COUNT] = {"BOX", "WEDGE", "CYL", "CONE", "PYR", "BALL", "TUBE", "ORB"};
         for (int i = 0; i < SH_COUNT; i++) {
             int bx = x + (i % 2) * 44, by = y + (i / 2) * 13;
             if (ui.button(labels[i], bx, by, false, 42)) addPart((Shape)i);
         }
-        y += 3 * 13 + 6;
+        y += (SH_COUNT + 1) / 2 * 13 + 6;
         mono("PARTS " + std::to_string(model.parts.size()), x, y, col::faint);
         rowsY = y + 12;
         total = (int)model.parts.size();

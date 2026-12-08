@@ -330,6 +330,72 @@ bool f_cyl(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+// A model-part shape ("box", "wedge", "cyl", "cone", "pyr", "ball", "tube", "orb") drawn on its own,
+// placed and turned the way the MODEL tab does it.
+bool f_shape(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    int kind = shapeFromName(py_tostr(py_arg(0)));
+    if (kind < 0) return ValueError("no shape named '%s' (box, wedge, cyl, cone, pyr, ball, tube, orb)", py_tostr(py_arg(0)));
+    GETF(1, x); GETF(2, y); GETF(3, z); GETF(4, sx); GETF(5, sy); GETF(6, sz);
+    GETC(7, c); GETF(8, rx); GETF(9, ry); GETF(10, rz);
+    GETT(11, tx);
+    Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sx, sy, sz), MatrixRotateXYZ({rx * DEG2RAD, ry * DEG2RAD, rz * DEG2RAD})),
+                              MatrixTranslate(x, y, z));
+    R->shape(kind, m, c, tx);
+    RET_NONE();
+}
+
+// A smooth round tube from one point to another: arms, legs, pipes, ropes. Its texture runs along
+// it (left edge at the first point) and wraps around it, with the middle of the texture facing
+// (ux, uy, uz) as far as it can.
+bool f_tube(int argc, py_StackRef argv) {
+    GETF(0, x1); GETF(1, y1); GETF(2, z1); GETF(3, x2); GETF(4, y2); GETF(5, z2); GETF(6, r);
+    GETC(7, c);
+    GETT(8, tx);
+    GETF(9, ux); GETF(10, uy); GETF(11, uz);
+    Vector3 a{x1, y1, z1}, b{x2, y2, z2};
+    Vector3 d = Vector3Subtract(b, a);
+    float len = Vector3Length(d);
+    if (len < 1e-5f) RET_NONE();
+    Vector3 ax = Vector3Scale(d, 1 / len);
+    Vector3 face{ux, uy, uz};
+    face = Vector3Subtract(face, Vector3Scale(ax, Vector3DotProduct(face, ax)));
+    if (Vector3Length(face) < 1e-4f) {  // facing along the tube: any side will do
+        face = std::fabs(ax.y) < 0.9f ? Vector3{0, 1, 0} : Vector3{1, 0, 0};
+        face = Vector3Subtract(face, Vector3Scale(ax, Vector3DotProduct(face, ax)));
+    }
+    face = Vector3Normalize(face);
+    Vector3 side = Vector3CrossProduct(face, ax);
+    Vector3 mid = Vector3Scale(Vector3Add(a, b), 0.5f);
+    float w = r * 2;
+    Matrix m{};
+    m.m0 = face.x * w;  m.m1 = face.y * w;  m.m2 = face.z * w;
+    m.m4 = ax.x * len;  m.m5 = ax.y * len;  m.m6 = ax.z * len;
+    m.m8 = side.x * w;  m.m9 = side.y * w;  m.m10 = side.z * w;
+    m.m12 = mid.x;      m.m13 = mid.y;      m.m14 = mid.z;  m.m15 = 1;
+    R->shape(SH_TUBE, m, c, tx);
+    RET_NONE();
+}
+
+// ---------- canvases: textures painted while the game runs ----------
+bool f_canvas(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    PY_CHECK_ARG_TYPE(2, tp_int);
+    GETC(3, c);
+    int id = R->canvas(py_tostr(py_arg(0)), (int)py_toint(py_arg(1)), (int)py_toint(py_arg(2)), c);
+    py_newint(py_retval(), id);
+    return true;
+}
+
+bool f_paint(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    GETF(1, x); GETF(2, y); GETF(3, r); GETC(4, c);
+    if (!R->paint(py_tostr(py_arg(0)), x, y, r, c))
+        return ValueError("no canvas named '%s': make it with canvas() first", py_tostr(py_arg(0)));
+    RET_NONE();
+}
+
 // ---------- sound ----------
 audio::Buffer getSound(const std::string& name, bool loop) {
     std::string key = loop ? name + "@loop" : name;
@@ -1265,6 +1331,10 @@ void registerApi() {
     py_bind(m, "sphere(x, y, z, r=0.5, color=0xffffff, tex=False)", f_sphere);
     py_bind(m, "plane(x, y, z, w=10, d=10, color=0xffffff, tex=True, uv=2)", f_plane);
     py_bind(m, "cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)", f_cyl);
+    py_bind(m, "shape(kind, x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)", f_shape);
+    py_bind(m, "tube(x1, y1, z1, x2, y2, z2, r=0.1, color=0xffffff, tex=False, ux=0, uy=1, uz=0)", f_tube);
+    py_bind(m, "canvas(name, w, h, color=0xffffff)", f_canvas);
+    py_bind(m, "paint(name, x, y, r=1, color=0)", f_paint);
     py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)", f_model);
     py_bind(m, "anim_length(model, anim)", f_anim_length);
     py_bind(m, "sfx(name, vol=1)", f_sfx);

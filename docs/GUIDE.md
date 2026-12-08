@@ -265,7 +265,7 @@ A texture repeats every 2 world units on map boxes. `checker` is built in.
 
 ## 6. Model editor
 
-The **MODEL** tab builds 3D models out of simple **parts**. Each part is one of six shapes:
+The **MODEL** tab builds 3D models out of simple **parts**. Each part is one of eight shapes:
 
 | Shape | Looks like |
 |---|---|
@@ -275,6 +275,8 @@ The **MODEL** tab builds 3D models out of simple **parts**. Each part is one of 
 | `cone` | a cone |
 | `pyr` | a square pyramid |
 | `ball` | a low-poly sphere |
+| `tube` | a smooth round cylinder (24 sides, soft shading): good for arms, legs and pipes |
+| `orb` | a smooth round ball (soft shading): good for heads, bodies and anything that shouldn't look blocky |
 
 Every part has a position, size, rotation, color, texture and (optionally) a **group** for animation.
 Each model is saved as `models/<name>.txt`.
@@ -654,6 +656,8 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `cube(x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)` | centered on `(x,y,z)`; size `sx,sy,sz`; rotations in degrees |
 | `sphere(x, y, z, r=0.5, color=0xffffff, tex=False)` | centered |
 | `cyl(x, y, z, r=0.5, h=1, color=0xffffff, tex=False)` | **base** at `y`, height `h` |
+| `shape(kind, x, y, z, sx=1, sy=1, sz=1, color=0xffffff, rx=0, ry=0, rz=0, tex=False)` | one MODEL-tab shape on its own (`"box"`, `"wedge"`, `"cyl"`, `"cone"`, `"pyr"`, `"ball"`, `"tube"`, `"orb"`), centered, sized `sx, sy, sz` and turned like a model part. `shape("orb", 0, 1.7, 0, 0.22, 0.26, 0.24)` is a smooth egg-shaped head. |
+| `tube(x1, y1, z1, x2, y2, z2, r=0.1, color=0xffffff, tex=False, ux=0, uy=1, uz=0)` | a smooth round tube from one point to another: arms, legs, ropes, pipes, in any direction. Its texture runs along it (left edge at the first point) and wraps around it, with the middle of the texture facing toward `(ux, uy, uz)`. |
 | `plane(x, y, z, w=10, d=10, color=0xffffff, tex=True, uv=2)` | flat ground, `w` wide and `d` deep. `tex` can be a texture name. The texture repeats every `uv` units, so set `uv` to `w` to stretch one picture over the whole plane. |
 | `model(name, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)` | a model from the MODEL tab; `s` = scale; `color` tints it. `layer`, `pose` and `attach` are covered in [Animation](#7-animation). Also accepts a file path like `"ship.obj"` (.obj / .gltf / .iqm in the disc folder). |
 | `anim_length(model, anim)` | the animation's length in seconds |
@@ -667,6 +671,8 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 |---|---|
 | `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240). Give the color as `0xAARRGGBB` to make it see-through: `0x80000000` is half-dark, good behind menus. |
 | `text(s, x=0, y=0, color=0xffffff, small=False)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`). `small=True` uses a tiny 3x5 pixel font instead (4 px a character, 6 px lines, capitals only: lower case comes out as capitals), for HUD labels |
+| `canvas(name, w, h, color=0xffffff)` | makes a texture called `name` that your game paints while it runs (up to 1024×1024), filled with `color`; calling it again with the same size clears it. Use the name like any texture: `tex="name"` on shapes, or `image("name", ...)` on screen. Canvases are gone when the game restarts. |
+| `paint(name, x, y, r=1, color=0)` | paints a round dot of radius `r` (in the canvas's pixels) on a canvas at `x, y`. `r=0.5` at the middle of a pixel (`x + 0.5`) paints just that pixel. `0xAARRGGBB` paints see-through. Good for drawing games, tattoos, graffiti, footprints, maps that fill in. |
 | `image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)` | draws a picture from `textures/` (by name, like `"map"`) on screen at `x, y`. On its own it draws the whole picture at its own size; `w, h` stretch it to that size on screen, and `sx, sy, sw, sh` pick just a part of it (in the picture's pixels), which is how you zoom in on a big picture or cut sprites out of a sheet. A negative `sw` or `sh` flips it. `color` tints it, and `0xAARRGGBB` fades it. |
 
 ### Map
