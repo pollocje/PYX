@@ -1326,6 +1326,7 @@ def buy(it):
         g.tool = 2
     if k in ("digger", "truck"):
         spawn_vehicle(k)
+    save_game()
 
 
 def sell_all():
@@ -1500,10 +1501,75 @@ def update_stats():
     g.holed = ground_hole()
 
 
+# ---------------------------------------------------------------- saving
+SAVE_EVERY = 60.0
+SAVE_VERSION = 1
+KEEP = ("money", "pocket", "found", "own", "tool", "best_h", "best_w", "dug", "px", "py", "pz", "yaw", "pitch",
+        "barrow", "ladders", "hoist", "digger", "truck", "load")
+
+
+def save_game():
+    """Writes the game away: the ground to its own file, everything else as plain data. The ore
+    regenerates the same every time, so only ore that's been dug at (taken, peeking, fallen out) is kept."""
+    if (TEST and TEST[0] != "savetest") or not g.started:
+        return
+    if g.ride is not None:
+        ride = g.ride["kind"]
+        o = eye_ride()
+        px, pz = o[0], o[2]
+    else:
+        ride = None
+        px, pz = g.px, g.pz
+    data = {"v": SAVE_VERSION, "ride": ride}
+    for k in KEEP:
+        data[k] = getattr(g, k)
+    data["px"] = px
+    data["pz"] = pz
+    data["holding"] = g.holding
+    ores = []
+    for key in g.vox:
+        lst = g.vox[key]
+        for i in range(len(lst)):
+            if lst[i][4] != 0:
+                ores.append((key, i, lst[i][4]))
+    data["ores"] = ores
+    if ground_save() and save(data):
+        g.save_t = SAVE_EVERY
+
+
+def load_game():
+    data = load()
+    if data is None or data.get("v") != SAVE_VERSION or not ground_load():
+        return False
+    for k in KEEP:
+        if k in data:
+            setattr(g, k, data[k])
+    g.holding = data.get("holding", False) and g.barrow is not None
+    g.ride = None
+    if data.get("ride") is not None and getattr(g, data["ride"]) is not None:
+        get_in(getattr(g, data["ride"]))
+    g.shown = []
+    for key, i, st in data.get("ores", []):
+        lst = voxel(key[0], key[1], key[2])
+        if i < len(lst):
+            lst[i][4] = st
+            if st in (1, 2):
+                g.shown.append(lst[i])
+    g.pile = ground_pile(0.1)
+    return True
+
+
+def _quit():
+    save_game()
+
+
 def _init():
     psx(0, 0)
     make_dirt_texture()
     new_game()
+    g.save_t = SAVE_EVERY
+    g.has_save = save_exists() and not TEST
+    g.confirm_new = False
     g.started = False
     g.hint_t = 0.0
     g.pile = (0.0, 0.0, 0.0, 0.0, 0.0)
@@ -1562,6 +1628,21 @@ def run_test():
         g.pitch = -0.35
         if len(TEST) > 2:
             v["load"] = TEST[2]
+    elif k == "savetest":
+        # testing saves: ("savetest", "write") builds a pit and heap and saves; ("savetest", "read") loads it
+        if TEST[1] == "write":
+            dig_pit(4.0, 2.0, 2.0)
+            g.money = 1234
+            g.own["barrow"] = 1
+            g.barrow = {"x": 2.2, "z": 5.4, "yaw": 0.4, "y": 0.0, "load": 0.2, "tip": 0.0}
+            g.px, g.pz, g.yaw, g.pitch = 4.0, 6.5, 0.0, -0.5
+            g.py = ground_h(g.px, g.pz)
+            save_game()
+            print("WROTE money=" + str(g.money) + " pile=" + str(ground_pile(0.1)) + " shown=" + str(len(g.shown)) + " pocket=" + str(g.pocket))
+        else:
+            ok = load_game()
+            print("READ ok=" + str(ok) + " money=" + str(g.money) + " pile=" + str(ground_pile(0.1)) + " shown=" + str(len(g.shown)) + " pocket=" + str(g.pocket) + " barrow=" + str(g.barrow is not None))
+        return
     elif k == "pour":
         g.px, g.pz = 0.0, 7.0
         g.yaw = 0.0
@@ -1638,10 +1719,24 @@ def _update():
 
 def update_game(dt):
     if not g.started:
-        if mouse_btnp(0) or keyp("enter") or keyp("space"):
+        if g.has_save and keyp("n"):
+            if g.confirm_new:
+                save_delete()
+                g.has_save = False
+                g.started = True
+                mouse_lock()
+            g.confirm_new = True
+        elif mouse_btnp(0) or keyp("enter") or keyp("space"):
+            if g.has_save and not load_game():
+                say("COULDN'T READ THE SAVE - STARTING FRESH", 0xff8080)
+                new_game()
             g.started = True
             mouse_lock()
         return
+    g.save_t -= dt
+    if g.save_t <= 0:
+        save_game()
+        g.save_t = SAVE_EVERY
     for m in g.msgs:
         m[2] -= dt
     g.msgs = [m for m in g.msgs if m[2] > 0]
@@ -2075,7 +2170,14 @@ def _draw():
         text("MAKE PILE", 124, 80, 0xf0c060)
         text("BUILD THE BIGGEST DIRT PILE", 76, 98, 0xffffff)
         text("DIG. FIND ORE. SELL IT. BUY BIGGER TOOLS.", 64, 112, 0xb0b0b0, True)
-        if int(t() * 2) % 2 == 0:
+        if g.has_save:
+            if int(t() * 2) % 2 == 0:
+                text("CLICK TO CONTINUE", 106, 128, 0xffe07a)
+            if g.confirm_new:
+                text("PRESS N AGAIN: YOUR PILE WILL BE GONE", 70, 142, 0xff8070, True)
+            else:
+                text("N  NEW GAME", 128, 142, 0xb0b0b0, True)
+        elif int(t() * 2) % 2 == 0:
             text("CLICK TO START", 116, 132, 0xffe07a)
         return
     draw_hud()

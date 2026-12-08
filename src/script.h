@@ -17,6 +17,9 @@ void releaseMouse();
 // The quit prompt: stops game time and sound and frees the cursor; pause(false) puts it all back.
 void pause(bool on);
 void shutdown();
+// The game is being left (stopped, restarted, switched away from, or PYX is closing): calls its
+// _quit() if it has one, once, so it can save.
+void quit();
 
 // High Score Challenge mode state shared with the running disc script.
 void setChallenge(bool active, uint32_t seed);

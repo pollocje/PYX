@@ -204,7 +204,7 @@ DEBUG_ZOMBIES = 0   # put three zombies this many metres in front at the start, 
 
 
 def _init():
-    global px, py, pz, yaw, GX0, GZ0, GNX, GNZ, hunger, thirst
+    global px, py, pz, yaw, GX0, GZ0, GNX, GNZ, hunger, thirst, title, save_t
     psx(warp=0, wobble=0)  # no PSX texture warping or vertex wobble: steadier to look around in
     s = map_thing("player_start")
     if s:
@@ -249,6 +249,8 @@ def _init():
         zb["yaw"], zb["moving"] = (yaw + 180) % 360, 1.0 if DEBUG_RAGDOLL[0] == "walk" else 0.0
         zb["hp"] = 1
         hurt_zombie(zb, 40, DEBUG_RAGDOLL[1], fx, fz)
+    title = save_exists() and not testing()
+    save_t = t() + SAVE_EVERY
     if DEBUG_ZOMBIES:  # a few right in front, to test with
         fx, fz = forward()
         for d, k in nav_near(px + fx * DEBUG_ZOMBIES, pz + fz * DEBUG_ZOMBIES, 6)[:3]:
@@ -2435,6 +2437,8 @@ def die():
     dead_t = t()
     mouse_lock(False)
     sfx("zdie", vol=0.6)
+    if not testing():
+        save_delete()  # no going back to before you died
 
 
 def restart():
@@ -2775,6 +2779,125 @@ def blocked(x, y, z):
     return map_blocked(x, y, z, RADIUS, HEIGHT)
 
 
+# ---------------------------------------------------------------- saving
+# The game saves itself every minute and when you leave it: you (where you are, health, hunger, thirst,
+# clothes, everything you carry), every container's loot, the doors and windows, the bodies and their
+# pockets, and the whole horde, awake and asleep. Dying deletes the save. With a save, the game opens on
+# CONTINUE / NEW GAME.
+SAVE_VERSION = 1
+SAVE_EVERY = 60.0
+title = False       # the CONTINUE / NEW GAME screen is up
+new_ask = False     # N pressed once: press again to wipe the save
+save_t = 0.0
+
+
+def testing():
+    return bool(DEBUG_SPAWN or DEBUG_WALK or DEBUG_FIRE or DEBUG_INV or DEBUG_MAP or DEBUG_LOOT or DEBUG_RAGDOLL
+                or DEBUG_NEEDS or DEBUG_CHAR or DEBUG_KIT or DEBUG_ZOMBIES)
+
+
+def save_game():
+    global save_t
+    save_t = t() + SAVE_EVERY
+    if testing() or title or dead_t:
+        return
+    data = {
+        "v": SAVE_VERSION,
+        "player": (px, py, pz, yaw, pitch, hp, hunger, thirst, kills),
+        "equip": equip, "hand": hand, "worn": worn, "skills": skill_lv,
+        "containers": [c["items"] for c in containers],
+        "sinks": [sk["works"] for sk in sinks],
+        "doors": [(dr["state"], dr["locked"], dr["known"], dr["hp"]) for dr in doors],
+        "windows": [wd["broken"] for wd in windows],
+        "horde": (HX, HZ, HT),
+        "zombies": [(zb["x"], zb["y"], zb["z"], zb["yaw"], zb["hp"], zb["model"], zb["items"]) for zb in zombies],
+        "corpses": [(c["x"], c["y"], c["z"], c["yaw"], c["model"], c["items"]) for c in corpses],
+    }
+    save(data)
+
+
+def load_game():
+    """Puts the saved world back over the fresh one _init made. False if there's no usable save."""
+    global px, py, pz, yaw, pitch, hp, hunger, thirst, kills, equip, hand, worn, skill_lv, zombies, corpses
+    data = load()
+    if data is None or data.get("v") != SAVE_VERSION:
+        return False
+    if len(data["containers"]) != len(containers) or len(data["doors"]) != len(doors) or len(data["windows"]) != len(windows):
+        return False  # the map has been rebuilt since: this save doesn't fit it
+    px, py, pz, yaw, pitch, hp, hunger, thirst, kills = data["player"]
+    equip, hand, worn, skill_lv = data["equip"], data["hand"], data["worn"], data["skills"]
+    for c, items in zip(containers, data["containers"]):
+        c["items"] = items
+    for sk, works in zip(sinks, data["sinks"]):
+        sk["works"] = works
+    for dr, st in zip(doors, data["doors"]):
+        set_door(dr, st[0])
+        dr["locked"], dr["known"], dr["hp"] = st[1], st[2], st[3]
+    for wd, broken in zip(windows, data["windows"]):
+        wd["broken"] = broken
+        map_show(wd["glass"], not broken)
+    HX.clear()
+    HZ.clear()
+    HT.clear()
+    hx, hz, ht = data["horde"]
+    HX.extend(hx)
+    HZ.extend(hz)
+    HT.extend(ht)
+    zombies = []
+    for x, y, z, zyaw, zhp, model, items in data["zombies"]:
+        near = nav_near(x, z, 10)
+        if not near:
+            continue
+        spawn_zombie(near[0][1])
+        zb = zombies[-1]
+        zb["x"], zb["y"], zb["z"], zb["yaw"], zb["hp"], zb["model"], zb["items"] = x, y, z, zyaw, zhp, model, items
+        zb["last_x"], zb["last_z"] = x, z
+    for c in corpses:
+        c["rag"].remove()
+    corpses = []
+    for x, y, z, cyaw, model, items in data["corpses"]:
+        # lying where it fell: the end of the death animation, then the ragdoll settles it
+        rag = ragdoll(model, x, y, z, ry=cyaw, anim="die", t=anim_length(model, "die"), mass=70, stiff=RAG_STIFF)
+        corpses.append({"x": x, "y": y, "z": z, "yaw": cyaw, "model": model, "t": t(), "kind": "body", "items": items,
+                        "rag": rag})
+    return True
+
+
+def _quit():
+    save_game()
+
+
+def update_title():
+    """CONTINUE (click / Enter) or NEW GAME (N twice)."""
+    global title, new_ask
+    if keyp("n"):
+        if new_ask:
+            save_delete()
+            title = False
+            mouse_lock()
+        new_ask = True
+    elif mouse_btnp(0) or keyp("enter") or keyp("space"):
+        title = False
+        if load_game():
+            populate(True)
+        else:
+            say("THE SAVE COULDN'T BE READ")
+        mouse_lock()
+
+
+def draw_title():
+    rect(0, 0, 320, 240, 0x90000000)
+    rect(60, 80, 200, 74, 0xd0101010)
+    rect(60, 80, 200, 1, 0xe04040)
+    text_mid("OUTBREAK", 90, 0xe04040)
+    if int(t() * 2) % 2 == 0:
+        text_mid("CLICK TO CONTINUE", 114, 0xffffff)
+    if new_ask:
+        text_mid("PRESS N AGAIN: START OVER", 134, 0xe06050)
+    else:
+        text_mid("N  NEW GAME", 134, 0xb0a8a0)
+
+
 def _update():
     global px, py, pz, yaw, pitch, vy, fps_avg, body_yaw, speed, anim_t, moving_back, weapon, aiming
     global reload_end, aim_hold, kick_back, gun_pitch, populate_t, nearby, nearby_t, where, where_t, hand, squared
@@ -2785,6 +2908,11 @@ def _update():
     if d > 0:
         fps_avg += (1 / d - fps_avg) * 0.05
 
+    if title:
+        update_title()
+        return
+    if t() >= save_t:
+        save_game()
     if dead_t:  # dead: wait a moment, then any click starts again
         speed = 0.0
         update_zombies(d)
@@ -3118,6 +3246,9 @@ def _draw():
     k = max(0.0, 1 - (t() - hurt_t) / 0.5) * 0.45 + max(0.0, (40 - hp) / 40) * 0.18
     if k > 0.01:
         rect(0, 0, 320, 240, (int(k * 255) << 24) | 0x900000)
+    if title:
+        draw_title()
+        return
     if dead_t:
         k = min(1.0, (t() - dead_t) / 1.5)
         rect(0, 0, 320, 240, (int(k * 200) << 24) | 0x0a0000)

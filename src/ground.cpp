@@ -3,7 +3,9 @@
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 
 namespace ground {
 namespace {
@@ -463,6 +465,38 @@ void draw(Renderer& r, int tex) {
         r.mesh(&c.mesh, MatrixIdentity(), WHITE, tex);
         r.cullSphere(c.center, c.radius);
     }
+}
+
+bool saveTo(const std::string& path) {
+    if (!F) return false;
+    std::string tmp = path + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary);
+        if (!out) return false;
+        int hdr[2] = {F->w, F->d};
+        out.write((const char*)hdr, sizeof hdr);
+        out.write((const char*)F->S.data(), F->S.size() * sizeof(float));
+        out.write((const char*)F->L.data(), F->L.size() * sizeof(float));
+        if (!out) return false;
+    }
+    std::remove(path.c_str());
+    return std::rename(tmp.c_str(), path.c_str()) == 0;
+}
+
+bool loadFrom(const std::string& path) {
+    if (!F) return false;
+    std::ifstream in(path, std::ios::binary);
+    int hdr[2] = {0, 0};
+    if (!in.read((char*)hdr, sizeof hdr) || hdr[0] != F->w || hdr[1] != F->d) return false;
+    std::vector<float> S(F->S.size()), L(F->L.size());
+    if (!in.read((char*)S.data(), S.size() * sizeof(float)) || !in.read((char*)L.data(), L.size() * sizeof(float)))
+        return false;
+    F->S = S;
+    F->L = L;
+    F->active = false;
+    touch(0, 0, F->w - 1, F->d - 1);
+    for (auto& c : F->chunks) c.dirty = true;
+    return true;
 }
 
 }  // namespace ground

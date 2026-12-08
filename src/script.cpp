@@ -5,6 +5,10 @@
 #include "particles.h"
 #include "physics.h"
 #include "ground.h"
+#include "profile.h"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include "sound.h"
 #include "raymath.h"
 #include <unordered_map>
@@ -502,6 +506,103 @@ bool f_ground_draw(int argc, py_StackRef argv) {
     GETT(0, tx);
     ground::draw(*R, tx);
     RET_NONE();
+}
+
+// ---------- saved games: kept in your profile (Documents/PYX/profiles/default/saves/<disc>/), never in the disc ----------
+bool saveNameOk(const std::string& n) {
+    if (n.empty() || n.size() > 40) return false;
+    for (char c : n)
+        if (!(std::isalnum((unsigned char)c) || c == '_' || c == '-')) return false;
+    return true;
+}
+std::filesystem::path saveDir() {
+    std::filesystem::path d = profile::dir();
+    if (d.empty()) return d;
+    return d / "saves" / std::filesystem::path(GetWorkingDirectory()).filename();
+}
+std::filesystem::path savePath(const std::string& name, const char* ext) {
+    std::filesystem::path d = saveDir();
+    if (d.empty()) return d;
+    return d / (name + ext);
+}
+bool f_save_write(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    PY_CHECK_ARG_TYPE(1, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    if (!saveNameOk(name)) return ValueError("save names are letters, digits, _ and - (got '%s')", name.c_str());
+    std::filesystem::path p = savePath(name, ".txt");
+    bool ok = false;
+    if (!p.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+        std::filesystem::path tmp = p;
+        tmp += ".tmp";
+        {
+            std::ofstream out(tmp, std::ios::binary);
+            out << py_tostr(py_arg(1));
+            ok = (bool)out;
+        }
+        // written whole first, then swapped in: a crash mid-save never leaves half a save
+        if (ok) {
+            std::filesystem::rename(tmp, p, ec);
+            ok = !ec;
+        }
+    }
+    py_newbool(py_retval(), ok);
+    return true;
+}
+bool f_save_read(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    if (!saveNameOk(name)) return ValueError("save names are letters, digits, _ and - (got '%s')", name.c_str());
+    std::filesystem::path p = savePath(name, ".txt");
+    std::ifstream in(p, std::ios::binary);
+    if (p.empty() || !in) RET_NONE();
+    std::stringstream ss;
+    ss << in.rdbuf();
+    py_newstr(py_retval(), ss.str().c_str());
+    return true;
+}
+bool f_save_exists(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    std::error_code ec;
+    bool ok = saveNameOk(name) && !saveDir().empty() && std::filesystem::exists(savePath(name, ".txt"), ec);
+    py_newbool(py_retval(), ok);
+    return true;
+}
+bool f_save_delete(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    if (!saveNameOk(name)) return ValueError("save names are letters, digits, _ and - (got '%s')", name.c_str());
+    std::error_code ec;
+    if (!saveDir().empty()) {
+        std::filesystem::remove(savePath(name, ".txt"), ec);
+        std::filesystem::remove(savePath(name, ".ground"), ec);
+    }
+    RET_NONE();
+}
+bool f_ground_save(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    if (!saveNameOk(name)) return ValueError("save names are letters, digits, _ and - (got '%s')", name.c_str());
+    std::filesystem::path p = savePath(name, ".ground");
+    bool ok = false;
+    if (!p.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(p.parent_path(), ec);
+        ok = ground::saveTo(p.string());
+    }
+    py_newbool(py_retval(), ok);
+    return true;
+}
+bool f_ground_load(int argc, py_StackRef argv) {
+    PY_CHECK_ARG_TYPE(0, tp_str);
+    std::string name = py_tostr(py_arg(0));
+    if (!saveNameOk(name)) return ValueError("save names are letters, digits, _ and - (got '%s')", name.c_str());
+    std::filesystem::path p = savePath(name, ".ground");
+    py_newbool(py_retval(), !p.empty() && ground::loadFrom(p.string()));
+    return true;
 }
 
 // ---------- sound ----------
@@ -1405,6 +1506,21 @@ def ragdoll_of(body):
 def joint(a, b, x, y, z):
     return _joint(a._id, 0 if b is None else b._id, x, y, z)
 
+def save(data, name='game'):
+    """Keeps data (numbers, strings, True/False/None, and lists, tuples and dicts of them) for next time.
+    Returns True if it was written."""
+    return _save_write(name, repr(data))
+
+def load(name='game'):
+    """What save() kept under this name, or None if there's nothing (or it can't be read)."""
+    s = _save_read(name)
+    if s is None:
+        return None
+    try:
+        return eval(s, {})
+    except Exception:
+        return None
+
 def raycast(x, y, z, dx, dy, dz, dist=100, skip=None):
     r = _raycast(x, y, z, dx, dy, dz, dist, 0 if skip is None else skip._id)
     return None if r is None else RayHit(r)
@@ -1466,6 +1582,12 @@ void registerApi() {
     py_bind(m, "ground_hole()", f_ground_hole);
     py_bind(m, "ground_slides()", f_ground_slides);
     py_bind(m, "ground_draw(tex=False)", f_ground_draw);
+    py_bind(m, "ground_save(name='game')", f_ground_save);
+    py_bind(m, "ground_load(name='game')", f_ground_load);
+    py_bind(m, "_save_write(name, text)", f_save_write);
+    py_bind(m, "_save_read(name)", f_save_read);
+    py_bind(m, "save_exists(name='game')", f_save_exists);
+    py_bind(m, "save_delete(name='game')", f_save_delete);
     py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)", f_model);
     py_bind(m, "anim_length(model, anim)", f_anim_length);
     py_bind(m, "sfx(name, vol=1)", f_sfx);
@@ -1555,7 +1677,18 @@ void releaseMouse() {
     mouseDelta = {0, 0};
 }
 
+bool running = false;  // a game's _init ran and it hasn't been quit yet
+
+void quit() {
+    if (!running) return;
+    running = false;
+    bool locked = mouseLocked;
+    callGlobal("_quit");
+    if (!locked) releaseMouse();
+}
+
 bool load(const std::string& path) {
+    quit();
     lastError.clear();
     pause(false);
     gChallengeSubmitted = false;
@@ -1585,7 +1718,8 @@ bool load(const std::string& path) {
               py_exec(src, path.c_str(), EXEC_MODE, NULL);
     UnloadFileText(src);
     if (!ok) { captureError(); return false; }
-    return callGlobal("_init");
+    running = callGlobal("_init");
+    return running;
 }
 
 bool update() {
@@ -1606,6 +1740,7 @@ bool draw() {
 }
 const std::string& error() { return lastError; }
 void shutdown() {
+    quit();
     gameMap.unloadMeshes();
     ground::clear();
     py_finalize();

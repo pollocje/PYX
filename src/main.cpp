@@ -935,6 +935,7 @@ int main(int argc, char** argv) {
         if (app.wantDiscs) { app.wantDiscs = false; app.openDiscs(); }
         app.pollDisk();
         if (app.mode != Mode::Game) script::releaseMouse();
+        if (app.mode != Mode::Game) script::quit();  // just left the game: let it save
         if (app.mode == Mode::Game) app.gameFrame();
         else if (app.mode == Mode::Hub) app.hubFrame();
         else if (app.mode == Mode::Discs) app.discFrame();

@@ -51,5 +51,8 @@ struct Slide { float x, y, z, dx, dz, amount; };
 std::vector<Slide> slides();
 
 void draw(Renderer& r, int tex);
+// Writes / reads the whole ground (for saved games). load fails if the file is a different size.
+bool saveTo(const std::string& path);
+bool loadFrom(const std::string& path);
 
 }  // namespace ground

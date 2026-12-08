@@ -580,6 +580,7 @@ version of Python 3. Normal Python works (functions, classes, lists, dicts, f-st
 | `_init()` | once, when the game starts (and on every restart) |
 | `_update()` | every frame (60 per second), before drawing |
 | `_draw()` | every frame, after `_update()` |
+| `_quit()` | once, when the game is left: stopped, restarted, switched away from, or PYX closing (a good place to save) |
 
 ### Input
 
@@ -704,6 +705,55 @@ A **thing** has these fields: `.type`, `.name`, `.x`, `.y`, `.z`, `.yaw`, `.pitc
 | `burst(name, x, y, z, s=1, yaw=0)` | plays an effect from the FX tab once; `s` = scale, `yaw` turns effects that aren't aimed straight up |
 | `emit(name, x, y, z, s=1, yaw=0)` | keeps an effect going; call it **every frame** (torches, smoke, rain) |
 | `clear_fx()` | removes every live particle |
+
+### Saving
+
+A game can keep things between plays. Saves live on your computer in your profile
+(`Documents/PYX/profiles/default/saves/<disc>/`), never inside the disc, so they aren't shared with it.
+
+| Function | What it does |
+|---|---|
+| `save(data, name='game')` | keeps `data`: numbers, strings, `True`/`False`/`None`, and lists, tuples and dicts of them (dict keys can be numbers or tuples too). Returns `True` if it was written. The old save is only replaced once the new one is complete. |
+| `load(name='game')` | what `save()` kept under that name, or `None` if there's nothing (or it can't be read) |
+| `save_exists(name='game')` | `True` if there's a save by that name |
+| `save_delete(name='game')` | removes it (and a `ground_save()` of the same name) |
+
+Names are letters, digits, `_` and `-`. A typical game saves every minute or so and in `_quit()`, and shows
+CONTINUE / NEW GAME at the start when `save_exists()`.
+
+```python
+def _quit():
+    save({"x": x, "z": z, "money": money, "items": items})
+
+def _init():
+    global x, z, money, items
+    d = load()
+    if d:
+        x, z, money, items = d["x"], d["z"], d["money"], d["items"]
+```
+
+### Ground (digging and dirt piles)
+
+A big diggable heightfield: solid earth with loose dirt on top. Loose dirt slides until no slope is steeper
+than its angle of repose, so dumped dirt makes real cones and slumps into holes; solid earth stays where it
+is. It settles by itself every frame. One ground per game.
+
+| Function | What it does |
+|---|---|
+| `ground(w, d, cell=0.25, x=0, z=0, h=0, floor=-30, angle=34)` | makes a `w` x `d` cell ground, `cell` metres each, its corner at (`x`, `z`), flat at height `h`. Nothing digs below `floor`; `angle` is the loose dirt's slope in degrees |
+| `ground_colors(top, loose)` | colour of untouched ground (grass) and of loose dirt |
+| `ground_layer(depth, color)` | solid earth from `depth` m below the surface down is this colour (call it for each band) |
+| `ground_draw(tex=False)` | draws it (`tex` multiplies over the colours, e.g. a speckle texture) |
+| `ground_h(x, z)` | the surface height there |
+| `ground_solid(x, z)`, `ground_loose(x, z)` | that spot's solid earth height, and the loose dirt depth on it |
+| `ground_dig(x, y, z, r=0.3, vol=0.05)` | scoops up to `vol` m³ from a ball of radius `r`, loose dirt first. Returns `(solid, loose)` m³ taken |
+| `ground_dump(x, z, vol, r=0.3)` | drops `vol` m³ of loose dirt in a heap of radius `r` |
+| `ground_settle(steps=8)` | lets it slide some more right now; returns how many cells moved |
+| `ground_ray(x, y, z, dx, dy, dz, dist=50)` | where a ray first meets the ground, `(x, y, z)`, or `None` |
+| `ground_pile(min=0.1)` | the biggest mound above the original surface: `(height, x, z, width, volume)` |
+| `ground_hole()` | `(deepest, volume dug)` below the original surface |
+| `ground_slides()` | where dirt slid since last asked: a list of `(x, y, z, dx, dz, amount)`, handy for drawing crumbs |
+| `ground_save(name='game')`, `ground_load(name='game')` | write / read the whole ground alongside your saves; `True` if it worked |
 
 ### Printing
 

@@ -133,8 +133,54 @@ def zone():
     return "outside"
 
 
+# ---------------------------------------------------------------- saving
+# The game keeps your progress between contracts (not the middle of one: they're short), and the
+# options on their own, so a new game keeps your mouse and music settings.
+def testing():
+    return bool(MENU_DEBUG) or DEBUG_TEST != 0 or DEBUG_VIEW >= 0
+
+
+def save_progress():
+    if not testing():
+        save({"v": 1, "loadout": loadout, "closed": progress["closed"]})
+
+
+def save_options():
+    if not testing():
+        save(OPT, "options")
+
+
+def load_progress():
+    data = load()
+    if data is None or data.get("v") != 1:
+        return False
+    lo = data.get("loadout")
+    if lo:
+        for kind in ("guns", "gadgets"):
+            # only things this version of the game still has
+            loadout[kind] = [k if (k is None or k in GUNS or k in GADGETS) else None for k in lo.get(kind, loadout[kind])]
+    progress["closed"] = data.get("closed", {})
+    return True
+
+
+def set_title_items():
+    global TITLE_ITEMS
+    TITLE_ITEMS = ["CONTINUE", "NEW GAME", "OPTIONS"] if save_exists() and not testing() else ["START", "OPTIONS"]
+
+
+def _quit():
+    save_progress()
+    save_options()
+
+
 def _init():
     psx(warp=0, wobble=0)  # no PSX texture warping or vertex wobble: too dizzying in first person
+    o = None if testing() else load("options")
+    if o:
+        for k in OPT:
+            if k in o:
+                OPT[k] = o[k]
+    set_title_items()
     setup()
     go_screen(MENU_DEBUG or "title")
 
@@ -788,6 +834,14 @@ def finish():
     global phase, done_t
     phase = "done"
     done_t = t()
+    secs = int(done_t - start_t)
+    best = progress["closed"].get(0)
+    if best is None:
+        progress["closed"][0] = {"time": secs, "bystanders": bystanders}
+    else:
+        best["time"] = min(best["time"], secs)
+        best["bystanders"] = min(best["bystanders"], bystanders)
+    save_progress()
     mouse_lock(False)
     play_music("radio", 0.4)
 
@@ -1166,7 +1220,9 @@ lo_back = "missions"  # where Esc goes from the loadout
 lo_hover = None       # the item under the mouse in the list (it's what the bin shows)
 pause_sel = 0
 opt_sel = 0
-TITLE_ITEMS = ("START", "OPTIONS")
+TITLE_ITEMS = ["START", "OPTIONS"]  # CONTINUE / NEW GAME / OPTIONS once there's a save
+progress = {"closed": {}}  # contract number -> {"time": best seconds, "bystanders": fewest}
+new_confirm = False
 OPT = {"sens": 0.2, "vol": 0.8}
 now_music = None
 
@@ -1228,6 +1284,10 @@ def go_screen(s):
     if s == "loadout":
         global lo_back
         lo_back = screen if screen in ("title", "missions") else "missions"
+    if screen == "options" and s != "options":
+        save_options()
+    if screen == "loadout" and s != "loadout":
+        save_progress()
     screen, screen_t = s, t()
     SENS = OPT["sens"]
 
@@ -1261,31 +1321,58 @@ def deploy():
     mouse_lock()
 
 
+def title_pick(item):
+    global new_confirm
+    if item == "OPTIONS":
+        sfx("menu_ok", 0.5)
+        go_screen("options")
+    elif item == "CONTINUE":
+        sfx("menu_ok", 0.5)
+        if not load_progress():
+            sfx("menu_no", 0.4)
+        go_screen("missions")
+    elif item == "NEW GAME" and not new_confirm:
+        sfx("menu_move", 0.4)
+        new_confirm = True       # asks once more: it wipes your progress
+    else:
+        sfx("menu_ok", 0.5)
+        if item == "NEW GAME":
+            save_delete()
+            progress["closed"] = {}
+            loadout["guns"] = ["pipe", "nail"]
+            loadout["gadgets"] = ["clock", "smoke", "card"]
+            set_title_items()
+        new_confirm = False
+        go_screen("missions")
+
+
 # ---------------------------------------------------------------- menu input
 def update_menu():
-    global title_sel, mis_sel, plan_lvl, lo_slot, lo_hover, pause_sel, opt_sel
+    global title_sel, mis_sel, plan_lvl, lo_slot, lo_hover, pause_sel, opt_sel, new_confirm
     click = mouse_btnp(0)
     s = screen
     if s == "title":
-        items = ("missions", "options")
-        for i in range(2):
-            if over(110, 176 + i * 16, 100, 14):
+        n = len(TITLE_ITEMS)
+        title_sel = min(title_sel, n - 1)
+        for i in range(n):
+            if over(110, 176 + i * 16 - (n - 2) * 8, 100, 14):
                 if title_sel != i:
                     sfx("menu_move", 0.4)
+                    new_confirm = False
                 title_sel = i
                 if click:
-                    sfx("menu_ok", 0.5)
-                    go_screen(items[i])
+                    title_pick(TITLE_ITEMS[i])
                     return
         if keyp("up") or keyp("w"):
-            title_sel = (title_sel + 1) % 2
+            title_sel = (title_sel - 1) % n
+            new_confirm = False
             sfx("menu_move", 0.4)
         if keyp("down") or keyp("s"):
-            title_sel = (title_sel + 1) % 2
+            title_sel = (title_sel + 1) % n
+            new_confirm = False
             sfx("menu_move", 0.4)
         if keyp("enter") or keyp("space"):
-            sfx("menu_ok", 0.5)
-            go_screen(items[title_sel])
+            title_pick(TITLE_ITEMS[title_sel])
 
     elif s == "options":
         if keyp("escape") or (click and over(20, 198, 60, 14)):
@@ -1631,9 +1718,12 @@ def draw_title():
     if a < 1:  # fade up from black (an alpha of 0 would read as a plain opaque colour, so stop at 1)
         rect(0, 0, 320, 240, (max(1, int((1 - a) * 255)) << 24) | 0x000000)
     image("title_logo", 32, 26, 0, 0, 0, 0, 0, 0, (max(1, int(a * 255)) << 24) | 0xffffff)
+    n = len(TITLE_ITEMS)
     for i, s in enumerate(TITLE_ITEMS):
-        y = 176 + i * 16
+        y = 176 + i * 16 - (n - 2) * 8
         on = i == title_sel
+        if s == "NEW GAME" and new_confirm:
+            s = "WIPE IT ALL? AGAIN"
         w = len(s) * 6
         if on:
             rect(160 - w // 2 - 10, y + 1, 3, 9, 0xc8382c)
@@ -1685,6 +1775,12 @@ def draw_missions():
         text(m["who"], x + 4, y + 49, 0x8a2a22 if op else 0x3a3430, True)
         if not op:
             text("NOT YET", x + 22, y + 31, 0xc8382c, True)
+        done = progress["closed"].get(i)
+        if done is not None:
+            rect(x + 6, y + 19, 44, 19, 0xd0c8382c)
+            text("CLOSED", x + 16, y + 21, 0xf4ecd8, True)
+            stat = str(done["time"] // 60) + ":" + str(done["time"] % 60).zfill(2) + " " + str(done["bystanders"]) + " HURT"
+            text(stat, x + 28 - len(stat) * 2, y + 29, 0xf4ecd8, True)
     # Auntie, on tape
     rect(128, 18, 186, 86, 0xf0100c0a)
     draw_auntie(131, 21)
