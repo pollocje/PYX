@@ -1091,7 +1091,7 @@ void DiscCase::rackInput() {
     if (IsKeyPressed(KEY_END)) rackSel = n - 1;
     float wheel = GetMouseWheelMove();  // the wheel scrolls the rack; the mouse picks
     if (wheel != 0) {
-        rackAim -= wheel * RACK_P * 2;
+        rackAim += wheel * RACK_P * 2;  // wheel up goes up the rack
         float lo = -(n - 1) * RACK_P + 0.55f, hi = -0.55f;
         rackAim = lo < hi ? Clamp(rackAim, lo, hi) : (lo + hi) / 2;
         int top = (int)std::ceil((-rackAim - 0.5f) / RACK_P), bottom = (int)((-rackAim + 0.5f) / RACK_P);
