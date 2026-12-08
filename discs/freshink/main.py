@@ -924,7 +924,8 @@ def arrive(p):
         p.yaw = 0.0
         st = p.station
         if st.artist == ME:
-            start_tattoo(p)
+            say(p.name + " IS IN YOUR CHAIR", 0xffd27a)
+            sfx("pop", 0.6)
         else:
             start_artist_job(st)
     elif p.state == "leave":
@@ -972,30 +973,191 @@ def update_day(dt):
         start_evening()
 
 
-def click_shop():
-    if not mouse_btnp(0):
-        return
-    mx = mouse_x()
-    my = mouse_y()
-    if my > 196 and g.sel is not None:
-        return  # the bottom panel handles its own buttons
+# ---------------------------------------------------------------- first person: walking the shop
+EYE = 1.62
+WALK = 2.3
+SENS = 0.0045   # radians per pixel
+REACH = 3.6
+
+
+def solids():
+    L = g.L
+    out = []
+    bx = L.seats[0][0] - 0.05
+    out.append((bx - 0.32, L.seats[0][1] - 0.5, bx + 0.32, L.seats[-1][1] + 0.5))
+    cx, cz = L.counter
+    out.append((cx - 0.5, cz - 0.45, cx + 0.5, cz + 0.45))
+    for st in g.stations:
+        out.append((st.x - 1.35, st.z - 1.0, st.x + 0.5, st.z + 0.4))
+    for px, pz in ((-L.w / 2 + 0.4, -L.d / 2 + 0.4), (L.w / 2 - 0.4, -L.d / 2 + 0.4)):
+        out.append((px - 0.35, pz - 0.35, px + 0.35, pz + 0.35))
+    return out
+
+
+def blocked(x, z):
+    L = g.L
+    r = 0.25
+    if x < -L.w / 2 + r or x > L.w / 2 - r or z < -L.d / 2 + r or z > L.d / 2 - r:
+        return True
+    for x0, z0, x1, z1 in g.solid:
+        if x > x0 - r and x < x1 + r and z > z0 - r and z < z1 + r:
+            return True
+    return False
+
+
+def stand_by(st):
+    # where you get up to when you leave your chair, facing out into the room
+    g.px = st.x - 0.4
+    g.pz = st.z + 1.0
+    g.yaw = math.pi
+    g.pitch = -0.15
+
+
+def fwd():
+    cp = math.cos(g.pitch)
+    return (math.sin(g.yaw) * cp, math.sin(g.pitch), -math.cos(g.yaw) * cp)
+
+
+def fp_cam():
+    f = fwd()
+    bob = math.sin(g.bob) * 0.025
+    return (g.px, EYE + bob, g.pz, g.px + f[0], EYE + bob + f[1], g.pz + f[2], 70)
+
+
+def ray_point(o, f, pt, rad):
+    d = vsub(pt, o)
+    along = vdot(d, f)
+    if along < 0.2 or along > REACH:
+        return None
+    off = vsub(d, vmul(f, along))
+    if vdot(off, off) > rad * rad:
+        return None
+    return along
+
+
+def my_station():
+    return g.stations[0]
+
+
+def free_artists():
+    out = []
+    for st in g.stations:
+        if st.artist not in (None, ME) and st.client is None:
+            out.append(st)
+    return out
+
+
+def update_look():
+    o = (g.px, EYE, g.pz)
+    f = fwd()
     best = None
-    bd = 18.0
+    bd = 99.0
     for p in g.people:
-        if p.state != "wait":
+        if p.state in ("gone", "leave"):
             continue
-        s = project(p.x, 1.05, p.z)
-        if s is None:
-            continue
-        d = math.sqrt((s[0] - mx) ** 2 + (s[1] - my) ** 2)
-        if d < bd:
-            bd = d
-            best = p
-    if best is not None:
-        g.sel = best
-        sfx("click")
-    elif my < 196:
-        g.sel = None
+        y = 0.95 if p.pose in ("sit", "client") else 1.25
+        a = ray_point(o, f, (p.x, y, p.z), 0.42)
+        if a is not None and a < bd:
+            bd = a
+            best = ("person", p)
+    for st in g.stations:
+        a = ray_point(o, f, (st.x - 0.4, 0.65, st.z - 0.3), 0.7)
+        if a is not None and a + 0.3 < bd:
+            bd = a + 0.3
+            best = ("station", st)
+    # the flash wall: where the look meets the back wall
+    wz = -g.L.d / 2 + 0.05
+    if f[2] < -0.05:
+        s = (wz - o[2]) / f[2]
+        if s < REACH + 1.0 and s < bd:
+            hx = o[0] + f[0] * s
+            hy = o[1] + f[1] * s
+            wall = on_wall()
+            for k in range(len(g.L.slots)):
+                sx, sy = g.L.slots[k]
+                if abs(hx - sx) < 0.36 and abs(hy - sy) < 0.34:
+                    best = ("flash", wall[k] if k < len(wall) else None)
+                    bd = s
+    g.look = best
+    g.sel = best[1] if best is not None and best[0] == "person" and best[1].state == "wait" else None
+
+
+def sit_down():
+    st = my_station()
+    p = st.client
+    if g.tat is not None:
+        g.view = "tattoo"
+        mouse_lock(False)
+        return True
+    if p is not None and p.state == "in_chair":
+        start_tattoo(p)
+        return True
+    return False
+
+
+def update_walk(dt):
+    if keyp("tab") and g.tat is not None:
+        sit_down()
+        return
+    locked = mouse_locked()
+    if not locked and mouse_btnp(0) and not g.auto:
+        mouse_lock()
+        return
+    if locked:
+        g.yaw += mouse_dx() * SENS
+        g.pitch = clamp(g.pitch - mouse_dy() * SENS, -1.1, 0.9)
+    if key("q"):
+        g.yaw -= 2.2 * dt
+    if key("e"):
+        g.yaw += 2.2 * dt
+    fx = math.sin(g.yaw)
+    fz = -math.cos(g.yaw)
+    rx = -fz
+    rz = fx
+    mx = 0.0
+    mz = 0.0
+    if btn(2):
+        mx += fx
+        mz += fz
+    if btn(3):
+        mx -= fx
+        mz -= fz
+    if btn(1):
+        mx += rx
+        mz += rz
+    if btn(0):
+        mx -= rx
+        mz -= rz
+    n = math.sqrt(mx * mx + mz * mz)
+    if n > 0:
+        sp = WALK * dt / n
+        if not blocked(g.px + mx * sp, g.pz):
+            g.px += mx * sp
+        if not blocked(g.px, g.pz + mz * sp):
+            g.pz += mz * sp
+        g.bob += dt * 9
+    update_look()
+    lk = g.look
+    if lk is None:
+        return
+    kind, obj = lk
+    clicked = locked and mouse_btnp(0)
+    if kind == "person" and obj.state == "wait":
+        mine = my_station()
+        if clicked and mine.client is None and g.tat is None:
+            assign(obj, mine)
+            say(obj.name + " HEADS FOR YOUR CHAIR", 0xffd27a)
+            return
+        arts = free_artists()
+        for k in range(len(arts)):
+            if keyp(str(k + 1)):
+                assign(obj, arts[k])
+                say(obj.name + " GOES TO " + arts[k].artist.name, 0xc8b8d8)
+                return
+    elif kind == "station" and obj is my_station() and clicked:
+        sit_down()
+    elif kind == "person" and obj.state == "in_chair" and obj.station is my_station() and clicked:
+        sit_down()
 
 
 # ---------------------------------------------------------------- tattooing
@@ -1043,6 +1205,7 @@ def start_tattoo(p):
             mark(t.near_fill[k], gi, 2)
     g.tat = t
     g.view = "tattoo"
+    mouse_lock(False)
     if g.sel is p:
         g.sel = None
 
@@ -1264,8 +1427,15 @@ def leave_tattoo():
     p.mood_t = 4
     send_home(p)
     g.tat = None
+    back_to_floor()
+
+
+def back_to_floor():
     g.view = "shop"
     music("radio", 0.25)
+    stand_by(my_station())
+    if not g.auto and not TEST:
+        mouse_lock()
 
 
 def over_hud():
@@ -1283,6 +1453,7 @@ def over_hud():
 def start_evening():
     g.mode = "evening"
     g.tab = "SUMMARY"
+    mouse_lock(False)
     wages = 0
     for st in g.stations:
         if st.artist is not None and st.artist != ME:
@@ -1309,6 +1480,11 @@ def next_day():
     g.seat_used = [None] * len(g.L.seats)
     for st in g.stations:
         st.client = None
+    g.solid = solids()
+    stand_by(my_station())
+    g.yaw = -math.pi * 0.6
+    g.bob = 0.0
+    g.look = None
     for k in range(len(g.canvas_used)):
         g.canvas_used[k] = False
     s = E()
@@ -1514,7 +1690,11 @@ def run_test():
                     if d.line[i] or d.fill[i]:
                         paint(p.canvas, 96 + i % 64 + 0.5, 159 - i // 64 + 0.5, 0.75, INKS[1 if d.line[i] else d.fill[i]])
                 p.path = [(g.L.door[0] + 2, g.L.door[1])]
-        g.sel = g.people[0]
+        if len(TEST) > 1:
+            g.px, g.pz = TEST[1], TEST[2]
+            g.yaw = TEST[3] * math.pi / 180
+            g.pitch = TEST[4] * math.pi / 180
+        update_look()
     elif kind == "tattoo":
         g.mode = "day"
         p = new_person()
@@ -1526,6 +1706,7 @@ def run_test():
         p.x, p.z = st.x, st.z + 0.05
         arrive_as(p, "to_chair")
         g.people.append(p)
+        start_tattoo(p)
         if len(TEST) > 4:
             g.fake = TEST[4]
         frac = TEST[2] if len(TEST) > 2 else 0.0
@@ -1549,7 +1730,8 @@ def run_test():
         DAY_LEN = TEST[1]
         g.mode = "day"
         g.auto = True
-        g.stations[1].artist = new_artist()
+        if len(TEST) < 3 or TEST[2]:
+            g.stations[1].artist = new_artist()
         g.spawn_t = 0.5
     elif kind == "evening":
         g.mode = "day"
@@ -1594,6 +1776,9 @@ def auto_play(dt):
                     print("AUTO assign " + p.name + " " + p.design.name + " -> " + ("me" if st.artist == ME else st.artist.name))
                     assign(p, st)
                     break
+    mine = my_station()
+    if g.tat is None and mine.client is not None and mine.client.state == "in_chair":
+        start_tattoo(mine.client)
     t = g.tat
     if t is not None:
         if t.result is None and t.time > 2.0:
@@ -1634,15 +1819,13 @@ def _update():
                 print("AUTO evening served=" + str(s.served) + " earned=" + str(s.earned) + " tips=" + str(s.tips) + " walkouts=" + str(s.walkouts) + " money=" + str(g.money) + " rep=" + str(g.rep))
         if g.view == "tattoo" and g.tat is not None:
             if keyp("tab"):
-                g.view = "shop"
-                music("radio", 0.25)
                 g.tat.buzz = False
+                music(None)
+                back_to_floor()
             else:
                 update_tattoo(dt)
         else:
-            if keyp("tab") and g.tat is not None:
-                g.view = "tattoo"
-            click_shop()
+            update_walk(dt)
         return
     if g.mode == "editor":
         update_editor()
@@ -1692,6 +1875,27 @@ def draw_room():
     cube(W / 2 - 0.4, 0.01, dz, 0.7, 0.02, 1.0, 0x3a6a5a)
     # baseboards
     cube(0, 0.06, -D / 2 + 0.02, W, 0.12, 0.04, 0x1a1418)
+    if g.mode == "day":
+        # first person only: the ceiling, the front wall with its window, hanging lamps
+        H = 3.2
+        cube(0, H + 0.05, 0, W + 0.2, 0.1, D + 0.2, 0x1c181e)
+        wx0 = -W / 2 + 0.6
+        wx1 = W / 2 - 1.6
+        fz = D / 2 + 0.05
+        cube(0, 0.45, fz, W + 0.2, 0.9, 0.1, 0x3a2a30)
+        cube(0, (2.4 + H) / 2, fz, W + 0.2, H - 2.4, 0.1, 0x3a2a30)
+        cube((-W / 2 + wx0) / 2 - 0.05, 1.65, fz, wx0 + W / 2 + 0.1, 1.5, 0.1, 0x3a2a30)
+        cube((wx1 + W / 2) / 2 + 0.05, 1.65, fz, W / 2 - wx1 + 0.1, 1.5, 0.1, 0x3a2a30)
+        cube((wx0 + wx1) / 2, 1.65, fz + 0.03, wx1 - wx0, 1.5, 0.04, 0xa8c8dc)
+        for k in range(1, 4):
+            xx = wx0 + (wx1 - wx0) * k / 4
+            cube(xx, 1.65, fz - 0.02, 0.06, 1.5, 0.06, 0x2a1e22)
+        cube((wx0 + wx1) / 2, 0.92, fz - 0.12, wx1 - wx0 + 0.1, 0.05, 0.25, 0x2a1e22)
+        for lx in range(int(-W / 2) + 2, int(W / 2) - 1, 3):
+            for lz in (-D / 4, D / 4):
+                tube(lx, H, lz, lx, H - 0.7, lz, 0.01, 0x1a1a1e)
+                cyl(lx, H - 0.78, lz, 0.16, 0.1, 0x2a2a30)
+                orb((lx, H - 0.8, lz), 0.18, 0.12, 0.18, 0xfff2c8)
     # neon sign: INK
     nx = 0.8 if g.level == 0 else -0.6
     ny = 2.4
@@ -1761,6 +1965,8 @@ def draw_station(st):
     a = st.artist
     if a is not None:
         if a == ME:
+            if g.mode == "day":
+                return
             me = g.me
             if g.tat is not None and g.tat.client is st.client:
                 me.x, me.z, me.yaw, me.pose = sx, sz, 0.0, "work"
@@ -1776,7 +1982,12 @@ def draw_station(st):
 
 
 def draw_shop():
-    set_cam(g.L.cam if g.mode != "title" else title_cam())
+    if g.mode == "title":
+        set_cam(title_cam())
+    elif g.mode == "day":
+        set_cam(fp_cam())
+    else:
+        set_cam(g.L.cam)
     draw_room()
     for p in g.people:
         if p.state != "gone":
@@ -1802,10 +2013,10 @@ def draw_shop_hud():
     # bubbles over waiting customers
     for p in g.people:
         if p.state == "wait":
-            s = project(p.x, 1.25, p.z)
-            if s is None:
+            s = project(p.x, 1.55, p.z)
+            if s is None or s[2] > 9:
                 continue
-            bx = int(s[0]) + 7
+            bx = int(s[0]) - 8
             by = int(s[1]) - 10
             sel = g.sel is p
             rect(bx - 1, by - 1, 18, 20, 0xffffffff if sel else 0xff302830)
@@ -1830,14 +2041,27 @@ def draw_shop_hud():
         rect(0, y - 1, len(m[0]) * 7 + 6, 13, 0xa0100c10)
         text(m[0], 3, y, m[2])
         y += 13
-    if g.tat is not None and g.view == "shop":
-        rect(196, 15, 122, 11, 0xd0100c10)
-        text("TAB: BACK TO YOUR CLIENT", 199, 18, 0xffd27a, small=True)
-    if g.sel is not None and g.sel.state == "wait":
-        draw_assign_panel(g.sel)
+    # crosshair
+    lk = g.look
+    hot = lk is not None and lk[0] in ("person", "station")
+    cc = 0xffffd27a if hot else 0xb0ffffff
+    rect(159, 117, 2, 6, cc)
+    rect(157, 119, 6, 2, cc)
+    st = my_station()
+    if g.tat is not None:
+        rect(176, 15, 142, 11, 0xd0100c10)
+        text("TAB: BACK TO YOUR CLIENT", 179, 18, 0xffd27a, small=True)
+    elif st.client is not None and st.client.state == "in_chair":
+        rect(166, 15, 152, 11, 0xd0100c10)
+        text(st.client.name + " IS WAITING IN YOUR CHAIR", 169, 18, 0xffd27a, small=True)
+    if lk is not None:
+        draw_look_panel(lk)
+    elif not mouse_locked() and not TEST:
+        rect(0, 226, 320, 14, 0xd0100c10)
+        text("CLICK TO LOOK AROUND", 112, 230, 0xffd27a, small=True)
     elif g.day == 1 and g.stats.served == 0:
         rect(0, 226, 320, 14, 0xd0100c10)
-        text("CLICK A WAITING CUSTOMER, THEN CHOOSE A CHAIR FOR THEM", 8, 230, 0xd8d0e0, small=True)
+        text("WASD WALK, MOUSE LOOK. WALK UP TO A WAITING CUSTOMER", 14, 230, 0xd8d0e0, small=True)
 
 
 def draw_stars(x, y, v):
@@ -1848,7 +2072,48 @@ def draw_stars(x, y, v):
             rect(x + k * 12, y, int(9 * f), 7, 0xffffd25a)
 
 
-def draw_assign_panel(p):
+def draw_look_panel(lk):
+    kind, obj = lk
+    if kind == "flash":
+        rect(0, 214, 320, 26, 0xe0100c10)
+        rect(0, 214, 320, 1, 0xff8ac8)
+        if obj is None:
+            text("AN EMPTY FRAME. HANG MORE FLASH IN THE EVENING", 8, 223, 0xb8b0c0, small=True)
+        else:
+            image(obj.tex, 6, 217, 20, 20)
+            text(obj.name + "  " + money_str(sale_price(obj)), 32, 218, 0xffffff)
+            tag = obj.theme + (" (HOT)" if obj.theme == g.trend else "") + ("  YOUR FLASH" if obj.own else "") + "  SOLD " + str(obj.sold)
+            text(tag, 32, 230, 0xb8b0c0, small=True)
+        return
+    if kind == "station":
+        st = obj
+        rect(0, 220, 320, 20, 0xe0100c10)
+        rect(0, 220, 320, 1, 0xff8ac8)
+        if st is my_station():
+            if g.tat is not None or (st.client is not None and st.client.state == "in_chair"):
+                text("CLICK: SIT DOWN AND TATTOO", 8, 226, 0xffd27a)
+            else:
+                text("YOUR CHAIR. SEND A CUSTOMER HERE", 8, 226, 0xb8b0c0)
+        elif st.artist is None:
+            text("AN EMPTY CHAIR. HIRE AN ARTIST IN THE EVENING", 8, 227, 0xb8b0c0, small=True)
+        else:
+            a = st.artist
+            text(a.name + " " + "*" * a.skill, 8, 226, 0xffffff)
+            if st.client is not None and st.client.state == "in_chair":
+                text("INKING " + st.client.design.name, 120, 226, 0xff8ac8)
+                rect(230, 229, 80, 4, 0xff1a141a)
+                rect(230, 229, int(80 * min(1.0, st.prog)), 4, 0xffff8ac8)
+            else:
+                text("FREE", 120, 226, 0x9affb0)
+        return
+    p = obj
+    if p.state == "in_chair" and p.station is my_station():
+        rect(0, 220, 320, 20, 0xe0100c10)
+        rect(0, 220, 320, 1, 0xff8ac8)
+        text(p.name + " IS READY. CLICK TO SIT DOWN", 8, 226, 0xffd27a)
+        return
+    if p.state != "wait":
+        return
     rect(0, 196, 320, 44, 0xe0100c10)
     rect(0, 196, 320, 1, 0xff8ac8)
     image(p.design.tex, 6, 201, 34, 34)
@@ -1856,20 +2121,15 @@ def draw_assign_panel(p):
     tag = "  " + p.design.theme + (" (HOT)" if p.design.theme == g.trend else "") + ("  YOUR FLASH" if p.design.own else "")
     text("UP TO " + money_str(int(p.price * 1.15)) + tag, 46, 210, 0xb8b0c0)
     x = 46
-    for st in g.stations:
-        if st.client is not None or st.artist is None:
-            continue
-        if st.artist == ME:
-            if g.tat is not None:
-                continue
-            label = "TATTOO IT YOURSELF"
-        else:
-            label = st.artist.name + " " + "*" * st.artist.skill
-        w = len(label) * 7 + 8
-        if button(label, x, 222, w):
-            assign(p, st)
-            return
-        x += w + 4
+    mine = my_station()
+    if mine.client is None and g.tat is None:
+        text("CLICK: YOU", x, 224, 0xffd27a)
+        x += 76
+    arts = free_artists()
+    for k in range(len(arts)):
+        label = str(k + 1) + ": " + arts[k].artist.name + " " + "*" * arts[k].artist.skill
+        text(label, x, 224, 0xc8b8d8)
+        x += len(label) * 7 + 10
     if x == 46:
         text("EVERY CHAIR IS BUSY", 46, 225, 0xff8a7a, small=True)
 
