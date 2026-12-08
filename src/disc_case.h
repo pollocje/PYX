@@ -92,7 +92,11 @@ private:
     // Hover pokes one out; choosing it slides it out, turns it to face you and opens it, disc in the tray.
     bool rack = false;
     float liftFreeze = -1;         // testing (--discs rack-lift:0.5): stop the take-out at this moment
-    int rackSel = 0;               // the case you're on
+    // The rack is A to Z by title, whatever order the case is in: rackOrder[slot] is a disc (an index into
+    // discs), rackPos[disc] its slot. rackSel is a slot.
+    std::vector<int> rackOrder, rackPos;
+    void sortRack();
+    int rackSel = 0;               // the slot you're on
     float rackCam = 0, rackAim = 0;  // camera height, and where it's heading
     std::vector<float> poke;       // how far each case sticks out
     Mesh boxMesh{};
@@ -103,9 +107,8 @@ private:
     Matrix rackMatrix(int i) const;    // a case in the rack (case space: cover faces +z, spine on the left)
     Matrix presentMatrix() const;      // a case held up in front of you
     Matrix heldCaseMatrix(float t) const;  // between the two: t 0 = in the rack, 1 = in front of you
-    int caseUnder(Vector2 m) const;
+    int caseUnder(Vector2 m) const;    // the slot under the mouse, or -1
     void rackInput();
-    void rackMoveInput();
     void drawRackScene();
     void drawCase(int i, Matrix m, float lidOpen, bool disc);
     void box(Matrix m, Vector3 size, Vector3 at, Color c, Texture2D* t = nullptr, bool glow = false);
