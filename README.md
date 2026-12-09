@@ -6,7 +6,7 @@
 Make low-poly 3D games in Python, with every tool built in.</p>
 <p align="center"><a href="docs/GUIDE.md">User Guide</a> · <a href="#build--run">Build &amp; run</a> · <a href="#python-api">Python API</a></p>
 
-<p align="center"><img src="docs/images/baseball.png" width="49%" alt="Home Run Derby: a batter waiting on a pitch"> <img src="docs/images/monkey.png" width="49%" alt="Monkey Net: netting a monkey in the jungle"></p>
+<p align="center"><img src="docs/images/tiltlift.png" width="49%" alt="Tilt Lift: a ball on a steel bar below numbered holes"> <img src="docs/images/huntnpeck.png" width="49%" alt="Hunt n Peck: a frog on a retro keyboard in front of a CRT"></p>
 
 ## What is it?
 
@@ -15,7 +15,7 @@ the original PlayStation era: 320x240, wobbling vertices, warped textures, dithe
 model editor, animator, sound editor, texture painter and particle editor all live in one small program.
 Games are called **discs**: plain folders you can share as a single `.pyxdisc` file.
 
-The games above come with it, **Home Run Derby** and **Monkey Net**, along with 50+ more in `discs/` (see [The discs](#the-discs)).
+The games above come with it, **Tilt Lift** (two levers, one ball, twelve holes) and **Hunt n Peck** (a frog pecking out words on a giant keyboard), along with 50+ more in `discs/` (see [The discs](#the-discs)).
 
 ## What can it do?
 
@@ -43,11 +43,13 @@ def _draw():
 
 ## The disc case
 
-Your games live in a zip-up CD wallet. Flip through the sleeves, pull one out and play it. A disc's label is made
-from its textures, or paint your own.
+Your games live in a zip-up CD wallet that holds four discs to a spread, two on each page. Flip through the
+pages, pull one out and play it, or switch to **LIST VIEW** for an A to Z list you can search. A disc's label is
+made from its textures, or paint your own.
 
-<p align="center"><img src="docs/images/disc-case.png" width="49%" alt="Flipping a page of the CD wallet"> <img src="docs/images/disc.png" width="49%" alt="A disc taken out of its sleeve"></p>
-<p align="center"><img src="docs/images/boot.gif" width="480" alt="The boot screen: a spinning disc becomes an eye, blinks, and PYX appears"></p>
+<p align="center"><img src="docs/images/disc-case.png" width="49%" alt="The CD wallet open, four discs in a 2x2 spread"> <img src="docs/images/disc.png" width="49%" alt="A disc taken out of its sleeve, with PLAY, EDIT, MOVE and PUT BACK"></p>
+<p align="center"><img src="docs/images/splash.gif" width="49%" alt="The notilt studios intro that plays when PYX opens"> <img src="docs/images/boot.gif" width="49%" alt="The boot screen: a spinning disc becomes an eye, blinks, and PYX appears"></p>
+<p align="center">The <b>notilt</b> studio intro when PYX opens, and the boot screen when a disc goes in.</p>
 
 ## The discs
 
@@ -56,16 +58,16 @@ Every game here was made in PYX, and every one opens in the editors, so you can 
 | | |
 |---|---|
 | **Loon Game**: steer a floppy loon with the mouse, dive for fish, number go up. Buy upgrades, call other loons<br><img src="docs/images/loongame.png" alt="Loon Game title screen: a loon on a lake"> | **Only Growth**: a first-person heist shooter. Pick a contract, a loadout, and crash the penthouse party in a tower built on what's left of Honest Ed's<br><img src="docs/images/onlygrowth.png" alt="Only Growth: a dark tower over the city"> |
-| **Make Pile**: dig up your plot, sell ore and gems, buy bigger tools, build the biggest dirt pile<br><img src="docs/images/makepile.png" alt="Make Pile: a shovel in a grassy yard"> | **Prawn Punch**: a mantis shrimp boxing its way through three tide pools<br><img src="docs/images/prawnpunch.png" alt="Prawn Punch: a mantis shrimp in a tide pool"> |
+| **Make Pile**: dig up your plot, sell ore and gems, buy bigger tools, build the biggest dirt pile<br><img src="docs/images/makepile.png" alt="Make Pile: a shovel in a grassy yard"> | **Gridlock** by Dingle: run a downtown grid of traffic lights before the cars back up<br><img src="docs/images/gridlock.png" alt="Gridlock: a city grid of intersections from above"> |
 | **Outbreak**: zombie survival on real streets around Bloor & Kipling, Etobicoke<br><img src="docs/images/outbreak.png" alt="Outbreak: a survivor with a bat on Kipling Ave"> | **Fresh Ink**: run a tattoo parlor, trace stencils onto 3D skin, grow the shop<br><img src="docs/images/freshink.png" alt="Fresh Ink: the tattoo parlor"> |
 | **Kerrysim**: a telekinetic prom-night sandbox<br><img src="docs/images/kerrysim.png" alt="Kerrysim: the prom stage"> | **Operator**: guide runners through a city of falling green code to a ringing phone<br><img src="docs/images/operator.png" alt="Operator: falling green code"> |
 
 Make Pile, Only Growth, Outbreak and Loon Game save your progress between plays.
 
-**More discs**: Shadow.sh (stealth hacking roguelike) · Tilt Lift (two levers, one ball, twelve holes) ·
-Cheat (copy answers without getting caught) · Get Fryin (line cook) · Gridlock (run the traffic lights) ·
+**More discs**: Prawn Punch (mantis shrimp boxing) · Shadow.sh (stealth hacking roguelike) ·
+Cheat (copy answers without getting caught) · Get Fryin (line cook) ·
 Man Fisher (you're the fish) · Kangamilk Delivery (lunar kangaroo milk run) · Octocentre (8 ears, 1 arm, a call centre) ·
-Hunt n Peck (a frog on a keyboard) · Beard Trimmer · Lobes · Tangled · Watch-ing · Spork · Spot the Odd One ·
+Beard Trimmer · Lobes · Tangled · Watch-ing · Spork · Spot the Odd One ·
 Glorp Flush · Puck Defense · Package Man · Neighbor Sucks · Hole Punch Hero · Hang the Painting · Attic Path ·
 King of the Block · Easy Ladder · and quick games: Airplane, Bench, Blow It, Bottom Feeder, Candle Race,
 Claw Machine, Clothes Ninja, Coaster, Eggs, Elephant, Foreign Flush, Itch, Kicking the Ball, Kite, Laundry,
