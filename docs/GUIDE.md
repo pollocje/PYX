@@ -671,6 +671,9 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | Function | Notes |
 |---|---|
 | `rect(x, y, w, h, color=0xffffff)` | filled rectangle in screen pixels (screen is 320×240). Give the color as `0xAARRGGBB` to make it see-through: `0x80000000` is half-dark, good behind menus. |
+| `circ(x, y, r, color=0xffffff)` | filled circle, centre and radius in screen pixels (fractions are fine). |
+| `line(x1, y1, x2, y2, color=0xffffff, thick=1)` | a line; lines thicker than 2 get round ends, so chained ones make smooth strokes (necks, tails, reeds). |
+| `tri(x1, y1, x2, y2, x3, y3, color=0xffffff)` | filled triangle; the corners can be in any order. |
 | `text(s, x=0, y=0, color=0xffffff, small=False)` | text in the ProggyClean font: each character is 7 px wide and lines are 13 px tall; `s` can be any value (it's converted with `str()`). `small=True` uses a tiny 3x5 pixel font instead (4 px a character, 6 px lines, capitals only: lower case comes out as capitals), for HUD labels |
 | `canvas(name, w, h, color=0xffffff)` | makes a texture called `name` that your game paints while it runs (up to 1024×1024), filled with `color`; calling it again with the same size clears it. Use the name like any texture: `tex="name"` on shapes, or `image("name", ...)` on screen. Canvases are gone when the game restarts. |
 | `paint(name, x, y, r=1, color=0)` | paints a round dot of radius `r` (in the canvas's pixels) on a canvas at `x, y`. `r=0.5` at the middle of a pixel (`x + 0.5`) paints just that pixel. `0xAARRGGBB` paints see-through. Good for drawing games, tattoos, graffiti, footprints, maps that fill in. |

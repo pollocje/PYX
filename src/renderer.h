@@ -37,12 +37,13 @@ struct Particle3D {
 };
 
 struct Draw2D {
-    enum Kind { Rect, Text, Image } kind;
+    enum Kind { Rect, Text, Image, Circ, Line, Tri } kind;
     int x, y, w, h;
     Color color;
     std::string text;
     int tex = 0;
     Rectangle src{};
+    float f[6]{};        // Circ: x, y, r  Line: x1, y1, x2, y2, thick  Tri: three corners
     bool small = false;  // Text: the tiny 3x5 capitals instead of ProggyClean  // Image: the part of the texture to draw (w or h < 0 flips it)
 };
 
@@ -76,6 +77,9 @@ public:
     void rect(int x, int y, int w, int h, Color c);
     void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
     void text(const std::string& s, int x, int y, Color c, bool small = false);
+    void circ(float x, float y, float r, Color c);
+    void line(float x1, float y1, float x2, float y2, float thick, Color c);
+    void tri(float x1, float y1, float x2, float y2, float x3, float y3, Color c);
 
     // Moves everything queued since mark() by `m` (applied after each draw's own transform),
     // e.g. to draw one scene's props inside another scene's coordinates.

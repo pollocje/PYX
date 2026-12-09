@@ -347,6 +347,23 @@ void Renderer::model(const std::string& path, Vector3 pos, float scale, float ro
 }
 
 void Renderer::rect(int x, int y, int w, int h, Color c) { q2d.push_back({Draw2D::Rect, x, y, w, h, c, {}}); }
+void Renderer::circ(float x, float y, float r, Color c) {
+    Draw2D d{Draw2D::Circ, 0, 0, 0, 0, c, {}};
+    d.f[0] = x; d.f[1] = y; d.f[2] = r;
+    q2d.push_back(d);
+}
+void Renderer::line(float x1, float y1, float x2, float y2, float thick, Color c) {
+    Draw2D d{Draw2D::Line, 0, 0, 0, 0, c, {}};
+    d.f[0] = x1; d.f[1] = y1; d.f[2] = x2; d.f[3] = y2; d.f[4] = thick;
+    q2d.push_back(d);
+}
+void Renderer::tri(float x1, float y1, float x2, float y2, float x3, float y3, Color c) {
+    Draw2D d{Draw2D::Tri, 0, 0, 0, 0, c, {}};
+    // raylib only fills counter-clockwise triangles (on screen, y down), so put the corners in that order
+    if ((x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1) > 0) { std::swap(x2, x3); std::swap(y2, y3); }
+    d.f[0] = x1; d.f[1] = y1; d.f[2] = x2; d.f[3] = y2; d.f[4] = x3; d.f[5] = y3;
+    q2d.push_back(d);
+}
 void Renderer::text(const std::string& s, int x, int y, Color c, bool small) {
     Draw2D d{Draw2D::Text, x, y, 0, 0, c, s};
     d.small = small;
@@ -573,6 +590,16 @@ void Renderer::flush() {
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
     for (auto& d : q2d) {
         if (d.kind == Draw2D::Rect) DrawRectangle(d.x, d.y, d.w, d.h, d.color);
+        else if (d.kind == Draw2D::Circ) DrawCircleV({d.f[0], d.f[1]}, d.f[2], d.color);
+        else if (d.kind == Draw2D::Line) {
+            DrawLineEx({d.f[0], d.f[1]}, {d.f[2], d.f[3]}, d.f[4], d.color);
+            if (d.f[4] > 2) {  // round the ends so thick lines join up into smooth strokes
+                DrawCircleV({d.f[0], d.f[1]}, d.f[4] * 0.5f, d.color);
+                DrawCircleV({d.f[2], d.f[3]}, d.f[4] * 0.5f, d.color);
+            }
+        }
+        else if (d.kind == Draw2D::Tri)
+            DrawTriangle({d.f[0], d.f[1]}, {d.f[2], d.f[3]}, {d.f[4], d.f[5]}, d.color);
         else if (d.kind == Draw2D::Image)
             DrawTexturePro(textureFor(d.tex), d.src, {(float)d.x, (float)d.y, (float)d.w, (float)d.h}, {0, 0}, 0, d.color);
         else if (d.small) drawSmallText(d.text, d.x, d.y, d.color);

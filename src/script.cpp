@@ -1253,6 +1253,24 @@ bool f_rect(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_circ(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, y); GETF(2, r); GETC(3, c);
+    R->circ(x, y, r, c);
+    RET_NONE();
+}
+
+bool f_line(int argc, py_StackRef argv) {
+    GETF(0, x1); GETF(1, y1); GETF(2, x2); GETF(3, y2); GETC(4, c); GETF(5, thick);
+    R->line(x1, y1, x2, y2, thick, c);
+    RET_NONE();
+}
+
+bool f_tri(int argc, py_StackRef argv) {
+    GETF(0, x1); GETF(1, y1); GETF(2, x2); GETF(3, y2); GETF(4, x3); GETF(5, y3); GETC(6, c);
+    R->tri(x1, y1, x2, y2, x3, y3, c);
+    RET_NONE();
+}
+
 bool f_image(int argc, py_StackRef argv) {
     GETT(0, tx); GETF(1, x); GETF(2, y); GETF(3, w); GETF(4, h);
     GETF(5, sx); GETF(6, sy); GETF(7, sw); GETF(8, sh); GETC(9, c);
@@ -1620,6 +1638,9 @@ void registerApi() {
     py_bind(m, "explode(x, y, z, radius=5, power=10)", f_explode);
     py_bind(m, "_raycast(x, y, z, dx, dy, dz, dist, skip)", f_raycast);
     py_bind(m, "rect(x, y, w, h, color=0xffffff)", f_rect);
+    py_bind(m, "circ(x, y, r, color=0xffffff)", f_circ);
+    py_bind(m, "line(x1, y1, x2, y2, color=0xffffff, thick=1)", f_line);
+    py_bind(m, "tri(x1, y1, x2, y2, x3, y3, color=0xffffff)", f_tri);
     py_bind(m, "image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)", f_image);
     py_bind(m, "text(s, x=0, y=0, color=0xffffff, small=False)", f_text);
     py_bind(m, "crisp_text(s, x=0, y=0, color=0xffffff, size=8, center=False)", f_crisp_text);
