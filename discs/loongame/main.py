@@ -144,7 +144,7 @@ def max_air():
 
 
 def swim_speed():
-    return 72.0 * (1 + 0.12 * lv("flip"))
+    return 110.0 * (1 + 0.12 * lv("flip"))
 
 
 def bite():
@@ -160,7 +160,7 @@ def mult():
 
 
 def helper_speed():
-    return 62.0 * (1 + 0.1 * lv("school"))
+    return 85.0 * (1 + 0.1 * lv("school"))
 
 
 def helper_air():
@@ -233,19 +233,17 @@ class Loon:
         if control:
             if ty < WATER + 6:
                 ty = WATER - 6 * s
-                speed *= 0.75
-            if self.carry:
-                speed *= 0.8
+                speed *= 0.9
             dx = tx - hx
             dy = ty - hy
             d = hypot(dx, dy)
             dvx = 0.0
             dvy = 0.0
             if d > 0.5:
-                sp = min(speed, d * 5)
+                sp = min(speed, d * 9)
                 dvx = dx / d * sp
                 dvy = dy / d * sp
-            a = min(1.0, 5.0 * dt)
+            a = min(1.0, 14.0 * dt)
             self.hvx += (dvx - self.hvx) * a
             self.hvy += (dvy - self.hvy) * a
         else:
@@ -315,7 +313,7 @@ class Loon:
             diff = wrap_ang(want - self.ang)
             if abs(diff) > 2.6:
                 diff = abs(diff) * (1 if math.cos(self.ang) > 0 else -1)
-        self.ang = wrap_ang(self.ang + diff * min(1.0, 5.0 * dt))
+        self.ang = wrap_ang(self.ang + diff * min(1.0, 9.0 * dt))
 
         if self.under != was and abs(self.hvy) > 15:
             splash(hx, 6 if self.player else 3)
@@ -355,8 +353,8 @@ class Loon:
             dx = self.face
             dy = 0.1
         d = hypot(dx, dy) + 0.001
-        self.dx = lerp(self.dx, dx / d, min(1.0, 10 * dt))
-        self.dy = lerp(self.dy, dy / d, min(1.0, 10 * dt))
+        self.dx = lerp(self.dx, dx / d, min(1.0, 18 * dt))
+        self.dy = lerp(self.dy, dy / d, min(1.0, 18 * dt))
         d = hypot(self.dx, self.dy) + 0.001
         self.dx /= d
         self.dy /= d
@@ -1093,7 +1091,7 @@ def start(fresh):
     elif g.save:
         g.points = g.save.get("points", 0)
         g.total = g.save.get("total", 0)
-        g.lv = dict(g.save.get("lv", {}))
+        g.lv = {k: v for k, v in g.save.get("lv", {}).items()}
         g.played = g.save.get("time", 0)
     g.loon.air = max_air()
     g.mode = "play"
