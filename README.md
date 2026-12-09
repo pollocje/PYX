@@ -15,7 +15,7 @@ the original PlayStation era: 320x240, wobbling vertices, warped textures, dithe
 model editor, animator, sound editor, texture painter and particle editor all live in one small program.
 Games are called **discs**: plain folders you can share as a single `.pyxdisc` file.
 
-The games above come with it, **Home Run Derby** and **Monkey Net**, along with plenty more in `discs/`.
+The games above come with it, **Home Run Derby** and **Monkey Net**, along with 50+ more in `discs/` (see [The discs](#the-discs)).
 
 ## What can it do?
 
@@ -48,6 +48,28 @@ from its textures, or paint your own.
 
 <p align="center"><img src="docs/images/disc-case.png" width="49%" alt="Flipping a page of the CD wallet"> <img src="docs/images/disc.png" width="49%" alt="A disc taken out of its sleeve"></p>
 <p align="center"><img src="docs/images/boot.gif" width="480" alt="The boot screen: a spinning disc becomes an eye, blinks, and PYX appears"></p>
+
+## The discs
+
+Every game here was made in PYX, and every one opens in the editors, so you can read and change how it works.
+
+| | |
+|---|---|
+| **Loon Game**: steer a floppy loon with the mouse, dive for fish, number go up. Buy upgrades, call other loons<br><img src="docs/images/loongame.png" alt="Loon Game title screen: a loon on a lake"> | **Only Growth**: a first-person heist shooter. Pick a contract, a loadout, and crash the penthouse party in a tower built on what's left of Honest Ed's<br><img src="docs/images/onlygrowth.png" alt="Only Growth: a dark tower over the city"> |
+| **Make Pile**: dig up your plot, sell ore and gems, buy bigger tools, build the biggest dirt pile<br><img src="docs/images/makepile.png" alt="Make Pile: a shovel in a grassy yard"> | **Prawn Punch**: a mantis shrimp boxing its way through three tide pools<br><img src="docs/images/prawnpunch.png" alt="Prawn Punch: a mantis shrimp in a tide pool"> |
+| **Outbreak**: zombie survival on real streets around Bloor & Kipling, Etobicoke<br><img src="docs/images/outbreak.png" alt="Outbreak: a survivor with a bat on Kipling Ave"> | **Fresh Ink**: run a tattoo parlor, trace stencils onto 3D skin, grow the shop<br><img src="docs/images/freshink.png" alt="Fresh Ink: the tattoo parlor"> |
+| **Kerrysim**: a telekinetic prom-night sandbox<br><img src="docs/images/kerrysim.png" alt="Kerrysim: the prom stage"> | **Operator**: guide runners through a city of falling green code to a ringing phone<br><img src="docs/images/operator.png" alt="Operator: falling green code"> |
+
+Make Pile, Only Growth, Outbreak and Loon Game save your progress between plays.
+
+**More discs**: Shadow.sh (stealth hacking roguelike) · Tilt Lift (two levers, one ball, twelve holes) ·
+Cheat (copy answers without getting caught) · Get Fryin (line cook) · Gridlock (run the traffic lights) ·
+Man Fisher (you're the fish) · Kangamilk Delivery (lunar kangaroo milk run) · Octocentre (8 ears, 1 arm, a call centre) ·
+Hunt n Peck (a frog on a keyboard) · Beard Trimmer · Lobes · Tangled · Watch-ing · Spork · Spot the Odd One ·
+Glorp Flush · Puck Defense · Package Man · Neighbor Sucks · Hole Punch Hero · Hang the Painting · Attic Path ·
+King of the Block · Easy Ladder · and quick games: Airplane, Bench, Blow It, Bottom Feeder, Candle Race,
+Claw Machine, Clothes Ninja, Coaster, Eggs, Elephant, Foreign Flush, Itch, Kicking the Ball, Kite, Laundry,
+Lineup, Mechanic, Pop, Roid Rage, Rorschach, Shoe, Vorx Bee, Zipper.
 
 ## The editors
 
@@ -124,6 +146,13 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `burst(name, x,y,z, s=1, yaw=0)` / `emit(...)` / `clear_fx()` | particle effect from the FX tab once / continuously (call every frame) / remove all |
 | `box_body(...)` / `ball_body(...)` / `char_body(...)` / `draw_bodies()` | physics bodies (also `joint`, `explode`, `raycast`, `gravity`) |
 | `rect(x,y,w,h, color)` / `text(s, x,y, color)` | 2D overlay (320x240) |
+| `circ(x,y,r, color)` / `line(x1,y1,x2,y2, color, thick=1)` / `tri(...)` | more 2D shapes |
+| `crisp_text(s, x,y, color, size=8, center=False)` / `image(tex, x,y, ...)` | sharp text at any size / a picture from `textures/` |
+| `shape(kind, x,y,z, ...)` / `tube(x1,y1,z1, x2,y2,z2, r=0.1)` | a single model-part shape / a round tube between two points |
+| `save(data, name="game")` / `load(name="game")` | keep progress between plays (`load` gives `None` if nothing is saved). Define `_quit()` to save when the game is left |
+| `mouse_x()` / `mouse_y()` / `mouse_btn(i)` / `mouse_btnp(i)` / `mouse_lock()` | mouse position and buttons; lock it for mouse-look (`mouse_dx()`, `mouse_dy()`) |
+| `ground(w, d, ...)` / `ground_dig(...)` / `ground_dump(...)` | diggable, sliding dirt terrain (Make Pile uses it) |
+| `canvas(name, w, h)` / `paint(name, x, y, r, color)` | a texture your game paints while it runs |
 | `btn(i)` / `btnp(i)` | held / just pressed: 0← 1→ 2↑ 3↓ 4=Z 5=X (also WASD/JK, gamepad) |
 | `key_chars()` | text typed this frame (ASCII), for an in-game keyboard (a terminal, a name entry screen) |
 | `key(name)` / `keyp(name)` | held / just pressed (auto-repeats) for `enter return backspace delete tab space left right up down home end` |
@@ -133,6 +162,8 @@ Everything below is available without importing. Colors are hex ints (`0xff8800`
 | `map_floor(x, z, y=1000)` | height of the solid floor under a point (or `None`) |
 | `map_blocked(x, y, z, r=0.4, h=1.6)` | would a cylinder here hit a solid brush? |
 | `cam_thing(thing, fov=60)` | look through a `camera` thing placed in the map |
+
+That's the short version. Every function, with all its options, is in the [User Guide](docs/GUIDE.md#10-python-reference).
 
 `tex=` takes `True`/`False` or a texture name: `cube(..., tex="brick")` uses `textures/brick.png`.
 Directions: forward is **-Z**, right is +X, up is +Y. Yaw 0 faces forward, 90 faces right.
@@ -219,6 +250,10 @@ Rigid-body boxes, balls and characters; or turn on PHYSICS for a brush in the MA
     src/particles.*     particle effect format + simulation
     src/fx_editor.*     particle editor
     src/physics.*       rigid-body physics
+    src/ground.*        diggable dirt terrain (ground_* API)
+    src/highscore.*     high score hub and challenge screens
+    src/disc_meta.*     disc.txt metadata and CD labels
+    src/profile.*       per-user settings (Documents/PYX/profiles, never committed)
     src/disc_case.*     the CD wallet (disc picker)
     src/boot.*          boot screen and logo
     src/splash.*        studio splash when PYX opens (image: tools/make_splash.py)
