@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <functional>
 
@@ -396,7 +398,33 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     for (const std::string& f : names)
         if (std::find(order.begin(), order.end(), f) == order.end()) order.push_back(f);
     int at = 0;
-    std::string maxCreated;
+    auto parseDateDays = [](const std::string& s, int& outDays) -> bool {
+        int y = 0, mo = 0, da = 0;
+        if (std::sscanf(s.c_str(), "%d-%d-%d", &y, &mo, &da) != 3) return false;
+        if (y < 1970 || mo < 1 || mo > 12 || da < 1 || da > 31) return false;
+        // Howard Hinnant's civil-from-days algorithm (UTC/local date independent)
+        y -= mo <= 2;
+        int era = (y >= 0 ? y : y - 399) / 400;
+        unsigned yoe = (unsigned)(y - era * 400);
+        unsigned doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + da - 1;
+        unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        outDays = era * 146097 + (int)doe - 719468;
+        return true;
+    };
+    int todayDays = 0;
+    {
+        std::time_t now = std::time(nullptr);
+        std::tm lt{};
+#ifdef _WIN32
+        localtime_s(&lt, &now);
+#else
+        localtime_r(&now, &lt);
+#endif
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+        parseDateDays(buf, todayDays);
+    }
+    int maxDays = -1;
     for (const std::string& c : order) {
         DiscMeta meta = readDiscMeta(c);
         Disc d;
@@ -406,11 +434,23 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
         d.created = meta.created;
         d.highscore = meta.highscore;
         d.simple = meta.simple;
-        if (!d.created.empty() && d.created > maxCreated) maxCreated = d.created;
+        int days = 0;
+        if (parseDateDays(d.created, days) && days > maxDays) maxDays = days;
         makeLabel(d);
         discs.push_back(d);
     }
-    for (Disc& d : discs) d.isNew = (!maxCreated.empty() && d.created == maxCreated);
+    for (Disc& d : discs) {
+        int days = 0;
+        if (!parseDateDays(d.created, days)) {
+            d.isNew = false;
+        } else if (maxDays >= todayDays) {
+            // Games made today (the newest date) get the NEW badge
+            d.isNew = (days >= todayDays);
+        } else {
+            // Otherwise, games made within the last 1 day get the NEW badge
+            d.isNew = (todayDays - days <= 1);
+        }
+    }
     std::stable_sort(discs.begin(), discs.end(), [](const Disc& a, const Disc& b) {
         if (a.created != b.created) return a.created > b.created;
         return false;
@@ -425,11 +465,11 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     rackSel = rackFiltered.empty() ? 0 : (rackPos[at] >= 0 ? rackPos[at] : 0);
     rackCam = rackAim = -rackSel * RACK_P;
     spreads = spreadsFor((int)discs.size());
-    spread = at / 4;
-    side = (at / 2) % 2;
-    row = at % 2;
+    // Always start on the leftmost page (spread 0), where the newest games are
+    spread = 0;
+    side = 0;
+    row = 0;
     angle.assign(spreads - 1, 0);
-    for (int i = 0; i < spread; i++) angle[i] = PI;
     lift.assign(slots(), 0);
     lid = 0;
     held = -1;

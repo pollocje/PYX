@@ -2,6 +2,8 @@
 #include "ui.h"
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <vector>
 
@@ -75,6 +77,22 @@ DiscMeta readDiscMeta(const std::string& folder) {
             if (m.challengeType == "simple") m.simple = true;
         } else if (key == "created" || key == "date_created" || key == "date") {
             m.created = val;
+        }
+    }
+    if (m.created.empty()) {
+        std::string mainPath = "../" + folder + "/main.py";
+        long mod = FileExists(mainPath.c_str()) ? GetFileModTime(mainPath.c_str()) : 0;
+        if (mod > 0) {
+            std::time_t tt = (std::time_t)mod;
+            std::tm lt{};
+#ifdef _WIN32
+            localtime_s(&lt, &tt);
+#else
+            localtime_r(&tt, &lt);
+#endif
+            char buf[16];
+            std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+            m.created = buf;
         }
     }
     return m;

@@ -1,0 +1,5 @@
+pyxsound 1
+synth noise 0.35 0.002 0.18 0.2 0.25 0.0 0.3
+pattern 8 240
+note 0 36 3
+note 1 31 4
