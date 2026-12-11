@@ -57,6 +57,14 @@ public:
     Camera3D camera{};
     Color fogColor{0, 0, 0, 255};
     float fogNear = 10.0f, fogFar = 40.0f;
+    // Gradient sky (sky() in a script, set each frame): a dome behind everything, from `top` overhead
+    // to `horizon` (match the fog to it), warmed toward `glow` on the sun's side, with an optional sun.
+    struct Sky {
+        bool on = false;
+        Color top{}, horizon{}, glow{}, sun{};
+        float sunYaw = 0, sunH = 5, sunR = 0;  // degrees; sunR 0 = no disc
+    } sky;
+    void drawSky();
     float warp = 1.0f, wobble = 1.0f;  // PSX texture warping and vertex wobble (0 = off), set by psx()
     Vector3 lightDir{-0.4f, -1.0f, -0.3f};
     float ambient = 0.35f;

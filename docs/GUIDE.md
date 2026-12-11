@@ -647,6 +647,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `cls(color=0)` | background color |
 | `cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees; `roll` tips the view sideways (degrees), e.g. leaning into a wall run |
 | `fog(color, near=10, far=40)` | fog starts at `near` and is solid at `far` (match `color` to `cls` for a PSX look) |
+| `sky(top, horizon, glow=0, sun=0, sun_yaw=0, sun_h=5, sun_r=0)` | a gradient sky for this frame, from `top` overhead down to `horizon` (give `fog()` the same colour), warmed toward `glow` on the sun's side. `sun_r` > 0 draws a sun disc that size (degrees) at `sun_yaw` (0 = -Z, 90 = +X), `sun_h` degrees above the horizon. Call it every frame, like `cls()` |
 | `psx(warp=1, wobble=1)` | how PSX it looks: `warp=0` stops textures bending as you turn (perspective-correct), `wobble=0` stops vertices snapping to the pixel grid. Set once, in `_init` |
 | `light(dx, dy, dz, ambient=0.35)` | sun direction (e.g. `-0.4, -1, -0.3` = from above) and how bright shadows are (0 to 1) |
 

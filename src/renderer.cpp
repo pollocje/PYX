@@ -316,6 +316,73 @@ void Renderer::shape(int s, Matrix transform, Color c, int tex) {
     q3d.push_back(d);
 }
 
+namespace {
+Color mixc(Color a, Color b, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return {(unsigned char)(a.r + (b.r - a.r) * t), (unsigned char)(a.g + (b.g - a.g) * t),
+            (unsigned char)(a.b + (b.b - a.b) * t), 255};
+}
+}  // namespace
+
+// The sky dome: drawn first, around the camera, without depth or fog, so everything else covers it.
+void Renderer::drawSky() {
+    if (!sky.on) return;
+    const float R = 40.0f;  // well inside the far clip plane; depth is off, so size doesn't matter
+    const int AZ = 32;
+    static const float EL[] = {-90, -12, -3, 0, 2, 5, 9, 15, 24, 36, 52, 70, 90};
+    const int NE = sizeof(EL) / sizeof(EL[0]);
+    float sunAz = sky.sunYaw * DEG2RAD;
+    Color bottom = mixc(sky.horizon, {0, 0, 0, 255}, 0.45f);
+    auto colorAt = [&](float az, float el) {
+        if (el < 0) return mixc(sky.horizon, bottom, -el / 12.0f);
+        Color c = mixc(sky.horizon, sky.top, std::pow(el / 90.0f, 0.55f));
+        float facing = std::max(0.0f, std::cos(az - sunAz));
+        float w = std::pow(facing, 2.5f) * std::max(0.0f, 1.0f - el / 38.0f);
+        return mixc(c, sky.glow, w);
+    };
+    auto dir = [&](float az, float el) {
+        float e = el * DEG2RAD;  // az 0 = -Z (yaw 0), 90 = +X, like things' yaw
+        return Vector3{camera.position.x + std::sin(az) * std::cos(e) * R, camera.position.y + std::sin(e) * R,
+                       camera.position.z - std::cos(az) * std::cos(e) * R};
+    };
+    rlDrawRenderBatchActive();
+    rlDisableDepthMask();
+    rlDisableDepthTest();
+    rlDisableBackfaceCulling();
+    rlBegin(RL_TRIANGLES);
+    auto vert = [&](float az, float el) {
+        Color c = colorAt(az, el);
+        Vector3 p = dir(az, el);
+        rlColor4ub(c.r, c.g, c.b, 255);
+        rlVertex3f(p.x, p.y, p.z);
+    };
+    for (int i = 0; i < AZ; i++) {
+        float a0 = i * 2 * PI / AZ, a1 = (i + 1) * 2 * PI / AZ;
+        for (int j = 0; j + 1 < NE; j++) {
+            float e0 = EL[j], e1 = EL[j + 1];
+            vert(a0, e0); vert(a1, e0); vert(a1, e1);
+            vert(a0, e0); vert(a1, e1); vert(a0, e1);
+        }
+    }
+    if (sky.sunR > 0) {  // the sun: a flat disc low on the horizon
+        const int N = 24;
+        float r = sky.sunR;
+        for (int k = 0; k < N; k++) {
+            float t0 = k * 2 * PI / N, t1 = (k + 1) * 2 * PI / N;
+            Vector3 c = dir(sunAz, sky.sunH);
+            Vector3 p0 = dir(sunAz + std::cos(t0) * r * DEG2RAD, sky.sunH + std::sin(t0) * r);
+            Vector3 p1 = dir(sunAz + std::cos(t1) * r * DEG2RAD, sky.sunH + std::sin(t1) * r);
+            rlColor4ub(sky.sun.r, sky.sun.g, sky.sun.b, 255);
+            rlVertex3f(c.x, c.y, c.z); rlVertex3f(p0.x, p0.y, p0.z); rlVertex3f(p1.x, p1.y, p1.z);
+        }
+    }
+    rlEnd();
+    rlDrawRenderBatchActive();
+    rlEnableBackfaceCulling();
+    rlEnableDepthTest();
+    rlEnableDepthMask();
+}
+
 void Renderer::prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, int tex, float uvTile) {
     Draw3D d;
     d.mesh = &meshes[(int)p];
@@ -552,6 +619,7 @@ void Renderer::flush() {
     BeginTextureMode(target);
     ClearBackground(clearColor);
     BeginMode3D(camera);
+    drawSky();
     for (auto& d : q3d) {
         if (d.cull && !visible(d)) continue;
         SetShaderValue(shader, locUvScale, &d.uvScale, SHADER_UNIFORM_VEC2);
@@ -609,5 +677,6 @@ void Renderer::flush() {
     EndTextureMode();
     q3d.clear();
     q2d.clear();
+    sky.on = false;
     qfx.clear();
 }

@@ -290,6 +290,15 @@ bool f_cam(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_sky(int argc, py_StackRef argv) {
+    GETC(0, top); GETC(1, horizon); GETC(2, glow); GETC(3, sun);
+    GETF(4, yaw); GETF(5, h); GETF(6, r);
+    R->sky.on = true;
+    R->sky.top = top; R->sky.horizon = horizon; R->sky.glow = glow; R->sky.sun = sun;
+    R->sky.sunYaw = yaw; R->sky.sunH = h; R->sky.sunR = r;
+    RET_NONE();
+}
+
 bool f_fog(int argc, py_StackRef argv) {
     GETC(0, c); GETF(1, n); GETF(2, f);
     R->fogColor = c; R->fogNear = n; R->fogFar = f;
@@ -1616,6 +1625,7 @@ void registerApi() {
     py_bind(m, "challenge_submit(score, detail='')", f_challenge_submit);
     py_bind(m, "cls(color=0)", f_cls);
     py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)", f_cam);
+    py_bind(m, "sky(top, horizon, glow=0, sun=0, sun_yaw=0, sun_h=5, sun_r=0)", f_sky);
     py_bind(m, "fog(color, near=10, far=40)", f_fog);
     py_bind(m, "psx(warp=1, wobble=1)", f_psx);
     py_bind(m, "light(dx, dy, dz, ambient=0.35)", f_light);
