@@ -278,10 +278,15 @@ bool f_challenge_submit(int argc, py_StackRef argv) {
 bool f_cls(int argc, py_StackRef argv) { GETC(0, c); R->clearColor = c; RET_NONE(); }
 
 bool f_cam(int argc, py_StackRef argv) {
-    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, tx); GETF(4, ty); GETF(5, tz); GETF(6, fov);
+    GETF(0, x); GETF(1, y); GETF(2, z); GETF(3, tx); GETF(4, ty); GETF(5, tz); GETF(6, fov); GETF(7, roll);
     R->camera.position = {x, y, z};
     R->camera.target = {tx, ty, tz};
     R->camera.fovy = fov;
+    // roll tips the picture sideways (degrees, positive = clockwise), e.g. leaning into a wall run
+    Vector3 fwd = Vector3Subtract(R->camera.target, R->camera.position);
+    R->camera.up = (roll == 0 || Vector3Length(fwd) < 1e-6f)
+                       ? Vector3{0, 1, 0}
+                       : Vector3RotateByAxisAngle({0, 1, 0}, Vector3Normalize(fwd), roll * DEG2RAD);
     RET_NONE();
 }
 
@@ -627,13 +632,32 @@ bool f_sfx(int argc, py_StackRef argv) {
 }
 
 bool f_music(int argc, py_StackRef argv) {
-    if (py_isnone(py_arg(0))) { audio::stopMusic(); RET_NONE(); }
+    bool anyLayer = py_isnone(py_arg(2));
+    int layer = 0;
+    if (!anyLayer) { PY_CHECK_ARG_TYPE(2, tp_int); layer = (int)py_toint(py_arg(2)); }
+    if (py_isnone(py_arg(0))) {
+        if (anyLayer) audio::stopMusic();
+        else audio::stopLayer(layer);
+        RET_NONE();
+    }
     PY_CHECK_ARG_TYPE(0, tp_str);
     GETF(1, vol);
     audio::Buffer b = getSound(py_tostr(py_arg(0)), true);
     if (!b) return ValueError("no sound named '%s' (sounds/%s.txt)", py_tostr(py_arg(0)), py_tostr(py_arg(0)));
-    audio::play(b, true, true, vol);
+    audio::playLayer(b, layer, vol);
     RET_NONE();
+}
+
+bool f_music_vol(int argc, py_StackRef argv) {
+    GETF(0, vol);
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    audio::layerVolume((int)py_toint(py_arg(1)), vol);
+    RET_NONE();
+}
+
+bool f_music_time(int, py_StackRef) {
+    py_newfloat(py_retval(), audio::musicTime());
+    return true;
 }
 
 bool f_stop_sounds(int, py_StackRef) { audio::stopAll(); RET_NONE(); }
@@ -1321,6 +1345,23 @@ bool f_map_things_raw(int, py_StackRef) {
     return true;
 }
 
+// Every brush as (x0, y0, z0, x1, y1, z1, solid, tex, index), for games that do their own collision.
+bool f_map_boxes(int, py_StackRef) {
+    py_newlist(py_retval());
+    for (size_t i = 0; i < gameMap.brushes.size(); i++) {
+        const Brush& b = gameMap.brushes[i];
+        Vector3 mx = b.max();
+        float v[6] = {b.min.x, b.min.y, b.min.z, mx.x, mx.y, mx.z};
+        py_newtuple(py_r0(), 9);
+        for (int k = 0; k < 6; k++) { py_newfloat(py_r1(), v[k]); py_tuple_setitem(py_r0(), k, py_r1()); }
+        py_newbool(py_r1(), b.solid && b.mass <= 0); py_tuple_setitem(py_r0(), 6, py_r1());
+        py_newstr(py_r1(), b.tex.c_str()); py_tuple_setitem(py_r0(), 7, py_r1());
+        py_newint(py_r1(), (py_i64)i); py_tuple_setitem(py_r0(), 8, py_r1());
+        py_list_append(py_retval(), py_r0());
+    }
+    return true;
+}
+
 bool f_map_floor(int argc, py_StackRef argv) {
     GETF(0, x); GETF(1, z); GETF(2, y);
     float out;
@@ -1574,7 +1615,7 @@ void registerApi() {
     py_bind(m, "challenge_seed()", f_challenge_seed);
     py_bind(m, "challenge_submit(score, detail='')", f_challenge_submit);
     py_bind(m, "cls(color=0)", f_cls);
-    py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60)", f_cam);
+    py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)", f_cam);
     py_bind(m, "fog(color, near=10, far=40)", f_fog);
     py_bind(m, "psx(warp=1, wobble=1)", f_psx);
     py_bind(m, "light(dx, dy, dz, ambient=0.35)", f_light);
@@ -1609,7 +1650,9 @@ void registerApi() {
     py_bind(m, "model(path, x=0, y=0, z=0, s=1, ry=0, color=0xffffff, anim=None, t=0, layer=None, layer_t=0, pose=None, attach=None)", f_model);
     py_bind(m, "anim_length(model, anim)", f_anim_length);
     py_bind(m, "sfx(name, vol=1)", f_sfx);
-    py_bind(m, "music(name=None, vol=0.6)", f_music);
+    py_bind(m, "music(name=None, vol=0.6, layer=None)", f_music);
+    py_bind(m, "music_vol(vol, layer=0)", f_music_vol);
+    py_bind(m, "music_time()", f_music_time);
     py_bind(m, "stop_sounds()", f_stop_sounds);
     py_bind(m, "burst(name, x, y, z, s=1, yaw=0)", f_burst);
     py_bind(m, "emit(name, x, y, z, s=1, yaw=0)", f_emit);
@@ -1647,6 +1690,7 @@ void registerApi() {
     py_bind(m, "map_draw()", f_map_draw);
     py_bind(m, "_map_things_raw()", f_map_things_raw);
     py_bind(m, "map_floor(x, z, y=1000)", f_map_floor);
+    py_bind(m, "map_boxes()", f_map_boxes);
     py_bind(m, "map_blocked(x, y, z, r=0.4, h=1.6)", f_map_blocked);
     py_bind(m, "map_show(i, on=True)", f_map_show);
 }

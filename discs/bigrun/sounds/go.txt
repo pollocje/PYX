@@ -1,0 +1,5 @@
+pyxsound 1
+synth sine 0.45 0 0.2 0.3 0.2 0 1
+pattern 4 300
+note 0 81 1
+note 2 93 2

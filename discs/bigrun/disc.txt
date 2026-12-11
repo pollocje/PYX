@@ -1,0 +1,4 @@
+# PYX disc metadata
+creator venty
+highscore false
+created 2026-12-11

@@ -645,7 +645,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | Function | Does |
 |---|---|
 | `cls(color=0)` | background color |
-| `cam(x, y, z, tx=0, ty=0, tz=0, fov=60)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees |
+| `cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees; `roll` tips the view sideways (degrees), e.g. leaning into a wall run |
 | `fog(color, near=10, far=40)` | fog starts at `near` and is solid at `far` (match `color` to `cls` for a PSX look) |
 | `psx(warp=1, wobble=1)` | how PSX it looks: `warp=0` stops textures bending as you turn (perspective-correct), `wobble=0` stops vertices snapping to the pixel grid. Set once, in `_init` |
 | `light(dx, dy, dz, ambient=0.35)` | sun direction (e.g. `-0.4, -1, -0.3` = from above) and how bright shadows are (0 to 1) |
@@ -688,6 +688,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `map_thing(key)` | the first thing whose **name** is `key`, or else whose **type** is `key`; `None` if none |
 | `map_floor(x, z, y=1000)` | the height of the highest solid floor under `(x, z)` that's no more than a small step above `y`; `None` if there's nothing below |
 | `map_blocked(x, y, z, r=0.4, h=1.6)` | `True` if a body of radius `r` and height `h` standing at `(x,y,z)` would hit a solid box. Ledges up to 0.35 high don't block, so you can walk up small steps. |
+| `map_boxes()` | every brush as `(x0, y0, z0, x1, y1, z1, solid, tex, index)`, for games that do their own collision |
 | `map_show(i, on=True)` | shows or hides brush number `i` (its line among the `brush` lines of `map.txt`, counting from 0). A hidden brush isn't drawn and nothing collides with it: not `map_blocked()`, `map_floor()`, `raycast()` or physics bodies. Use it for doors that open, glass that breaks, walls that get knocked through. Every brush is shown again each time the game starts. |
 | `cam_thing(thing, fov=60)` | puts the camera at a `camera` thing, looking where it points |
 
@@ -698,7 +699,9 @@ A **thing** has these fields: `.type`, `.name`, `.x`, `.y`, `.z`, `.yaw`, `.pitc
 | Function | Does |
 |---|---|
 | `sfx(name, vol=1)` | plays a sound from the SOUND tab once |
-| `music(name=None, vol=0.6)` | loops a sound as music (only one music plays at a time); `music(None)` stops it |
+| `music(name=None, vol=0.6, layer=None)` | loops a sound as music. Give a `layer` number to play several loops together, in step: each new layer joins on the beat, and starting a layer replaces only that layer. `music(None)` stops all music; `music(None, layer=2)` stops one layer |
+| `music_vol(vol, layer=0)` | fades a music layer to `vol` (in about 0.12 s): bring drums in when the player moves, out when they stop |
+| `music_time()` | seconds since the current music started |
 | `stop_sounds()` | stops all sounds and music |
 
 ### Particles

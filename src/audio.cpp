@@ -12,11 +12,14 @@ struct Instance {
     size_t pos;
     bool loop, music;
     float vol;
+    int layer = -1;      // music layer (0 = the plain music() track), -1 for sound effects
+    float target = 1.0f; // layers glide toward this volume, so music_vol() never clicks
 };
 
 std::mutex mtx;
 std::vector<Instance> instances;
 int nextId = 1;
+size_t musicClock = 0;  // samples since the current music started: every layer loops in step with it
 AudioStream stream{};
 bool ready = false;
 std::atomic<bool> muted{false};
@@ -29,6 +32,7 @@ void mixCallback(void* out, unsigned int frames) {
     std::fill(o, o + frames, 0.0f);
     if (paused) return;  // silence, and nothing moves on
     std::lock_guard<std::mutex> lock(mtx);
+    const float glide = 1.0f / (0.12f * SAMPLE_RATE);  // a volume change takes about 0.12 s
     for (Instance& in : instances) {
         const std::vector<float>& b = *in.buf;
         if (b.empty()) continue;
@@ -37,9 +41,12 @@ void mixCallback(void* out, unsigned int frames) {
                 if (!in.loop) break;
                 in.pos = 0;
             }
+            if (in.layer >= 0 && in.vol != in.target)
+                in.vol = in.vol < in.target ? std::min(in.target, in.vol + glide) : std::max(in.target, in.vol - glide);
             o[i] += b[in.pos++] * in.vol;
         }
     }
+    musicClock += frames;
     instances.erase(std::remove_if(instances.begin(), instances.end(),
                                    [](const Instance& in) { return !in.loop && in.pos >= in.buf->size(); }),
                     instances.end());
@@ -80,6 +87,39 @@ int play(Buffer buf, bool loop, bool music, float vol, double startSeconds) {
     int id = nextId++;
     instances.push_back({id, std::move(buf), start, loop, music, vol});
     return id;
+}
+
+int playLayer(Buffer buf, int layer, float vol) {
+    if (!ready || !buf || buf->empty()) return 0;
+    std::lock_guard<std::mutex> lock(mtx);
+    instances.erase(std::remove_if(instances.begin(), instances.end(),
+                                   [layer](const Instance& in) { return in.music && in.layer == layer; }),
+                    instances.end());
+    bool others = std::any_of(instances.begin(), instances.end(), [](const Instance& in) { return in.music; });
+    if (!others) musicClock = 0;  // the first layer starts the song from the top
+    int id = nextId++;
+    Instance in{id, std::move(buf), 0, true, true, vol, layer, vol};
+    in.pos = musicClock % in.buf->size();  // join the others on the beat
+    instances.push_back(std::move(in));
+    return id;
+}
+
+void stopLayer(int layer) {
+    std::lock_guard<std::mutex> lock(mtx);
+    instances.erase(std::remove_if(instances.begin(), instances.end(),
+                                   [layer](const Instance& in) { return in.music && in.layer == layer; }),
+                    instances.end());
+}
+
+void layerVolume(int layer, float vol) {
+    std::lock_guard<std::mutex> lock(mtx);
+    for (Instance& in : instances)
+        if (in.music && in.layer == layer) in.target = vol;
+}
+
+double musicTime() {
+    std::lock_guard<std::mutex> lock(mtx);
+    return (double)musicClock / SAMPLE_RATE;
 }
 
 void stop(int id) {

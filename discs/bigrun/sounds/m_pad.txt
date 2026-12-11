@@ -1,0 +1,19 @@
+pyxsound 1
+synth tri 0.26 1.6 1.2 0.75 2.6 0.18 0.3
+pattern 64 170
+note 0 62 16
+note 0 69 16
+note 0 76 16
+note 0 77 16
+note 16 58 16
+note 16 65 16
+note 16 69 16
+note 16 76 16
+note 32 55 16
+note 32 62 16
+note 32 69 16
+note 32 70 16
+note 48 57 16
+note 48 64 16
+note 48 71 16
+note 48 76 16
