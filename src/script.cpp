@@ -299,6 +299,11 @@ bool f_sky(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+bool f_unlit(int argc, py_StackRef argv) {
+    R->unlitNow = py_tobool(py_arg(0));
+    RET_NONE();
+}
+
 bool f_fog(int argc, py_StackRef argv) {
     GETC(0, c); GETF(1, n); GETF(2, f);
     R->fogColor = c; R->fogNear = n; R->fogFar = f;
@@ -1354,18 +1359,19 @@ bool f_map_things_raw(int, py_StackRef) {
     return true;
 }
 
-// Every brush as (x0, y0, z0, x1, y1, z1, solid, tex, index), for games that do their own collision.
+// Every brush as (x0, y0, z0, x1, y1, z1, solid, tex, index, color), for games that do their own collision.
 bool f_map_boxes(int, py_StackRef) {
     py_newlist(py_retval());
     for (size_t i = 0; i < gameMap.brushes.size(); i++) {
         const Brush& b = gameMap.brushes[i];
         Vector3 mx = b.max();
         float v[6] = {b.min.x, b.min.y, b.min.z, mx.x, mx.y, mx.z};
-        py_newtuple(py_r0(), 9);
+        py_newtuple(py_r0(), 10);
         for (int k = 0; k < 6; k++) { py_newfloat(py_r1(), v[k]); py_tuple_setitem(py_r0(), k, py_r1()); }
         py_newbool(py_r1(), b.solid && b.mass <= 0); py_tuple_setitem(py_r0(), 6, py_r1());
         py_newstr(py_r1(), b.tex.c_str()); py_tuple_setitem(py_r0(), 7, py_r1());
         py_newint(py_r1(), (py_i64)i); py_tuple_setitem(py_r0(), 8, py_r1());
+        py_newint(py_r1(), (py_i64)b.color); py_tuple_setitem(py_r0(), 9, py_r1());
         py_list_append(py_retval(), py_r0());
     }
     return true;
@@ -1625,6 +1631,7 @@ void registerApi() {
     py_bind(m, "challenge_submit(score, detail='')", f_challenge_submit);
     py_bind(m, "cls(color=0)", f_cls);
     py_bind(m, "cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)", f_cam);
+    py_bind(m, "unlit(on=True)", f_unlit);
     py_bind(m, "sky(top, horizon, glow=0, sun=0, sun_yaw=0, sun_h=5, sun_r=0)", f_sky);
     py_bind(m, "fog(color, near=10, far=40)", f_fog);
     py_bind(m, "psx(warp=1, wobble=1)", f_psx);

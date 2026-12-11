@@ -44,6 +44,12 @@ COURSES = [  # sky = the horizon (and fog) colour; top = overhead; glow = the su
      "fog": (32, 180), "amb": 0.40, "accent": 0xff8a5a, "par": 30.0},
     {"name": "COMPOUND", "sky": 0x4a3460, "top": 0x0a0818, "glow": 0xe06a8a, "sun": 0xffb8c0, "sun_r": 5,
      "fog": (34, 190), "amb": 0.40, "accent": 0xc0a8ff, "par": 50.0},
+    {"name": "NOCTURNE", "sky": 0x0e1424, "top": 0x020308, "glow": 0x1c2850, "sun": 0xd8e0f0, "sun_r": 4.0,
+     "sun_yaw": -40, "sun_h": 30, "light": (0.64, -0.22, 0.74), "fog": (14, 100), "amb": 0.16,
+     "accent": 0x40e8ff, "par": 38.0, "music": "night", "story": "figure"},
+    {"name": "DAYBREAK", "sky": 0xe8c8b0, "top": 0x5a88c8, "glow": 0xffd8a8, "sun": 0xfff4dc, "sun_r": 7.0,
+     "sun_yaw": 70, "sun_h": 9, "light": (-0.75, -0.35, 0.56), "fog": (50, 280), "amb": 0.52,
+     "accent": 0x6ef0b0, "par": 34.0, "music": "day"},
 ]
 
 HINTS = {
@@ -66,11 +72,22 @@ HINTS = {
     "stack": ["CLIMB THE STACK", "OR RUN THE CANYON WALLS"],
     "up": ["CLIMB, VAULT OR RUN", "IT'S ALL UP FROM HERE"],
     "chain2": ["THREE WALLS", "OR THE TRENCH BELOW"],
+    "night": ["MIND THE GAPS", "THE LIGHTS SHOW THE WAY"],
+    "dawn": ["SMALL STEPS", "OR THE LOG ON THE RIGHT"],
+    "logs": ["HOP UP THE LOGS", "OR RUN THE WALL"],
+    "launch": ["RUN UP THE RAMP AND JUMP", "OR TAKE THE LOW STONES"],
+    "wallramp": ["RAMP INTO THE WALL", "OR THE STEPS"],
+    "kicker": ["PICK A LOG", "SLIDE THE DROP, FLY THE KICKER"],
+    "tower": ["RUN THE LEDGE, THEN THE TOWER", "OR WALK THE PIPE"],
+    "trench": ["DOWN INTO THE TRENCH", "OR ALONG THE WALL TOPS"],
+    "discs": ["UP THE DISCS", "OR UP THE RAMP"],
+    "descent": ["SLIDE AND LEAP", "OR HOP THE COLUMNS DOWN"],
     "branch": ["THERE'S ALWAYS ANOTHER WAY", "LOOK UP. LOOK DOWN."],
 }
 
 # ---------------- block font (3x5) ----------------
 GLYPHS = {
+    "?": "##.|..#|.#.|...|.#.", "'": ".#.|.#.|...|...|...",
     "A": ".#.|#.#|###|#.#|#.#", "B": "##.|#.#|##.|#.#|##.", "C": ".##|#..|#..|#..|.##", "D": "##.|#.#|#.#|#.#|##.",
     "E": "###|#..|##.|#..|###", "F": "###|#..|##.|#..|#..", "G": ".##|#..|#.#|#.#|.##", "H": "#.#|#.#|###|#.#|#.#",
     "I": "###|.#.|.#.|.#.|###", "J": "..#|..#|..#|#.#|.#.", "K": "#.#|#.#|##.|#.#|#.#", "L": "#..|#..|#..|#..|###",
@@ -165,6 +182,15 @@ def ramp_slope(r):
     return (r[4] - r[1]) / run
 
 
+def ramp_lift(r):
+    """How fast you're rising while running up ramp r (0 if not going uphill)."""
+    if not r:
+        return 0.0
+    ddx, ddz = RAMP_DOWN[r[6]]
+    up = -(p.vx * ddx + p.vz * ddz)
+    return clamp(up * ramp_slope(r), 0.0, 9.0)
+
+
 def ramp_at(x, z):
     """The ramp under (x, z) and its surface height there, or (None, 0)."""
     best, bh = None, -1e9
@@ -176,12 +202,48 @@ def ramp_at(x, z):
     return best, bh
 
 
+# Round and other shapes, also marked by a map box's texture:
+#   cyl        a solid round column/platform filling the box (radius = half its narrower side)
+#   pipe / log a round pipe (or bark-covered log) along the box's longer side (collides as the box)
+#   deco_ball / deco_cone / deco_pyr   scenery shapes (no collision)
+#   lamp       a box that glows (drawn unlit): lamps, neon route strips, lit windows; no collision
+CYLS = []     # (cx, cz, r, y0, y1, color, "cyl")
+PIPES = []    # (x1, y, z1, x2, y, z2, r, color)
+DECOS = []    # (kind, cx, cy, cz, sx, sy, sz, color)
+LAMPS = []    # (cx, cy, cz, sx, sy, sz, color)
+
+
 def build_world():
     global BOXES, GRID
     BOXES = []
     GRID = {}
     RAMPS.clear()
+    for lst in (CYLS, PIPES, DECOS, LAMPS):
+        lst.clear()
     for b in map_boxes():
+        tex = b[7]
+        cx, cy, cz = (b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, (b[2] + b[5]) * 0.5
+        sx, sy, sz = b[3] - b[0], b[4] - b[1], b[5] - b[2]
+        if tex == "cyl":
+            CYLS.append((cx, cz, min(sx, sz) * 0.5, b[1], b[4], b[9], "cyl"))
+            map_show(b[8], False)
+            continue
+        if tex == "lamp":
+            LAMPS.append((cx, cy, cz, sx, sy, sz, b[9]))
+            map_show(b[8], False)
+            continue
+        if tex.startswith("deco_"):
+            DECOS.append((tex[5:], cx, cy, cz, sx, sy, sz, b[9]))
+            map_show(b[8], False)
+            continue
+        if tex in ("pipe", "log"):
+            r = min(sy, min(sx, sz)) * 0.5
+            look = "raw" if tex == "pipe" else "log"
+            if sx >= sz:
+                PIPES.append((b[0], cy, cz, b[3], cy, cz, r, b[9], look))
+            else:
+                PIPES.append((cx, cy, b[2], cx, cy, b[5], r, b[9], look))
+            map_show(b[8], False)
         if b[7].startswith("ramp_") and b[7][5:] in RAMP_DOWN:
             RAMPS.append((b[0], b[1], b[2], b[3], b[4], b[5], b[7][5:]))
             map_show(b[8], False)
@@ -293,6 +355,7 @@ def spawn():
     p.fov = 78.0
     p.crouch_was = False
     p.on_ramp = None
+    p.last_ramp = None
     p.yaw_rad = math.radians(p.yaw)
     fin = course_thing("finish", course + 1)
     p.fin = (fin.x, fin.y, fin.z)
@@ -318,7 +381,9 @@ def _init():
         best = d.get("best", {})
         opened = d.get("opened", 1)
     lines = [(rnd(6.283), rnd(1)) for _ in range(28)]
-    for i, n in enumerate(["m_pad", "m_keys", "m_kick", "m_snare", "m_hats", "m_sub", "m_reese", "m_wind"]):
+    for i, n in enumerate(["m_pad", "m_keys", "m_kick", "m_snare", "m_hats", "m_sub", "m_reese", "m_wind",
+                           "n_low", "n_gust", "n_whistle", "n_drone", "n_pulse", "n_rush",
+                           "d_pad", "d_keys", "d_kick", "d_snare", "d_hats", "d_sub", "d_shine", "d_air"]):
         music(n, 0.0, i)
         mixv[i] = 0.0
     mode = "title"
@@ -429,12 +494,19 @@ def move_body(dx, dy, dz, cand):
                     hz = b
             if RAMPS and ramp_push(0.0, dz / n):
                 hz = RAMP_HIT
+        if CYLS and (dx or dz):
+            cyl_push()
         if dy:
             p.y += dy / n
             b = hits(cand, p.x, p.y, p.z, p.h)
             if b:
                 p.y = (b[1] - p.h - EPS * 2) if dy > 0 else b[4]
                 hy = b
+            if CYLS and dy < 0:
+                c = cyl_top_under(p.x, p.z, p.y, 0.8)
+                if c:
+                    p.y = c[4]
+                    hy = c
             if RAMPS and dy < 0:
                 r, h = ramp_at(p.x, p.z)
                 if r and h - 0.8 < p.y < h:
@@ -445,6 +517,66 @@ def move_body(dx, dy, dz, cand):
 
 
 RAMP_HIT = (0, 0, 0, 0, 0, 0)
+
+
+def wall_still(cand):
+    """Is the wall you're running on still beside you? On a round wall, turns you with its curve."""
+    for w in side_walls(cand, 0.35):
+        if w[2] is p.wall_lock:
+            if len(w[2]) == 7:
+                ox, oz = p.wall_dir
+                tx, tz = -w[1], w[0]
+                if tx * ox + tz * oz < 0:
+                    tx, tz = -tx, -tz
+                p.wall_n = (w[0], w[1])
+                p.wall_dir = (tx, tz)
+            return True
+    return False
+
+
+def hold_curve():
+    """Running round a column: stay at its surface."""
+    c = p.wall_lock
+    if c and len(c) == 7:
+        ex, ez = p.x - c[0], p.z - c[1]
+        d = math.sqrt(ex * ex + ez * ez)
+        if d > 1e-4:
+            rr = c[2] + RAD + 0.01
+            p.x, p.z = c[0] + ex / d * rr, c[1] + ez / d * rr
+
+
+def cyl_top_under(x, z, y, below):
+    """A round top you're standing on (or just sank into): within `below` under your feet."""
+    for c in CYLS:
+        dx, dz = x - c[0], z - c[1]
+        rr = c[2] + RAD * 0.5
+        if dx * dx + dz * dz < rr * rr and c[4] - below < y <= c[4] + 0.01:
+            return c
+    return None
+
+
+def cyl_push():
+    """Keeps your body out of round columns, sliding you round them (or up a small step)."""
+    for c in CYLS:
+        if c[3] >= p.y + p.h - EPS or c[4] <= p.y + EPS:
+            continue
+        dx, dz = p.x - c[0], p.z - c[1]
+        rr = c[2] + RAD
+        d2 = dx * dx + dz * dz
+        if d2 >= rr * rr:
+            continue
+        if p.state in ("ground", "slide") and c[4] - p.y <= STEP:
+            p.y = c[4]
+            continue
+        d = math.sqrt(d2)
+        if d < 1e-4:
+            dx, dz, d = 1.0, 0.0, 1.0
+        nx, nz = dx / d, dz / d
+        p.x, p.z = c[0] + nx * (rr + 0.002), c[1] + nz * (rr + 0.002)
+        vn = p.vx * nx + p.vz * nz
+        if vn < 0:
+            p.vx -= nx * vn
+            p.vz -= nz * vn
 
 
 def ramp_push(dx, dz):
@@ -478,6 +610,13 @@ def side_walls(cand, reach=0.22):
             out.append((0.0, -1.0, b))
         elif inx and b[5] <= p.z - RAD + 0.02 and b[5] > p.z - RAD - reach:
             out.append((0.0, 1.0, b))
+    for c in CYLS:   # round walls: the normal points from the column's middle to you
+        if c[3] >= y1 or c[4] <= y0:
+            continue
+        dx, dz = p.x - c[0], p.z - c[1]
+        d = math.sqrt(dx * dx + dz * dz)
+        if c[2] + RAD - 0.05 <= d <= c[2] + RAD + reach:
+            out.append((dx / d, dz / d, c))
     return out
 
 
@@ -494,6 +633,11 @@ def find_ledge(cand, fx, fz, reach):
                 if b[0] < qx < b[3] and b[2] < qz < b[5] and b[1] < p.y + p.h and b[4] > p.y + STEP:
                     if top is None or b[4] > top:
                         top = b[4]
+            for c in CYLS:
+                ex, ez = qx - c[0], qz - c[1]
+                if ex * ex + ez * ez < c[2] * c[2] and c[3] < p.y + p.h and c[4] > p.y + STEP:
+                    if top is None or c[4] > top:
+                        top = c[4]
             if top is None:
                 continue
             if top - p.y > reach:
@@ -579,11 +723,8 @@ def update_player(dt):
     # ---- wall run ----
     if p.state == "wall":
         p.wall_t += dt
+        still = wall_still(cand)
         nx, nz = p.wall_n
-        still = False
-        for w in side_walls(cand, 0.35):
-            if w[0] == nx and w[1] == nz:
-                still = True
         if p.jump_buf > 0:   # kick off
             p.jump_buf = 0
             tx, tz = p.wall_dir
@@ -606,13 +747,14 @@ def update_player(dt):
             p.vx, p.vz = p.wall_dir[0] * p.wall_spd, p.wall_dir[1] * p.wall_spd
             p.vy -= G * (0.2 if p.wall_t < 0.9 else 0.45) * dt
             hx, hy, hz = move_body(p.vx * dt - nx * 0.02, p.vy * dt, p.vz * dt - nz * 0.02, cand)
+            hold_curve()
             if hy and p.vy <= 0:
                 p.state = "ground"
                 land(p.vy)
                 p.vy = 0
             elif hy:
                 p.vy = 0
-            if (hx and nx == 0) or (hz and nz == 0):   # ran into something ahead
+            if (hx and abs(nx) < 0.5) or (hz and abs(nz) < 0.5):   # ran into something ahead
                 p.state = "air"
             p.step_d += p.wall_spd * dt
             if p.step_d > 1.7:
@@ -697,7 +839,7 @@ def update_player(dt):
         p.ground_t += dt
     if p.jump_buf > 0 and p.ground_t < 0.12 and not p.jumped:
         if p.h == HEIGHT or headroom(cand, HEIGHT):
-            p.vy = JUMP
+            p.vy = JUMP + ramp_lift(p.on_ramp) * 0.6   # jumping off a slope as you run up it goes higher
             p.jump_buf = 0
             p.jumped = True
             p.state = "air"
@@ -727,6 +869,7 @@ def update_player(dt):
                 return
 
     # ---- gravity and moving ----
+    p.last_ramp = p.on_ramp
     p.on_ramp = None
     p.vy -= G * dt
     if p.vy < -40:
@@ -748,6 +891,9 @@ def update_player(dt):
     elif p.state in ("ground", "slide"):
         # walked off an edge: stick to a floor just below (stepping down), else fall
         b = hits(cand, p.x, p.y - STEP, p.z, STEP)
+        ct = cyl_top_under(p.x, p.z, p.y, STEP) if CYLS else None
+        if ct and not (b and b[4] > ct[4]):
+            b = (0, 0, 0, 0, ct[4], 0)
         r, h = ramp_at(p.x, p.z) if RAMPS else (None, 0)
         if r and p.y - STEP - 0.15 <= h <= p.y + 0.01 and not p.jumped and not (b and b[4] > h):
             p.y = h          # running down a slope: stay on it
@@ -758,6 +904,8 @@ def update_player(dt):
             p.vy = 0.0
         else:
             p.state = "air"
+            if not p.jumped:
+                p.vy = max(p.vy, ramp_lift(p.last_ramp))   # ran off the top of a ramp: it throws you
 
     # ---- start a wall run, or kick up a wall ----
     if p.state == "air" and p.wall_cool <= 0 and mf > 0:
@@ -852,6 +1000,8 @@ def update_play(dt):
         sfx("finish")
         if TEST:
             print("FINISHED in " + fmt(clock))
+        if COURSES[course].get("story") and course_thing("figure", course + 1):
+            story_begin()
 
 
 def update_cam(dt):
@@ -896,6 +1046,28 @@ def update_music(dt, intensity):
     elif mode == "done":
         targets[4] = 0.3
         targets[5] = 0.3
+    # the title screen always plays the main music; a course's own music starts when you start it
+    night = mode != "title" and COURSES[course].get("music") == "night"
+    if night:   # the night course has its own music: wind and drones (layers 8-13)
+        rush = targets[7]
+        for i in range(8):
+            targets[i] = 0
+        play = mode == "play" and p.state != "dead"
+        on = intensity if play else 0
+        targets[8] = 0.6
+        targets[9] = 0.35 + 0.4 * on
+        targets[10] = 0.5
+        targets[11] = 0.45
+        targets[12] = 0.55 * on
+        targets[13] = rush * 1.3
+    else:
+        for i in range(8, 14):
+            targets[i] = 0
+    day = mode != "title" and COURSES[course].get("music") == "day"
+    for i in range(8):   # the morning course plays its own brighter set (layers 14-21), mixed the same way
+        targets[14 + i] = targets[i] if day else 0
+        if day:
+            targets[i] = 0
     for i in targets:
         if abs(targets[i] - mixv[i]) > 0.01:
             mixv[i] = targets[i]
@@ -926,6 +1098,8 @@ def _update():
         update_play(dt)
         if mode == "play":
             update_cam(dt)
+    elif mode == "story":
+        story_update(dt)
     elif mode == "done":
         msg_t += dt
         # coast to a stop on the finish pad
@@ -958,9 +1132,10 @@ def globals_dt():
 def scene(c):
     map_draw()
     cls(c["sky"])
-    sky(c["top"], c["sky"], c["glow"], c["sun"], 18, 4, c["sun_r"])
+    sky(c["top"], c["sky"], c["glow"], c["sun"], c.get("sun_yaw", 18), c.get("sun_h", 4), c["sun_r"])
     fog(c["sky"], c["fog"][0], c["fog"][1])
-    light(-0.3, -0.3, 0.9, c["amb"])   # low, from the sunset ahead
+    lx, ly, lz = c.get("light", (-0.3, -0.3, 0.9))   # default: low, from the sunset ahead
+    light(lx, ly, lz, c["amb"])
 
 
 def draw_ramps(cx, cz):
@@ -973,9 +1148,32 @@ def draw_ramps(cx, cz):
         shape("wedge", mx, (r[1] + r[4]) * 0.5, mz, sx, dy, sz, 0xbab6ae, 0, RAMP_RY[r[6]], 0, "slab")
 
 
+def near_xz(x, z, cx, cz, r):
+    return abs(x - cx) < r and abs(z - cz) < r
+
+
+def draw_shapes(cx, cz):
+    for c in CYLS:
+        if near_xz(c[0], c[1], cx, cz, 260):
+            shape("tube", c[0], (c[3] + c[4]) * 0.5, c[1], c[2] * 2, c[4] - c[3], c[2] * 2, c[5], 0, 0, 0, "raw")
+    for q in PIPES:
+        if near_xz((q[0] + q[3]) * 0.5, (q[2] + q[5]) * 0.5, cx, cz, 260):
+            tube(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8])
+    for d in DECOS:
+        if near_xz(d[1], d[3], cx, cz, 400):
+            kind = {"ball": "orb", "cone": "cone", "pyr": "pyr"}.get(d[0], "box")
+            shape(kind, d[1], d[2], d[3], d[4], d[5], d[6], d[7], 0, 0, 0, "raw")
+    unlit(True)
+    for l in LAMPS:
+        if near_xz(l[0], l[2], cx, cz, 400):
+            cube(l[0], l[1], l[2], l[3], l[4], l[5], l[6])
+    unlit(False)
+
+
 def draw_beacon(c, x, y, z, side=False):
     pulse = 0.5 + 0.5 * math.sin(t() * 4)
     acc = c["accent"]
+    unlit(True)
     cube(x, y + 40, z, 0.5, 80, 0.5, acc)
     for i in range(4):
         k = (t() * 0.6 + i / 4) % 1
@@ -984,6 +1182,7 @@ def draw_beacon(c, x, y, z, side=False):
     cube(x, y + 0.035, z, 0.5 if side else 16, 0.03, 16 if side else 0.5, acc)   # the line
     cube(x, y + 0.04, z, 6.4, 0.04, 6.4, 0x101010)
     cube(x, y + 0.06, z, 5.6 + pulse * 0.4, 0.04, 5.6 + pulse * 0.4, acc)
+    unlit(False)
 
 
 def draw_view(c):
@@ -1068,6 +1267,7 @@ def draw_title():
     cx, cz = s.x + math.sin(a) * 26, s.z - 30 + math.cos(a) * 40
     cam(cx, 16 + math.sin(cam_t * 0.13) * 3, cz, s.x, 0, s.z - 40, 70, math.sin(cam_t * 0.2) * 3)
     draw_ramps(s.x, s.z)
+    draw_shapes(s.x, s.z)
     fin = course_thing("finish", sel + 1)
     draw_beacon(c, fin.x, fin.y, fin.z, abs(math.sin(math.radians(fin.yaw))) > 0.7)
     rect(0, 0, 320, 240, 0x30000000)
@@ -1131,8 +1331,12 @@ def _draw():
         return
     c = COURSES[course]
     scene(c)
+    if mode == "story":
+        draw_story(c)
+        return
     draw_view(c)
     draw_ramps(p.x, p.z)
+    draw_shapes(p.x, p.z)
     draw_beacon(c, p.fin[0], p.fin[1], p.fin[2], p.fin_side)
     draw_speedlines()
     draw_hud(c)
@@ -1141,6 +1345,149 @@ def _draw():
     if p.state == "dead":
         a = int(clamp(p.move_t / 0.6, 0, 1) * 255)
         rect(0, 0, 320, 240, (a << 24) | 0x000000)
+    if fade > 0:
+        rect(0, 0, 320, 240, (int(clamp(fade, 0, 1) * 255) << 24) | 0x000000)
+
+
+# ---------------- the figure (end of NOCTURNE) ----------------
+# Three shots, SPACE to go on: looking up at it from the finish; panning over the dark city behind
+# it; close on it with the moon at its back. Then back to your run and your time.
+STORY = ["WHAT ARE YOU LOOKING FOR?", "YOU'LL NEVER FIND IT HERE", "YOU'LL HAVE TO KEEP GOING",
+         "...", "I'LL BE SEEING YOU"]
+story = {"stage": 0, "t": 0.0, "pos": (0, 0, 0), "look": (0, 0, 0)}
+
+
+def figure_head():
+    f = course_thing("figure", course + 1)
+    return f.x, f.y + 1.75, f.z
+
+
+def eye_pos():
+    return p.x, p.y + p.eye, p.z
+
+
+def story_begin():
+    global mode
+    mode = "story"
+    yr, pr = math.radians(p.yaw), math.radians(p.pitch)
+    ex, ey, ez = eye_pos()
+    story["stage"] = 0
+    story["t"] = 0.0
+    story["pos"] = (ex, ey, ez)
+    story["look"] = (ex + math.sin(yr) * math.cos(pr) * 10, ey + math.sin(pr) * 10,
+                     ez - math.cos(yr) * math.cos(pr) * 10)
+    mouse_lock(False)
+
+
+def story_shot(stage, st):
+    """Where the camera wants to be (position, target) in this shot, `st` seconds in."""
+    hx, hy, hz = figure_head()
+    if stage == 0:   # from where you stopped, look up at it
+        return eye_pos(), (hx, hy - 0.3, hz)
+    if stage == 1:   # over its shoulder, the camera sweeps across the city you came through
+        k = clamp(st / 9.0, 0, 1)
+        k = k * k * (3 - 2 * k)
+        pos = (hx - 1.6, hy + 1.6, hz - 3.2)
+        look = (hx - 25 + 85 * k, hy - 16, hz + 95 - 15 * k)
+        return pos, look
+    if stage >= 3:   # right in on its eyes, creeping closer
+        fx, fz = face_dir()
+        d = 1.15 - 0.25 * clamp(st / 4.0, 0, 1) - (0.25 if stage == 4 else 0)
+        return (hx + fx * d, hy - 0.04, hz + fz * d), (hx, hy - 0.02, hz)
+    # close, from below, with the moon behind its head
+    return (hx + 1.8, hy - 1.6, hz + 2.15), (hx, hy + 0.05, hz)
+
+
+def face_dir():
+    """Which way the figure faces: toward the finish."""
+    f = course_thing("figure", course + 1)
+    fin = course_thing("finish", course + 1)
+    dx, dz = fin.x - f.x, fin.z - f.z
+    d = math.sqrt(dx * dx + dz * dz)
+    return dx / d, dz / d
+
+
+def story_fov():
+    st = story["t"]
+    if story["stage"] == 0:   # slowly closes in on it
+        k = clamp(st / 3.5, 0, 1)
+        return 64 - 34 * k * k * (3 - 2 * k)
+    if story["stage"] >= 3:
+        return 40
+    return 64 if story["stage"] == 1 else 52
+
+
+def story_update(dt):
+    global mode, msg_t, fade
+    p.vx *= 0.85
+    p.vz *= 0.85
+    story["t"] += dt
+    st = story["t"]
+    stage = story["stage"]
+    pos, look = story_shot(stage, st)
+    k = 1.0 if stage else min(1.0, dt * 1.6)   # the first shot turns up slowly; the others cut
+    if stage == 0:
+        story["pos"] = lerp3(story["pos"], pos, k)
+        story["look"] = lerp3(story["look"], look, k)
+    else:
+        story["pos"], story["look"] = pos, look
+    shown = int(st * 26) >= len(STORY[stage])
+    go = btnp(4) or keyp("enter") or (TEST and st > 3.0)
+    if go and st > 0.6:
+        if not shown:
+            story["t"] = len(STORY[stage]) / 26.0 + 0.6   # finish the line first
+        elif stage < len(STORY) - 1:
+            story["stage"] = stage + 1
+            story["t"] = 0.0
+            fade = 0.7
+            sfx("blip", 0.5)
+        else:
+            mode = "done"   # back to you, and your time
+            msg_t = 0.0
+            fade = 0.7
+    if key("escape"):
+        mode = "done"
+        msg_t = 0.0
+
+
+def lerp3(a, b, k):
+    return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k)
+
+
+def draw_figure():
+    f = course_thing("figure", course + 1)
+    x, y, z = f.x, f.y, f.z
+    ink = 0x050507
+    sway = math.sin(t() * 1.3) * 3
+    unlit(True)
+    shape("cone", x, y + 0.75, z, 0.95, 1.5, 0.95, ink, sway * 0.5, 0, sway, "raw")   # long coat
+    shape("box", x, y + 1.35, z, 0.5, 0.42, 0.5, ink, 0, 0, 0, "raw")                  # shoulders
+    shape("orb", x, y + 1.72, z, 0.34, 0.4, 0.34, ink, 0, 0, 0, "raw")                 # head
+    shape("cone", x, y + 1.86, z, 0.48, 0.62, 0.48, ink, 0, 0, 0, "raw")               # hood
+    # two faint points where its eyes would be, toward the finish
+    dx, dz = face_dir()
+    if (t() % 5.0) > 0.12:   # it blinks
+        for s in (-1, 1):
+            cube(x + dx * 0.17 - dz * 0.065 * s, y + 1.73, z + dz * 0.17 + dx * 0.065 * s,
+                 0.035, 0.025, 0.035, 0x9ff8ff)
+    unlit(False)
+
+
+def draw_story(c):
+    (px, py, pz), (lx, ly, lz) = story["pos"], story["look"]
+    cam(px, py, pz, lx, ly, lz, story_fov(), 0)
+    draw_ramps(px, pz)
+    draw_shapes(px, pz)
+    draw_figure()
+    # letterbox
+    rect(0, 0, 320, 26, 0xff000000)
+    rect(0, 214, 320, 26, 0xff000000)
+    s = STORY[story["stage"]]
+    n = min(len(s), int(story["t"] * 26))
+    w = big_w(s, 2)
+    big(s[:n], 160 - w // 2, 190, 2, 0xe8eef8)
+    if n >= len(s) and story["t"] % 1.0 < 0.6:
+        text("SPACE", 160 - 12, 224, 0x707880, True)
     if fade > 0:
         rect(0, 0, 320, 240, (int(clamp(fade, 0, 1) * 255) << 24) | 0x000000)
 

@@ -25,6 +25,7 @@ struct Draw3D {
     bool cull = false;         // skip it when this bounding sphere is off screen or past the fog
     Vector3 center{};
     float radius = 0;
+    bool unlit = false;        // ignores the light: full brightness (lamps, neon)
 };
 
 // One particle for this frame (see particles.h for shapes).
@@ -65,6 +66,7 @@ public:
         float sunYaw = 0, sunH = 5, sunR = 0;  // degrees; sunR 0 = no disc
     } sky;
     void drawSky();
+    bool unlitNow = false;  // unlit() in a script: what's queued from now on ignores the light
     float warp = 1.0f, wobble = 1.0f;  // PSX texture warping and vertex wobble (0 = off), set by psx()
     Vector3 lightDir{-0.4f, -1.0f, -0.3f};
     float ambient = 0.35f;

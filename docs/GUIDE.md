@@ -647,6 +647,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `cls(color=0)` | background color |
 | `cam(x, y, z, tx=0, ty=0, tz=0, fov=60, roll=0)` | camera at `(x,y,z)` looking at `(tx,ty,tz)`; `fov` = zoom in degrees; `roll` tips the view sideways (degrees), e.g. leaning into a wall run |
 | `fog(color, near=10, far=40)` | fog starts at `near` and is solid at `far` (match `color` to `cls` for a PSX look) |
+| `unlit(on=True)` | shapes drawn after it (until `unlit(False)` or the end of the frame) ignore the light and show at full brightness: lamps, neon, glowing windows at night |
 | `sky(top, horizon, glow=0, sun=0, sun_yaw=0, sun_h=5, sun_r=0)` | a gradient sky for this frame, from `top` overhead down to `horizon` (give `fog()` the same colour), warmed toward `glow` on the sun's side. `sun_r` > 0 draws a sun disc that size (degrees) at `sun_yaw` (0 = -Z, 90 = +X), `sun_h` degrees above the horizon. Call it every frame, like `cls()` |
 | `psx(warp=1, wobble=1)` | how PSX it looks: `warp=0` stops textures bending as you turn (perspective-correct), `wobble=0` stops vertices snapping to the pixel grid. Set once, in `_init` |
 | `light(dx, dy, dz, ambient=0.35)` | sun direction (e.g. `-0.4, -1, -0.3` = from above) and how bright shadows are (0 to 1) |
@@ -689,7 +690,7 @@ The lock is dropped whenever the game stops or restarts, and Esc always gets the
 | `map_thing(key)` | the first thing whose **name** is `key`, or else whose **type** is `key`; `None` if none |
 | `map_floor(x, z, y=1000)` | the height of the highest solid floor under `(x, z)` that's no more than a small step above `y`; `None` if there's nothing below |
 | `map_blocked(x, y, z, r=0.4, h=1.6)` | `True` if a body of radius `r` and height `h` standing at `(x,y,z)` would hit a solid box. Ledges up to 0.35 high don't block, so you can walk up small steps. |
-| `map_boxes()` | every brush as `(x0, y0, z0, x1, y1, z1, solid, tex, index)`, for games that do their own collision |
+| `map_boxes()` | every brush as `(x0, y0, z0, x1, y1, z1, solid, tex, index, color)`, for games that do their own collision |
 | `map_show(i, on=True)` | shows or hides brush number `i` (its line among the `brush` lines of `map.txt`, counting from 0). A hidden brush isn't drawn and nothing collides with it: not `map_blocked()`, `map_floor()`, `raycast()` or physics bodies. Use it for doors that open, glass that breaks, walls that get knocked through. Every brush is shown again each time the game starts. |
 | `cam_thing(thing, fov=60)` | puts the camera at a `camera` thing, looking where it points |
 

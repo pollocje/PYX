@@ -271,6 +271,7 @@ void Renderer::mesh(Mesh* m, Color c, int tex) {
     d.transform = MatrixIdentity();
     d.color = c;
     d.tex = tex;
+    d.unlit = unlitNow;
     q3d.push_back(d);
 }
 
@@ -313,6 +314,7 @@ void Renderer::shape(int s, Matrix transform, Color c, int tex) {
     d.transform = transform;
     d.color = c;
     d.tex = tex;
+    d.unlit = unlitNow;
     q3d.push_back(d);
 }
 
@@ -393,6 +395,7 @@ void Renderer::prim(Prim p, Vector3 pos, Vector3 size, Vector3 rotDeg, Color c, 
     if (p == Prim::Plane) d.uvScale = {size.x / uvTile, size.z / uvTile};
     // Big planes: keep each triangle within ~0.75 m (for a 48 m plane) so the PSX texture wobble stays subtle.
     if (p == Prim::Plane && std::max(size.x, size.z) > 12) d.mesh = &planeFine;
+    d.unlit = unlitNow;
     q3d.push_back(d);
 }
 
@@ -410,6 +413,7 @@ void Renderer::model(const std::string& path, Vector3 pos, float scale, float ro
     d.model = &it->second;
     d.transform = trs(pos, {scale, scale, scale}, {0, rotY, 0});
     d.color = c;
+    d.unlit = unlitNow;
     q3d.push_back(d);
 }
 
@@ -620,8 +624,14 @@ void Renderer::flush() {
     ClearBackground(clearColor);
     BeginMode3D(camera);
     drawSky();
+    const float fullLight = 1.0f;
+    bool wasUnlit = false;
     for (auto& d : q3d) {
         if (d.cull && !visible(d)) continue;
+        if (d.unlit != wasUnlit) {  // unlit things glow in the dark: full light, whatever faces the sun
+            SetShaderValue(shader, locAmbient, d.unlit ? &fullLight : &ambient, SHADER_UNIFORM_FLOAT);
+            wasUnlit = d.unlit;
+        }
         SetShaderValue(shader, locUvScale, &d.uvScale, SHADER_UNIFORM_VEC2);
         if (d.mesh) {
             material.maps[MATERIAL_MAP_DIFFUSE].color = d.color;
@@ -650,6 +660,7 @@ void Renderer::flush() {
             }
         }
     }
+    if (wasUnlit) SetShaderValue(shader, locAmbient, &ambient, SHADER_UNIFORM_FLOAT);
     drawParticles();
     EndMode3D();
     // See-through 2D blends its colour but leaves the screen opaque; plain alpha blending would also lower
@@ -678,5 +689,6 @@ void Renderer::flush() {
     q3d.clear();
     q2d.clear();
     sky.on = false;
+    unlitNow = false;
     qfx.clear();
 }
