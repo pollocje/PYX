@@ -307,7 +307,7 @@ def save_game():
 
 
 def _init():
-    global mode, best, opened, sel, auto_t, lines
+    global mode, best, opened, sel, auto_t, lines, menu_scroll
     psx(warp=0, wobble=0)
     build_world()
     THINGS.clear()
@@ -323,6 +323,7 @@ def _init():
         mixv[i] = 0.0
     mode = "title"
     sel = min(opened, len(COURSES)) - 1
+    menu_scroll = clamp(sel - 1, 0, max(0, len(COURSES) - ROWS))
     if TEST:
         start(TEST[1] - 1)
         auto_t = 0.0
@@ -902,6 +903,8 @@ def update_music(dt, intensity):
 
 
 intensity = 0.0
+ROWS = 4          # courses shown at once on the title screen
+menu_scroll = 0.0
 
 
 def _update():
@@ -1071,8 +1074,17 @@ def draw_title():
     big("BIG", 16, 20, 12, 0xffffff)
     big("RUN", 16, 86, 12, c["accent"])
     rect(16, 150, 160, 3, 0xffffff)
-    y = 158
+    # the list shows ROWS courses at a time and glides to keep the selected one in view
+    global menu_scroll
+    target = clamp(sel - 1, 0, max(0, len(COURSES) - ROWS))
+    menu_scroll += (target - menu_scroll) * min(1.0, dt() * 12)
+    if abs(target - menu_scroll) < 0.01:
+        menu_scroll = target
     for i in range(len(COURSES)):
+        k = i - menu_scroll
+        if k < -0.5 or k > ROWS - 0.5:
+            continue
+        y = int(158 + k * 16)
         cc = COURSES[i]
         if i < opened:
             col = 0xffffff if i == sel else 0x909090
@@ -1087,7 +1099,10 @@ def draw_title():
         b = best.get(str(i + 1))
         if b is not None and i < opened:
             text(fmt(b), 132, y - 1, col)
-        y += 16
+    if menu_scroll > 0.05:                          # more above
+        tri(188, 162, 194, 162, 191, 157, 0xc0c0c0)
+    if menu_scroll < len(COURSES) - ROWS - 0.05:    # more below
+        tri(188, 213, 194, 213, 191, 218, 0xc0c0c0)
     text("UP/DOWN  SPACE GO", 16, 222, 0xc0c0c0, True)
     text("ESC MENU  R RESTART  CTRL+Q QUIT", 16, 230, 0x909090, True)
 
