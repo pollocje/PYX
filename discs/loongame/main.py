@@ -3,7 +3,7 @@
 # Dive for food, number go up. Buy upgrades, call other loons to fish with you.
 import math
 
-TEST = None  # e.g. ("auto",), ("points", 5000), ("panel", 5000), ("call", 3)
+TEST = None  # e.g. ("auto",), ("points", 5000), ("panel", 5000, tab), ("call", 3), ("dive", lv), ("eco", lv, steps)
 
 W = 320
 H = 240
@@ -15,6 +15,40 @@ class Obj:
 
 
 g = Obj()
+g.oy = 0.0
+
+# The lake can be taller than the screen: everything is drawn in lake coordinates and these
+# shift it up by g.oy (the camera's scroll while drawing the world, 0 for the HUD).
+_rect = rect
+_circ = circ
+_line = line
+_tri = tri
+_text = text
+_crisp_text = crisp_text
+
+
+def rect(x, y, w, h, color=0xffffff):
+    _rect(x, y - g.oy, w, h, color)
+
+
+def circ(x, y, r, color=0xffffff):
+    _circ(x, y - g.oy, r, color)
+
+
+def line(x1, y1, x2, y2, color=0xffffff, thick=1):
+    _line(x1, y1 - g.oy, x2, y2 - g.oy, color, thick)
+
+
+def tri(x1, y1, x2, y2, x3, y3, color=0xffffff):
+    _tri(x1, y1 - g.oy, x2, y2 - g.oy, x3, y3 - g.oy, color)
+
+
+def text(s, x=0, y=0, color=0xffffff, small=False):
+    _text(s, x, int(y - g.oy), color, small)
+
+
+def crisp_text(s, x=0, y=0, color=0xffffff, size=8, center=False):
+    _crisp_text(s, x, y - g.oy, color, size, center)
 
 
 def clamp(v, lo, hi):
@@ -65,9 +99,24 @@ LILIES = []
 CATTAILS = []
 PINES = []
 CLOUDS = []
+WEEDS = []
+SHALLOW = 232  # bed deeper than this is "the deep"
+LAKE = Obj()
+LAKE.h = H        # how tall the whole lake world is (the view scrolls when it's taller than the screen)
+LAKE.floor = 214  # the deepest floor
+
+
+def smooth(t):
+    t = clamp(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def depth():
+    return lv("drop") + lv("hole")
 
 
 def build_lake():
+    d = depth()
     BED.clear()
     for i in range(W // BED_STEP + 2):
         x = i * BED_STEP
@@ -76,15 +125,37 @@ def build_lake():
         edge = min(x, W - x)
         if edge < 50:
             h -= (50 - edge) * 0.35
+        if d >= 1:
+            # the drop-off: the middle of the lake falls away into a basin
+            h += (215 + 6 * math.sin(x * 0.09)) * smooth((x - 52) / 40) * smooth((W - 52 - x) / 40)
+        if d >= 2:
+            # the deep hole: a pit in the middle of the basin
+            h += (200 + 5 * math.sin(x * 0.13 + 1)) * smooth((x - 102) / 24) * smooth((W - 102 - x) / 24)
         BED.append(h)
+    LAKE.floor = max(BED)
+    LAKE.h = H if d == 0 else int(LAKE.floor) + 26
     REEDS.clear()
     for i in range(16):
         x = 12 + i * 19 + 7 * math.sin(i * 2.7)
-        REEDS.append((x, 28 + 26 * abs(math.sin(i * 1.9)), i * 0.9, 0x4fbf5a if i % 3 else 0x2f9a48))
+        if bed_y(x) < SHALLOW:
+            REEDS.append((x, 28 + 26 * abs(math.sin(i * 1.9)), i * 0.9, 0x4fbf5a if i % 3 else 0x2f9a48))
+    WEEDS.clear()
+    for i in range(14):
+        x = 60 + i * 15 + 5 * math.sin(i * 3.3)
+        if bed_y(x) > SHALLOW + 40:
+            WEEDS.append((x, 20 + 34 * abs(math.sin(i * 2.1)), i * 1.3, 0x245c4a if i % 2 else 0x1c4a44))
     ROCKS.clear()
     for i in range(9):
         x = 20 + i * 36 + 10 * math.sin(i * 3.1)
+        if abs(bed_y(x + 5) - bed_y(x - 5)) > 8:
+            continue  # not on the steep walls
         ROCKS.append((x, 4 + 3 * abs(math.sin(i * 1.3)), 0x7f8796 if i % 2 else 0x9aa0ad))
+    if d >= 1:
+        for i in range(7):
+            x = 60 + i * 34 + 6 * math.sin(i * 2.2)
+            if abs(bed_y(x + 5) - bed_y(x - 5)) > 8:
+                continue
+            ROCKS.append((x, 5 + 3 * abs(math.sin(i * 1.7)), 0x4c5464 if i % 2 else 0x5c6474))
     LILIES.clear()
     for x in (34, 51, 248, 271, 290):
         LILIES.append(x)
@@ -113,17 +184,24 @@ def bed_y(x):
 
 # ---------------------------------------------------------------- upgrades
 
+TABS = ("LOON", "FAMILY", "LAKE")
 UPG = [
-    # key, name, description, base cost, growth, max level
-    ("lungs", "BIG LUNGS", "+2 SEC OF AIR", 15, 1.55, 15),
-    ("flip", "FLIPPERS", "SWIM FASTER", 20, 1.6, 12),
-    ("beak", "LONG BEAK", "BIGGER BITE", 30, 1.7, 8),
-    ("lake", "HEALTHY LAKE", "MORE FOOD IN THE LAKE", 25, 1.6, 15),
-    ("tasty", "TASTY FOOD", "+25% POINTS FOR EVERYTHING", 60, 1.75, 25),
-    ("call", "LOON CALL", "ONE MORE LOON ANSWERS", 100, 2.2, 8),
-    ("echo", "ECHO", "LOONS STAY 10 SEC LONGER", 150, 1.9, 10),
-    ("school", "LOON SCHOOL", "HELPERS SWIM FASTER, LONGER", 200, 1.8, 10),
-    ("luck", "LUCKY WATERS", "MORE GOLDEN PERCH + PEARLS", 120, 1.8, 10),
+    # key, name, description, base cost, growth, max level, tab
+    ("lungs", "BIG LUNGS", "+2 SEC OF AIR", 15, 1.55, 25, 0),
+    ("flip", "FLIPPERS", "SWIM FASTER", 20, 1.6, 12, 0),
+    ("beak", "LONG BEAK", "BIGGER BITE", 30, 1.7, 8, 0),
+    ("tasty", "TASTY FOOD", "+25% POINTS FOR EVERYTHING", 60, 1.75, 25, 0),
+    ("call", "LOON CALL", "ONE MORE LOON ANSWERS", 100, 2.2, 8, 1),
+    ("echo", "ECHO", "LOONS STAY 10 SEC LONGER", 150, 1.9, 10, 1),
+    ("school", "LOON SCHOOL", "HELPERS SWIM FASTER, LONGER", 200, 1.8, 10, 1),
+    ("baby", "BABY LOON", "A CHICK THAT ALWAYS FISHES", 800, 7.5, 3, 1),
+    ("dive", "DIVE LESSONS", "BABIES DIVE DEEPER", 300, 1.8, 12, 1),
+    ("blungs", "BABY LUNGS", "BABIES STAY UNDER LONGER", 250, 1.7, 12, 1),
+    ("grow", "GROWING UP", "BABIES FASTER, EAT BIGGER FOOD", 500, 2.6, 6, 1),
+    ("lake", "HEALTHY LAKE", "MORE FOOD IN THE LAKE", 25, 1.6, 15, 2),
+    ("luck", "LUCKY WATERS", "MORE GOLDEN PERCH + PEARLS", 120, 1.8, 10, 2),
+    ("drop", "THE DROP-OFF", "THE LAKE GOES DEEPER. NEW FISH", 5000, 1, 1, 2),
+    ("hole", "THE DEEP HOLE", "EVEN DEEPER. DARK DOWN THERE", 250000, 1, 1, 2),
 ]
 
 
@@ -135,8 +213,20 @@ def upg_cost(u):
     return int(u[3] * (u[4] ** lv(u[0])))
 
 
+def upg_need(u):
+    # why an upgrade can't be bought yet (None = it can)
+    k = u[0]
+    if k in ("echo", "school") and lv("call") == 0:
+        return "NEEDS LOON CALL"
+    if k in ("dive", "blungs", "grow") and lv("baby") == 0:
+        return "NEEDS A BABY LOON"
+    if k == "hole" and lv("drop") == 0:
+        return "NEEDS THE DROP-OFF"
+    return None
+
+
 def upg_locked(u):
-    return u[0] in ("echo", "school") and lv("call") == 0
+    return upg_need(u) is not None
 
 
 def max_air():
@@ -152,7 +242,7 @@ def bite():
 
 
 def food_max():
-    return 10 + 3 * lv("lake")
+    return 10 + 3 * lv("lake") + 9 * depth()
 
 
 def mult():
@@ -169,6 +259,35 @@ def helper_air():
 
 def stay_time():
     return 25.0 + 10.0 * lv("echo")
+
+
+def baby_air():
+    return 3.0 + 1.5 * lv("blungs")
+
+
+def baby_maxy():
+    # how far down the babies are allowed to go
+    return WATER + 28 + 45 * lv("dive")
+
+
+def baby_speed():
+    return 72.0 * (1 + 0.1 * lv("grow"))
+
+
+DIET = (3, 7, 12, 30, 60, 120, 450)  # the biggest food value a baby will take, by GROWING UP level
+
+
+def baby_diet():
+    return DIET[min(lv("grow"), len(DIET) - 1)]
+
+
+def baby_bite():
+    return 2.5 + 0.6 * lv("grow")
+
+
+def reach_y(air, speed):
+    # the deepest an AI loon will go for food: a round trip on a bit over half its air
+    return WATER + air * speed * 0.3
 
 
 # ---------------------------------------------------------------- the loon
@@ -188,9 +307,16 @@ def wrap_ang(a):
 class Loon:
     # The head goes where you steer it. The body is one solid piece that hangs off the neck,
     # floats, and turns to follow; the neck is a bendy curve between them.
-    def __init__(self, x, y, s, player):
+    def __init__(self, x, y, s, player, baby=False):
         self.s = s
         self.player = player
+        self.baby = baby
+        self.idx = 0
+        if baby:
+            # fluffy grey-brown chick: back, belly, head, head sheen, beak, eye
+            self.cols = (0x6e5c4a, 0xb9ad9a, 0x5a4a3c, 0x8a7864, 0x3e3e44, 0x9a3a32)
+        else:
+            self.cols = (BLACK, WHITE, 0x111b16, 0x22523c, 0x56606c, 0xe8282c)
         self.half = 9.0 * s     # half the body's length
         self.bh = 6.2 * s       # half the body's height
         self.hr = 4.4 * s       # head radius
@@ -230,6 +356,8 @@ class Loon:
             control = False
         hx = self.px[0]
         hy = self.py[0]
+        if self.carry and self.carry["kind"] == "sturgeon":
+            speed *= 0.6  # heavy
         if control:
             if ty < WATER + 6:
                 ty = WATER - 6 * s
@@ -382,6 +510,7 @@ class Loon:
 
     def draw(self):
         s = self.s
+        back, belly, headc, sheen, beakc, eyec = self.cols
         ux = math.cos(self.ang)
         uy = math.sin(self.ang)
         # "up" across the body: the side that faces the sky
@@ -409,24 +538,31 @@ class Loon:
             tri(lx, ly, tx + nx * spread, ty + ny * spread, tx - nx * spread, ty - ny * spread,
                 0x4d5562 if k == 0 else 0x3a404a)
         # tail
-        circ(cx - ux * half * 1.15 + nx * 1.5 * s, cy - uy * half * 1.15 + ny * 1.5 * s, 2.6 * s, BLACK)
-        # body: a row of circles making an egg shape, black on top, white below
+        circ(cx - ux * half * 1.15 + nx * 1.5 * s, cy - uy * half * 1.15 + ny * 1.5 * s, 2.6 * s, back)
+        # body: a row of circles making an egg shape, dark on top, light below
         rs = (0.62, 0.86, 1.0, 0.95, 0.78)
+        if self.baby:
+            rs = (0.75, 0.95, 1.05, 1.0, 0.85)  # rounder, fluffier
         for i in range(5):
             t = -1 + i * 0.5
-            circ(cx + ux * half * t, cy + uy * half * t, bh * rs[i], BLACK)
+            circ(cx + ux * half * t, cy + uy * half * t, bh * rs[i], back)
         for i in range(5):
             t = -1 + i * 0.5
             r = bh * rs[i]
-            circ(cx + ux * half * t - nx * r * 0.42, cy + uy * half * t - ny * r * 0.42, r * 0.58, WHITE)
-        # checkered back
-        for i in range(-3, 4):
-            for j in (0, 1):
-                if (i + j) % 2 == 0:
-                    d = 0.45 + j * 0.22
-                    sx = cx + ux * i * 2.2 * s + nx * bh * d
-                    sy = cy + uy * i * 2.2 * s + ny * bh * d
-                    rect(sx, sy, 1, 1, WHITE)
+            circ(cx + ux * half * t - nx * r * 0.42, cy + uy * half * t - ny * r * 0.42, r * 0.58, belly)
+        if self.baby:
+            # fluff
+            for i in (-1, 0, 1):
+                rect(cx + ux * i * 3 * s + nx * bh * 0.9, cy + uy * i * 3 * s + ny * bh * 0.9, 1, 1, sheen)
+        else:
+            # checkered back
+            for i in range(-3, 4):
+                for j in (0, 1):
+                    if (i + j) % 2 == 0:
+                        d = 0.45 + j * 0.22
+                        sx = cx + ux * i * 2.2 * s + nx * bh * d
+                        sy = cy + uy * i * 2.2 * s + ny * bh * d
+                        rect(sx, sy, 1, 1, WHITE)
         # neck: a bendy curve from the front of the body to the head
         fx0 = cx + ux * half * 0.75 + nx * bh * 0.3
         fy0 = cy + uy * half * 0.75 + ny * bh * 0.3
@@ -445,7 +581,7 @@ class Loon:
             c = t * t
             x = a * fx0 + b * kx + c * hx
             y = a * fy0 + b * ky + c * hy
-            line(prevx, prevy, x, y, BLACK, (6.2 - 2.2 * t) * s)
+            line(prevx, prevy, x, y, back, (6.2 - 2.2 * t) * s)
             if i == 3:
                 mx = x
                 my = y
@@ -454,33 +590,38 @@ class Loon:
             prevx = x
             prevy = y
         # white necklace stripes across the neck
-        ql = hypot(qx, qy) + 0.001
-        qx /= ql
-        qy /= ql
-        for j in (-1, 0, 1):
-            px_ = mx + qy * j * 1.3 * s
-            py_ = my - qx * j * 1.3 * s
-            line(px_ - qx * 0.9 * s, py_ - qy * 0.9 * s, px_ + qx * 0.9 * s, py_ + qy * 0.9 * s, WHITE, 1)
+        if not self.baby:
+            ql = hypot(qx, qy) + 0.001
+            qx /= ql
+            qy /= ql
+            for j in (-1, 0, 1):
+                px_ = mx + qy * j * 1.3 * s
+                py_ = my - qx * j * 1.3 * s
+                line(px_ - qx * 0.9 * s, py_ - qy * 0.9 * s, px_ + qx * 0.9 * s, py_ + qy * 0.9 * s, WHITE, 1)
         # head + beak
         dx = self.dx
         dy = self.dy
         hr = self.hr
-        circ(hx, hy, hr, 0x111b16)
-        circ(hx - dx * 0.8 * s, hy - 1.4 * s, hr * 0.55, 0x22523c)
+        circ(hx, hy, hr, headc)
+        circ(hx - dx * 0.8 * s, hy - 1.4 * s, hr * 0.55, sheen)
         bx = hx + dx * hr * 0.55
         by = hy + dy * hr * 0.55
         pxn = -dy
         pyn = dx
         w = 2.2 * s
-        tri(bx + pxn * w, by + pyn * w, bx - pxn * w, by - pyn * w, self.tipx, self.tipy, 0x56606c)
+        tri(bx + pxn * w, by + pyn * w, bx - pxn * w, by - pyn * w, self.tipx, self.tipy, beakc)
         line(bx, by, self.tipx, self.tipy, 0x8d98a5, 1)
         ex = hx + dx * 1.4 * s
         ey = hy + dy * 1.4 * s - 1.3 * s
-        circ(ex, ey, 1.2 * s, 0xe8282c)
+        circ(ex, ey, max(1.0, 1.2 * s), eyec)
         rect(ex, ey - 1, 1, 1, WHITE)
         if self.carry:
             draw_food(self.carry)
-        # air bar over the player while diving
+
+    def draw_air(self):
+        # air bar over the player while diving (drawn over the dark of the deep)
+        hx = self.px[0]
+        hy = self.py[0]
         if self.player and self.under and g.mode == "play":
             m = max_air()
             fr = self.air / m
@@ -508,59 +649,118 @@ def draw_flier(x, y, f, flap, s):
 
 # ---------------------------------------------------------------- food
 
+TOPB = WATER + 12
 KIND = {
-    # value, bite radius, speed, flee radius, bottom?, pry seconds
-    "minnow": (1, 2.5, 42, 70, False, 0),
-    "perch": (4, 4.5, 32, 55, False, 0),
-    "leech": (2, 3.0, 14, 0, False, 0),
-    "snail": (3, 3.0, 0, 0, True, 0),
-    "crayfish": (6, 4.0, 18, 32, True, 0),
-    "mussel": (10, 4.0, 0, 0, True, 0.6),
-    "trout": (25, 6.0, 34, 50, False, 0),
-    "golden": (60, 4.5, 60, 95, False, 0),
-    "pearl": (40, 4.5, 0, 0, True, 1.1),
+    # value, bite radius, speed, flee radius, bottom?, pry seconds, depth band (swimmers)
+    "minnow": (1, 2.5, 42, 70, False, 0, (TOPB, 196)),
+    "perch": (4, 4.5, 32, 55, False, 0, (TOPB, 196)),
+    "leech": (2, 3.0, 14, 0, False, 0, (TOPB, 196)),
+    "snail": (3, 3.0, 0, 0, True, 0, None),
+    "crayfish": (6, 4.0, 18, 32, True, 0, None),
+    "mussel": (10, 4.0, 0, 0, True, 0.6, None),
+    "trout": (25, 6.0, 34, 50, False, 0, (122, 196)),
+    "golden": (60, 4.5, 60, 95, False, 0, (TOPB, 196)),
+    "pearl": (40, 4.5, 0, 0, True, 1.1, None),
+    "strider": (3, 3.0, 30, 26, False, 0, None),
+    # the drop-off
+    "cisco": (6, 2.8, 40, 60, False, 0, (250, 2000)),
+    "walleye": (30, 4.5, 38, 55, False, 0, (270, 2000)),
+    "burbot": (45, 4.0, 12, 34, True, 0, None),
+    # the deep hole
+    "sturgeon": (400, 7.0, 22, 40, False, 0, (470, 2000)),
+    "bpearl": (1500, 4.5, 0, 0, True, 1.6, None),
 }
+CARRY = ("trout", "sturgeon")       # bring these up to the surface to eat them
+DEEPV = (1, 3, 8)                    # shells are worth more the deeper the floor they're on
 
 
 def new_food(kind, x, y):
+    v = KIND[kind][0]
+    if kind in ("mussel", "pearl"):
+        v *= DEEPV[depth()]
     f = {"kind": kind, "x": x, "y": y, "vx": 0.0, "vy": 0.0, "hx": 0.0, "hy": 0.0, "t": rnd(10),
-         "dir": 1, "pry": 0.0, "held": None, "scare": 0.0, "life": 0.0, "fade": 0.0}
+         "dir": 1, "pry": 0.0, "held": None, "scare": 0.0, "life": 0.0, "fade": 0.0, "v": v}
     g.food.append(f)
     return f
 
 
-def swim_y(deep):
-    top = WATER + 12
-    bot = 196
-    if deep:
-        return top + 50 + rnd(bot - top - 50)
-    return top + rnd(bot - top)
+def on_screen(y, pad):
+    return g.cy - pad < y < g.cy + H + pad
 
 
-def spawn_swimmer(kind, n=1, deep=False):
+def spawn_swimmer(kind, n=1):
+    k = KIND[kind]
+    lo, hi = k[6]
+    sp = k[2]
+    if lo < SHALLOW:
+        # shallow fish swim in from the sides
+        side = 1 if rnd() < 0.5 else -1
+        x = -12 if side > 0 else W + 12
+        y = lo + rnd(min(hi, 196) - lo)
+        for i in range(n):
+            f = new_food(kind, x - side * rnd(26), clamp(y + rnd(20) - 10, WATER + 10, 196))
+            f["hx"] = side * sp * (0.5 + rnd(0.3))
+            f["vx"] = f["hx"]
+            f["dir"] = side
+        return
+    # deep fish come up out of the dark, somewhere in the deep water (out of sight if it can)
+    found = False
+    x = 0
+    y = 0
+    for tries in range(12):
+        x = 20 + rnd(W - 40)
+        b = bed_y(x) - 12
+        if b < lo + 8:
+            continue
+        y = lo + rnd(min(hi, b) - lo)
+        found = True
+        if tries > 8 or not on_screen(y, 20):
+            break
+    if not found:
+        return
     side = 1 if rnd() < 0.5 else -1
-    x = -12 if side > 0 else W + 12
-    y = swim_y(deep)
-    sp = KIND[kind][2]
     for i in range(n):
-        f = new_food(kind, x - side * rnd(26), clamp(y + rnd(20) - 10, WATER + 10, 196))
+        f = new_food(kind, x + rnd(16) - 8, y + rnd(10) - 5)
+        f["fade"] = 1.0
         f["hx"] = side * sp * (0.5 + rnd(0.3))
         f["vx"] = f["hx"]
         f["dir"] = side
 
 
 def spawn_bottom(kind):
-    for tries in range(8):
+    # shells and pearls lie on the deepest floor; snails + crayfish stay in the shallows;
+    # burbot hide on the floor of the drop-off
+    for tries in range(10):
         x = 14 + rnd(W - 28)
+        b = bed_y(x)
+        if kind in ("mussel", "pearl", "bpearl"):
+            if b < LAKE.floor - 18:
+                continue
+        elif kind == "burbot":
+            if b < SHALLOW + 150:
+                continue
+        elif b > SHALLOW:
+            continue
         ok = True
         for f in g.food:
-            if KIND[f["kind"]][4] and abs(f["x"] - x) < 14:
+            if KIND[f["kind"]][4] and abs(f["x"] - x) < 12:
                 ok = False
         if ok:
-            f = new_food(kind, x, bed_y(x) - 2)
+            f = new_food(kind, x, b - 2)
             f["fade"] = 1.0
             f["dir"] = 1 if rnd() < 0.5 else -1
             return
+
+
+def spawn_strider():
+    x = 30 + rnd(W - 60)
+    f = new_food("strider", x, WATER - 1)
+    f["fade"] = 1.0
+    f["dir"] = 1 if rnd() < 0.5 else -1
+
+
+def strider_max():
+    return 1 + min(2, lv("lake") // 3)
 
 
 def count_kind(k):
@@ -571,17 +771,28 @@ def count_kind(k):
     return n
 
 
+CAP = {"snail": 4, "crayfish": 4, "mussel": 4, "burbot": 3, "cisco": 12, "walleye": 3, "sturgeon": 1}
+
+
 def spawn_something():
     luck = lv("luck")
+    d = depth()
     r = rnd()
+    if d >= 2 and r < 0.012 + 0.006 * luck and count_kind("bpearl") == 0:
+        spawn_bottom("bpearl")
+        return
     if r < 0.015 + 0.01 * luck and count_kind("golden") == 0:
         spawn_swimmer("golden")
         return
     if r < 0.035 + 0.02 * luck and count_kind("pearl") == 0:
         spawn_bottom("pearl")
         return
-    table = (("minnow", 30), ("perch", 20), ("leech", 9), ("snail", 12), ("crayfish", 12), ("mussel", 9),
-             ("trout", 6))
+    table = [("minnow", 30), ("perch", 20), ("leech", 9), ("snail", 12), ("crayfish", 12), ("mussel", 9),
+             ("trout", 6)]
+    if d >= 1:
+        table += [("cisco", 18), ("walleye", 9), ("burbot", 7)]
+    if d >= 2:
+        table += [("cisco", 8), ("sturgeon", 5), ("mussel", 4)]
     tot = 0
     for k, w in table:
         tot += w
@@ -590,13 +801,16 @@ def spawn_something():
         r -= w
         if r < 0:
             break
+    if count_kind(k) >= CAP.get(k, 99):
+        return
     if KIND[k][4]:
-        if count_kind(k) < 4:
-            spawn_bottom(k)
+        spawn_bottom(k)
     elif k == "minnow":
         spawn_swimmer(k, 4 + int(rnd(4)))
+    elif k == "cisco":
+        spawn_swimmer(k, 3 + int(rnd(3)))
     else:
-        spawn_swimmer(k, 1, k == "trout")
+        spawn_swimmer(k, 1)
 
 
 def nearest_head(x, y):
@@ -624,23 +838,57 @@ def update_food():
         if f["held"]:
             keep.append(f)
             continue
+        if f["kind"] == "strider":
+            # skates about on top of the water in little zips
+            f["scare"] = max(0.0, f["scare"] - dt)
+            l, d = nearest_head(f["x"], f["y"])
+            zip_ = 0.0
+            if l and d < k[3] and f["scare"] <= 0:
+                zip_ = (1 if f["x"] > l.px[0] else -1) * (90 + rnd(40))
+                f["scare"] = 0.5
+            elif rnd() < dt * 0.7:
+                zip_ = (1 if rnd() < 0.5 else -1) * (35 + rnd(45))
+            if zip_ != 0:
+                f["vx"] = zip_
+                g.rings.append([f["x"], WATER, 0.5, 0.0])
+            f["vx"] *= math.exp(-3.5 * dt)
+            f["x"] += f["vx"] * dt
+            if f["x"] < 22 or f["x"] > W - 22:
+                f["x"] = clamp(f["x"], 22, W - 22)
+                f["vx"] = -f["vx"]
+            if abs(f["vx"]) > 3:
+                f["dir"] = 1 if f["vx"] > 0 else -1
+            f["y"] = WATER - 1
+            keep.append(f)
+            continue
         if k[4]:
             # bottom dwellers
-            if f["kind"] == "crayfish":
+            if f["kind"] in ("crayfish", "burbot"):
+                burbot = f["kind"] == "burbot"
                 f["scare"] = max(0.0, f["scare"] - dt)
                 l, d = nearest_head(f["x"], f["y"])
                 if l and d < k[3] and f["scare"] <= 0:
-                    f["vx"] = (1 if f["x"] > l.px[0] else -1) * 130
+                    away = 1 if f["x"] > l.px[0] else -1
+                    if burbot:
+                        f["vx"] = away * 75  # slithers off head first
+                        f["dir"] = away
+                    else:
+                        f["vx"] = away * 130
+                        f["dir"] = -away  # tail first
                     f["scare"] = 1.2
-                    f["dir"] = -1 if f["vx"] > 0 else 1  # tail first
                 if rnd() < dt * 0.4:
                     f["dir"] = -f["dir"]
-                want = f["dir"] * 6 if f["scare"] <= 0 else 0
-                f["vx"] += (want - f["vx"]) * min(1.0, 3 * dt)
-                f["x"] = clamp(f["x"] + f["vx"] * dt, 8, W - 8)
+                want = f["dir"] * (9 if burbot else 6) if f["scare"] <= 0 else 0
+                f["vx"] += (want - f["vx"]) * min(1.0, (1.5 if burbot else 3) * dt)
+                nx = clamp(f["x"] + f["vx"] * dt, 8, W - 8)
+                if burbot and bed_y(nx) < SHALLOW + 140:
+                    f["vx"] = 0  # stays down in the deep
+                    f["dir"] = -f["dir"]
+                else:
+                    f["x"] = nx
             elif f["kind"] == "snail":
                 f["x"] = clamp(f["x"] + f["dir"] * 1.2 * dt, 8, W - 8)
-            f["y"] = bed_y(f["x"]) - 2
+            f["y"] = bed_y(f["x"]) - (2.5 if f["kind"] == "burbot" else 2)
             keep.append(f)
             continue
         if f["kind"] != "leech" and f["kind"] != "golden" and rnd() < dt * 0.35:
@@ -659,9 +907,10 @@ def update_food():
             dvy += math.sin(f["t"] * 3) * 20
         top = WATER + 8
         bot = bed_y(f["x"]) - 8
-        if f["y"] < top + 6:
+        band = k[6]
+        if f["y"] < max(top + 6, band[0]):
             dvy += 40
-        if f["y"] > bot - 6:
+        if f["y"] > min(bot - 6, band[1]):
             dvy -= 40
         f["vx"] += (dvx - f["vx"]) * min(1.0, 2.5 * dt)
         f["vy"] += (dvy - f["vy"]) * min(1.0, 2.5 * dt)
@@ -669,9 +918,16 @@ def update_food():
         f["y"] = clamp(f["y"] + f["vy"] * dt, top, bot)
         if abs(f["vx"]) > 3:
             f["dir"] = 1 if f["vx"] > 0 else -1
-        # swim off the edges after a while (golden ones don't hang around)
-        leave = 14 if f["kind"] == "golden" else 40
-        if f["life"] > leave:
+        deep = band[0] >= SHALLOW
+        # turn around before swimming into the side of the drop-off
+        if bed_y(f["x"] + f["dir"] * 12) - 10 < f["y"] and f["y"] > 200 and f["hx"] * f["dir"] > 0:
+            f["hx"] = -f["hx"]
+            f["vx"] *= 0.3
+        # swim off the edges after a while (golden ones don't hang around); deep fish stay in the deep
+        leave = 14 if f["kind"] == "golden" else (1e9 if deep else 40)
+        if deep and (f["x"] < 8 and f["hx"] < 0 or f["x"] > W - 8 and f["hx"] > 0):
+            f["hx"] = -f["hx"]
+        elif f["life"] > leave:
             f["hx"] = f["dir"] * abs(f["hx"] if f["hx"] else k[2] * 0.6)
             if f["x"] < -20 or f["x"] > W + 20:
                 continue
@@ -687,9 +943,16 @@ def check_bites():
     for l in all_loons():
         if l.limp > 0 or l.carry:
             continue
-        r = bite() if l.player else 4.0 + lv("beak") * 0.5
+        diet = 1e12
+        if l.player:
+            r = bite()
+        elif l.baby:
+            r = baby_bite()
+            diet = baby_diet()
+        else:
+            r = 4.0 + lv("beak") * 0.5
         for f in g.food:
-            if f["held"] or f["fade"] > 0.3:
+            if f["held"] or f["fade"] > 0.3 or f["v"] > diet:
                 continue
             k = KIND[f["kind"]]
             d = hypot(f["x"] - l.tipx, f["y"] - l.tipy)
@@ -702,12 +965,13 @@ def check_bites():
                         sfx("crunch")
                     eat(f, l)
                 break
-            if f["kind"] == "trout":
+            if f["kind"] in CARRY:
                 f["held"] = l
                 l.carry = f
                 if l.player:
                     sfx("chomp")
-                    popup(l.tipx, l.tipy - 10, "BRING IT UP!", 0xfff2a0, 1.2)
+                    s = "STURGEON! BRING IT UP!" if f["kind"] == "sturgeon" else "BRING IT UP!"
+                    popup(l.tipx, l.tipy - 10, s, 0xfff2a0, 1.4)
                 break
             if l.player:
                 sfx("crunch" if f["kind"] in ("crayfish", "snail") else "gulp", 0.7)
@@ -721,9 +985,9 @@ def check_bites():
 def eat(f, l):
     if f in g.food:
         g.food.remove(f)
-    v = KIND[f["kind"]][0] * mult()
+    v = f["v"] * mult()
     earn(v)
-    col = 0xffffff if l.player else 0xbfe8ff
+    col = 0xffffff if l.player else (0xffe0b0 if l.baby else 0xbfe8ff)
     if f["kind"] == "golden":
         col = 0xffd94a
         sfx("golden")
@@ -732,10 +996,14 @@ def eat(f, l):
         col = 0xffd0f0
         sfx("golden")
         popup(f["x"], f["y"] - 16, "PEARL!", 0xffd0f0, 1.8)
-    elif f["kind"] == "trout":
+    elif f["kind"] == "bpearl":
+        col = 0xd8b0ff
+        sfx("golden")
+        popup(f["x"], f["y"] - 16, "BLACK PEARL!", 0xd8b0ff, 2.2)
+    elif f["kind"] in CARRY:
         if l.player:
             sfx("gulp")
-        popup(l.px[0], l.py[0] - 20, "GULP!", 0xfff2a0, 1.2)
+        popup(l.px[0], l.py[0] - 20, "GULP!!" if f["kind"] == "sturgeon" else "GULP!", 0xfff2a0, 1.2)
     popup(f["x"], f["y"] - 6, "+" + fmt(max(1, v)), col, 1.0)
     for i in range(3):
         g.bubbles.append([f["x"] + rnd(4) - 2, f["y"], rnd(1) + 0.5, rnd(6.28)])
@@ -751,7 +1019,7 @@ def draw_fish(x, y, d, ln, ht, body, belly, fin):
     # a fish made of a few circles; d = facing (1 right, -1 left)
     tx = x - d * ln * 0.5
     tri(tx + d * 1, y, tx - d * ht * 1.2, y - ht * 0.9, tx - d * ht * 1.2, y + ht * 0.9, fin)
-    n = 4
+    n = max(4, int(ln / 5) + 1)
     for i in range(n):
         t = i / (n - 1)
         cx = x - d * ln * 0.5 + d * ln * t
@@ -814,17 +1082,58 @@ def draw_food(f):
         line(x + d * 3, y - 3, x + d * 8, y - 7, 0xb9361e, 1)
         for j in range(3):
             line(x - j * 1.5, y, x - j * 1.5 - 1, y + 2, 0x8f2a18, 1)
-    elif k == "mussel" or k == "pearl":
+    elif k == "strider":
+        # thin legs splayed on the surface, little dimples where the feet press the water
+        for a in (-6.0, -2.5, 5.0):
+            fx = x + a * d
+            line(x, y - 1.5, x + a * 0.5 * d, y - 3.0, 0x2a2018, 1)
+            line(x + a * 0.5 * d, y - 3.0, fx, y + 0.5, 0x2a2018, 1)
+            rect(fx - 1, y + 1, 3, 1, 0xd8fbff)
+        circ(x, y - 0.5, 1.4, 0x3a2c1e)
+        circ(x + d * 1.8, y - 0.6, 1.0, 0x4a3a28)
+        line(x + d * 2.5, y - 0.6, x + d * 5, y - 1.5, 0x2a2018, 1)
+    elif k == "cisco":
+        y += math.sin(t * 7) * 0.4
+        draw_fish(x, y, d, 8, 2.1, 0xc4d2e2, 0xf6faff, 0x96a6bc)
+        rect(x - 3, y - 1.5, 6, 1, 0x5a78a8)
+    elif k == "walleye":
+        draw_fish(x, y, d, 15, 3.6, 0x9c8a3a, 0xe9e2bc, 0x7c6c2c)
+        for j in (-4, -1, 2):
+            rect(x + j * 1.6 * d, y - 3, 2, 3, 0x5a4a1c)
+        tri(x - d * 2, y - 3, x + d * 3, y - 3, x - d * 2, y - 6, 0x7c6c2c)
+        circ(x + d * 5, y - 0.8, 1.3, 0xfff6c0)
+    elif k == "burbot":
+        # long and eel-like, mottled, with a chin whisker
+        for i in range(7):
+            cx = x - d * i * 2.4
+            cy = y + math.sin(t * 4 - i * 0.9) * 1.0 * (i / 6)
+            circ(cx, cy, 2.4 - i * 0.22, 0x6a5a3a if i % 2 == 0 else 0x5a4c30)
+        rect(x - d * 4, y - 1, 1, 1, 0x3a301c)
+        rect(x - d * 9, y, 1, 1, 0x3a301c)
+        line(x + d * 1.5, y + 1.5, x + d * 2.5, y + 3.5, 0x8a7a5a, 1)
+        rect(x + d * 1, y - 1, 1, 1, 0xd8d0a0)
+    elif k == "sturgeon":
+        draw_fish(x, y, d, 34, 5.4, 0x6c747c, 0xc6cace, 0x58606a)
+        for j in range(6):
+            rect(x - d * (12 - j * 5), y - 4.5, 2, 1, 0xb8bcc2)
+        tri(x + d * 17, y - 1, x + d * 17, y + 1.5, x + d * 22, y + 0.5, 0x7a828a)
+        for j in (0, 2):
+            line(x + d * (15 + j), y + 2, x + d * (15 + j), y + 5, 0xb8bcc2, 1)
+    elif k == "mussel" or k == "pearl" or k == "bpearl":
         open_ = 0.6 + 0.4 * math.sin(t * 2)
         if f["pry"] > 0:
             open_ += f["pry"] * 2
-        circ(x - 2, y - 1.5, 2.6, 0x26305a)
-        circ(x + 2, y - 1.5, 2.6, 0x26305a)
-        circ(x, y - 2.2, 2.8, 0x33417a)
+        dark = k == "bpearl"
+        circ(x - 2, y - 1.5, 2.6, 0x1c1c2c if dark else 0x26305a)
+        circ(x + 2, y - 1.5, 2.6, 0x1c1c2c if dark else 0x26305a)
+        circ(x, y - 2.2, 2.8, 0x2c2c44 if dark else 0x33417a)
         if k == "pearl":
             glow = 0.5 + 0.5 * math.sin(t * 3)
             circ(x, y - 4, 5 + glow * 2, 0x30ffd8f0)
             circ(x, y - 3.5 - open_, 1.6, 0xfff4fb)
+        elif dark:
+            circ(x, y - 3.5 - open_, 1.8, 0x3a2c52)
+            rect(x - 1, y - 4.5 - open_, 1, 1, 0xc8a0ff)
         else:
             line(x - 3, y - 3.2 - open_ * 0.5, x + 3, y - 3.2 - open_ * 0.5, 0x5a6aa8, 1)
         if f["pry"] > 0:
@@ -841,7 +1150,28 @@ def all_loons():
     for h in g.helpers:
         if h["loon"]:
             out.append(h["loon"])
+    for b in g.babies:
+        out.append(b)
     return out
+
+
+def update_babies():
+    # babies always fish with you; they keep near you when there's nothing they can get
+    while len(g.babies) < lv("baby"):
+        l = g.loon
+        b = Loon(l.px[0] - l.face * 14, WATER - 4, 0.6, False, True)
+        b.set_face(l.face)
+        b.air = baby_air()
+        b.idx = len(g.babies)
+        g.babies.append(b)
+        splash(b.px[0], 4)
+    while len(g.babies) > lv("baby"):
+        g.babies.pop()
+    ma = baby_air()
+    my = baby_maxy()
+    for b in g.babies:
+        tx, ty = ai_target(b, ma, my, baby_diet())
+        b.update(tx, min(ty, my), g.mode == "play", baby_speed(), ma)
 
 
 def call():
@@ -864,7 +1194,7 @@ def call():
                           "delay": i * 0.7})
 
 
-def ai_target(l, mair):
+def ai_target(l, mair, maxy=1e9, diet=1e12):
     hx = l.px[0]
     hy = l.py[0]
     if l.carry or l.air < mair * 0.3:
@@ -875,7 +1205,7 @@ def ai_target(l, mair):
         if l.under or l.air < mair * 0.97:
             return hx + math.sin(g.time + l.phase) * 30, WATER - 8
         l.rest = False
-    if l.goal is not None and l.goal not in g.food:
+    if l.goal is not None and (l.goal not in g.food or l.goal["held"]):
         l.goal = None
     if l.goal is None or rnd() < g.dt * 0.3:
         claimed = []
@@ -887,12 +1217,18 @@ def ai_target(l, mair):
         for f in g.food:
             if f["held"] or f in claimed or f["x"] < 4 or f["x"] > W - 4:
                 continue
-            sc = hypot(f["x"] - hx, f["y"] - hy) - KIND[f["kind"]][0] * 3
+            if f["y"] > maxy or f["v"] > diet:
+                continue
+            sc = hypot(f["x"] - hx, f["y"] - hy) - min(f["v"], 60) * 3
             if sc < bs:
                 bs = sc
                 best = f
         l.goal = best
     if l.goal is None:
+        if l.baby:
+            # paddle along behind mum or dad
+            p = g.loon
+            return p.px[0] - p.face * (16 + l.idx * 11), WATER - 8
         return hx + math.sin(g.time * 0.5 + l.phase) * 40, WATER - 8
     f = l.goal
     return f["x"] + f["vx"] * 0.3, f["y"] + f["vy"] * 0.3
@@ -947,7 +1283,7 @@ def update_helpers():
                     h["loon"] = None
                     splash(h["x"], 5)
             else:
-                tx, ty = ai_target(l, ma)
+                tx, ty = ai_target(l, ma, reach_y(ma, helper_speed()))
             if h["loon"]:
                 l.update(tx, ty, True, helper_speed(), ma)
         elif h["phase"] == "out":
@@ -1038,15 +1374,19 @@ def _quit():
 
 
 def _init():
-    build_lake()
     g.time = 0.0
     g.dt = 1 / 60
     g.mode = "title"
+    g.cy = 0.0
+    g.oy = 0.0
+    g.tab = 0
     reset_progress()
+    build_lake()
     g.loon = Loon(110, WATER - 6, 1.1, True)
     g.loon.air = max_air()
     g.food = []
     g.helpers = []
+    g.babies = []
     g.bubbles = []
     g.drops = []
     g.rings = []
@@ -1080,8 +1420,14 @@ def _init():
             g.lv["call"] = TEST[1]
             g.points = 0
             call()
-        if k == "auto" and len(TEST) > 1:
+        if k in ("auto", "dive", "eco") and len(TEST) > 1:
             g.lv = TEST[1]
+        if k == "panel" and len(TEST) > 2:
+            g.tab = TEST[2]
+        build_lake()
+        g.food = []
+        for i in range(food_max()):
+            spawn_something()
         g.loon.air = max_air()
 
 
@@ -1093,6 +1439,7 @@ def start(fresh):
         g.total = g.save.get("total", 0)
         g.lv = {k: v for k, v in g.save.get("lv", {}).items()}
         g.played = g.save.get("time", 0)
+    build_lake()
     g.loon.air = max_air()
     g.mode = "play"
     sfx("buy")
@@ -1122,29 +1469,59 @@ def frenzy_tick():
 
 def panel_rows():
     rows = []
-    y = 40
+    y = 56
     for u in UPG:
-        rows.append((u, 166, y, 148, 19))
-        y += 20
+        if u[6] == g.tab:
+            rows.append((u, 166, y, 148, 19))
+            y += 20
     return rows
+
+
+def tab_rects():
+    out = []
+    for i in range(len(TABS)):
+        out.append((i, 166 + i * 50, 40, 48, 13))
+    return out
+
+
+def can_buy(u):
+    return not upg_locked(u) and lv(u[0]) < u[5] and g.points >= upg_cost(u)
+
+
+def buy(u):
+    g.points -= upg_cost(u)
+    g.lv[u[0]] = lv(u[0]) + 1
+    sfx("buy")
+    k = u[0]
+    if k == "lungs":
+        g.loon.air = max_air()
+    if k in ("drop", "hole"):
+        build_lake()
+        sfx("frenzy")
+        popup(160, g.cy + 90, "THE LAKE GETS DEEPER!", 0xbfe8ff, 3.0)
+        for i in range(10):
+            spawn_something()
+    if k == "baby":
+        popup(g.loon.px[0], g.loon.py[0] - 20, "A BABY LOON!", 0xffe0b0, 2.0)
+    save_game()
 
 
 def update_panel():
     if not mouse_btnp(0):
         return
+    for i, x, y, w, h in tab_rects():
+        if x <= g.mx < x + w and y <= g.my < y + h:
+            if g.tab != i:
+                g.tab = i
+                sfx("tick")
+            return
     for u, x, y, w, h in panel_rows():
         if x <= g.mx < x + w and y <= g.my < y + h:
             if upg_locked(u) or lv(u[0]) >= u[5]:
                 sfx("deny")
                 return
-            c = upg_cost(u)
-            if g.points >= c:
-                g.points -= c
-                g.lv[u[0]] = lv(u[0]) + 1
-                sfx("buy")
-                if u[0] == "lungs":
-                    g.loon.air = max_air()
-                save_game()
+            if g.points >= upg_cost(u):
+                buy(u)
             else:
                 g.deny = 0.4
                 sfx("deny")
@@ -1152,10 +1529,46 @@ def update_panel():
 
 
 def _update():
-    g.dt = clamp(dt(), 1 / 1000, 1 / 20)
-    g.time += g.dt
     g.mx = mouse_x()
     g.my = mouse_y()
+    if TEST and TEST[0] == "eco":
+        # economy test: many steps a frame, the AI plays and buys the cheapest thing it can
+        for i in range(TEST[2]):
+            g.dt = 1 / 30
+            step()
+            eco_buy()
+        return
+    g.dt = clamp(dt(), 1 / 1000, 1 / 20)
+    step()
+
+
+def eco_buy():
+    best = None
+    goal = None
+    for u in UPG:
+        if u[0] in ("drop", "hole") and not upg_locked(u) and lv(u[0]) == 0:
+            goal = u  # saving up for the next depth: only small buys on the way
+    for u in UPG:
+        if not upg_locked(u) and lv(u[0]) < u[5] and (best is None or upg_cost(u) < upg_cost(best)):
+            best = u
+    if goal and best is not goal and upg_cost(best) > upg_cost(goal) * 0.05 and g.total > upg_cost(goal) * 0.3:
+        best = goal
+    if best and g.points >= upg_cost(best):
+        if best[0] in ("drop", "hole"):
+            print("ECO", best[0], "at", int(g.played / 60), "min", int(g.played) % 60, "s  total", int(g.total))
+        buy(best)
+    if int(g.played / 60) != int((g.played - g.dt) / 60) and int(g.played / 60) % 5 == 0:
+        print("ECO", int(g.played / 60), "min  total", int(g.total), " lv", g.lv)
+
+
+def update_cam():
+    want = clamp(g.loon.py[0] - 110, 0, LAKE.h - H)
+    g.cy = lerp(g.cy, want, min(1.0, 5 * g.dt))
+    g.cy = clamp(g.cy, 0, max(0, LAKE.h - H))
+
+
+def step():
+    g.time += g.dt
     if g.mode == "title":
         update_title()
     else:
@@ -1178,12 +1591,19 @@ def _update():
     elif TEST and TEST[0] == "path":
         # a figure-eight that dips in and out of the water
         l.update(160 + 100 * math.sin(g.time * 0.7), 95 + 60 * math.sin(g.time * 1.4), True, swim_speed(), max_air())
-    elif TEST and TEST[0] in ("auto", "call"):
-        tx, ty = ai_target(l, max_air())
+    elif TEST and TEST[0] in ("auto", "call", "eco"):
+        tx, ty = ai_target(l, max_air(), reach_y(max_air(), swim_speed()))
         l.update(tx, ty, True, swim_speed(), max_air())
+    elif TEST and TEST[0] == "dive":
+        # the head sinks slowly toward the deepest floor and back (for looking at the deep)
+        l.air = max_air()
+        l.update(160 + 40 * math.sin(g.time * 0.5), WATER + (LAKE.floor - WATER) * 0.5 * (1 - math.cos(g.time * 0.35)),
+                 True, swim_speed(), max_air())
     else:
-        l.update(g.mx, g.my, not g.panel, swim_speed(), max_air())
+        l.update(g.mx, g.my + g.cy, not g.panel, swim_speed(), max_air())
+    update_cam()
     update_helpers()
+    update_babies()
     update_food()
     if g.mode == "play":
         check_bites()
@@ -1191,7 +1611,9 @@ def _update():
     g.spawn_t -= g.dt
     if g.spawn_t <= 0:
         g.spawn_t = 0.7
-        if len(g.food) < food_max():
+        if count_kind("strider") < strider_max() and rnd() < 0.3:
+            spawn_strider()
+        elif len(g.food) < food_max():
             spawn_something()
     update_fx()
     for c in CLOUDS:
@@ -1255,9 +1677,35 @@ def draw_sky():
         tri(x, WATER - 5 - h * 0.6, x - 4, WATER - 2, x + 4, WATER - 2, 0x357d52)
 
 
+WATER_COLS = ((WATER, 0x40c9d6), (H, 0x1d5f99), (440, 0x113f72), (650, 0x08203f))
+
+
+def water_col(y):
+    for i in range(len(WATER_COLS) - 1):
+        y0, c0 = WATER_COLS[i]
+        y1, c1 = WATER_COLS[i + 1]
+        if y < y1:
+            return lerp_col(c0, c1, (y - y0) / (y1 - y0))
+    return WATER_COLS[-1][1]
+
+
+def dark_alpha(y):
+    # how much the dark tint covers at this depth (as before down to the old floor, then more)
+    if y <= H:
+        return 0x18 + 0x60 * (y - WATER) / (H - WATER)
+    return min(0xb4, 0x78 + 0x3c * (y - H) / 400)
+
+
+def view_rows(step):
+    # the rows of water that are on screen, in steps (lake coordinates)
+    y0 = max(WATER, int(g.cy))
+    y0 = WATER + ((y0 - WATER) // step) * step
+    return range(y0, min(LAKE.h, int(g.cy) + H + step), step)
+
+
 def draw_lake_back():
-    for i in range(WATER, H, 6):
-        rect(0, i, W, 6, lerp_col(0x40c9d6, 0x1d5f99, (i - WATER) / (H - WATER)))
+    for i in view_rows(6):
+        rect(0, i, W, 6, water_col(i))
     # light rays
     for i in range(4):
         x = 40 + i * 78 + math.sin(g.time * 0.3 + i) * 12
@@ -1269,18 +1717,33 @@ def draw_lake_back():
         line(x, b, x + sw * 0.5, b - h * 0.5, col, 2)
         line(x + sw * 0.5, b - h * 0.5, x + sw, b - h, col, 2)
         circ(x + sw, b - h, 1, col)
-    # lakebed
+    # deep weeds, slow and dark
+    for x, h, ph, col in WEEDS:
+        b = bed_y(x)
+        if not on_screen(b, h + 10):
+            continue
+        sw = math.sin(g.time * 0.7 + ph) * 5
+        line(x, b, x + sw * 0.4, b - h * 0.4, col, 3)
+        line(x + sw * 0.4, b - h * 0.4, x + sw * 0.8, b - h * 0.75, col, 2)
+        line(x + sw * 0.8, b - h * 0.75, x + sw, b - h, col, 2)
+    # lakebed: sand in the shallows, darker mud down deep
+    bot = LAKE.h
     for i in range(len(BED) - 1):
         x0 = i * BED_STEP
         x1 = x0 + BED_STEP
         y0 = BED[i]
         y1 = BED[i + 1]
-        tri(x0, y0, x1, y1, x0, H, 0xd8b26a)
-        tri(x1, y1, x1, H, x0, H, 0xd8b26a)
-        tri(x0, y0 + 4, x1, y1 + 4, x0, H, 0xbf9555)
-        tri(x1, y1 + 4, x1, H, x0, H, 0xbf9555)
+        if min(y0, y1) > g.cy + H:
+            continue
+        t = clamp((max(y0, y1) - SHALLOW) / 300, 0, 1)
+        top = lerp_col(0xd8b26a, 0x6e6450, t)
+        under = lerp_col(0xbf9555, 0x50483a, t)
+        tri(x0, y0, x1, y1, x0, bot, top)
+        tri(x1, y1, x1, bot, x0, bot, top)
+        tri(x0, y0 + 4, x1, y1 + 4, x0, bot, under)
+        tri(x1, y1 + 4, x1, bot, x0, bot, under)
         if i % 3 == 0:
-            rect(x0 + 3, y0 + 8, 2, 1, 0xa57e44)
+            rect(x0 + 3, y0 + 8, 2, 1, lerp_col(0xa57e44, 0x403a2e, t))
     for x, r, col in ROCKS:
         b = bed_y(x)
         circ(x, b + 1, r, col)
@@ -1299,9 +1762,9 @@ def draw_lilies():
 
 def draw_lake_front():
     # deeper = darker, over everything under the waterline
-    for i in range(WATER, H, 6):
-        a = int(0x18 + 0x60 * (i - WATER) / (H - WATER))
-        rect(0, i, W, 6, (a << 24) | 0x0a3866)
+    for i in view_rows(6):
+        a = int(dark_alpha(i))
+        rect(0, i, W, 6, (a << 24) | (0x0a3866 if i < H else 0x061c38))
     # cattails at the shores, poking out of the water
     for x in CATTAILS:
         b = bed_y(x)
@@ -1335,8 +1798,44 @@ def draw_lake_front():
         rect(d[0], d[1], 1, 2, 0xd8fbff)
 
 
+def draw_glows():
+    # things that shine through the dark of the deep
+    for f in g.food:
+        if f["fade"] > 0.5 or f["y"] < SHALLOW or not on_screen(f["y"], 10):
+            continue
+        k = f["kind"]
+        x = f["x"]
+        y = f["y"]
+        if k == "walleye":
+            ex = x + f["dir"] * 5
+            circ(ex, y - 0.8, 2.6, 0x38fff0a0)
+            circ(ex, y - 0.8, 1.1, 0xfff6c0)
+        elif k == "pearl":
+            circ(x, y - 4, 6 + math.sin(f["t"] * 3), 0x24ffd8f0)
+        elif k == "bpearl":
+            circ(x, y - 4, 6 + 1.5 * math.sin(f["t"] * 2), 0x30b890ff)
+            if int(f["t"] * 4) % 3 == 0:
+                rect(x + math.sin(f["t"] * 11) * 5, y - 5 + math.cos(f["t"] * 7) * 3, 1, 1, 0xe8d8ff)
+
+
+def draw_world_text():
+    for p in g.pops:
+        a = min(1.0, p[4] / (p[5] * 0.5))
+        col = p[3] if a >= 1 else lerp_col(0x40c9d6, p[3], a)
+        w = len(p[2]) * 4
+        x = clamp(int(p[0] - w / 2), 2, W - w - 2)
+        text(p[2], x + 1, int(p[1]) + 1, 0x0a1a2a, True)
+        text(p[2], x, int(p[1]), col, True)
+    if g.calltext > 0 and int(g.calltext * 10) % 4 != 0:
+        l = g.loon
+        text("OOOOO-OOOOOOO", int(l.px[0] - 26), int(l.py[0] - 24), 0xffffff, True)
+
+
 def draw_hud():
     crisp_text(fmt(g.points), 6, 3, 0xffffff, 16)
+    if g.cy > 4:
+        m = max(0, int((g.loon.py[0] - WATER) / 12))
+        text(str(m) + " M DOWN", 7, 30, 0x9fd8ff, True)
     rate = 0.0
     for t, v in g.log:
         rate += v
@@ -1348,7 +1847,7 @@ def draw_hud():
     hov = in_upg_button()
     can = False
     for u in UPG:
-        if not upg_locked(u) and lv(u[0]) < u[5] and g.points >= upg_cost(u):
+        if can_buy(u):
             can = True
     bg = 0xffd94a if can and int(g.time * 3) % 2 == 0 else (0xffffff if hov else 0xe8f7ff)
     rect(256, 4, 60, 14, 0x60000000)
@@ -1375,15 +1874,6 @@ def draw_hud():
         text("SPACE / RIGHT CLICK: LOON CALL", 6, 230, 0xffffff, True)
     if g.frenzy > 0:
         crisp_text("FRENZY x2  " + str(int(g.frenzy) + 1), 160, 24, 0xffe14d, 10, True)
-    for p in g.pops:
-        a = min(1.0, p[4] / (p[5] * 0.5))
-        col = p[3] if a >= 1 else lerp_col(0x40c9d6, p[3], a)
-        w = len(p[2]) * 4
-        text(p[2], int(p[0] - w / 2) + 1, int(p[1]) + 1, 0x0a1a2a, True)
-        text(p[2], int(p[0] - w / 2), int(p[1]), col, True)
-    if g.calltext > 0 and int(g.calltext * 10) % 4 != 0:
-        l = g.loon
-        text("OOOOO-OOOOOOO", int(l.px[0] - 26), int(l.py[0] - 24), 0xffffff, True)
 
 
 def draw_panel():
@@ -1391,23 +1881,36 @@ def draw_panel():
     rect(160, 22, 2, 196, 0xffd94a)
     text("UPGRADES", 168, 27, 0xffd94a)
     text("TAB / E TO CLOSE", 252, 30, 0x9fc3e0, True)
+    for i, x, y, w, h in tab_rects():
+        on = i == g.tab
+        hov = x <= g.mx < x + w and y <= g.my < y + h
+        rect(x, y, w, h, 0xffd94a if on else (0x50ffffff if hov else 0x28ffffff))
+        name = TABS[i]
+        text(name, x + w // 2 - len(name) * 2, y + 4, 0x1a3550 if on else 0xd8ecff, True)
+        for u in UPG:
+            if u[6] == i and can_buy(u) and not on:
+                rect(x + w - 4, y + 2, 2, 2, 0x7dff8a)
+                break
     for u, x, y, w, h in panel_rows():
         level = lv(u[0])
         hov = x <= g.mx < x + w and y <= g.my < y + h
-        locked = upg_locked(u)
+        need = upg_need(u)
+        locked = need is not None
         maxed = level >= u[5]
         cost = upg_cost(u)
         afford = g.points >= cost and not locked and not maxed
+        once = u[5] == 1
         rect(x, y, w, h, 0x40ffffff if hov else 0x18ffffff)
         namec = 0xffffff if afford else 0x9fb6c8
         text(u[1], x + 3, y + 2, namec, True)
-        text("LV " + str(level), x + 3 + len(u[1]) * 4 + 4, y + 2, 0x7fd6ff, True)
+        if not once:
+            text("LV " + str(level), x + 3 + len(u[1]) * 4 + 4, y + 2, 0x7fd6ff, True)
         if locked:
-            text("NEEDS LOON CALL", x + 3, y + 11, 0x7f8fa0, True)
+            text(need, x + 3, y + 11, 0x7f8fa0, True)
         else:
             text(u[2], x + 3, y + 11, 0xbcd0e0, True)
         if maxed:
-            s = "MAX"
+            s = "OWNED" if once else "MAX"
             col = 0xffd94a
         elif locked:
             s = ""
@@ -1435,20 +1938,28 @@ def draw_title():
 
 
 def _draw():
-    cls(0x40c9d6)
-    draw_sky()
+    cls(water_col(g.cy + H / 2))
+    g.oy = int(g.cy + 0.5)  # whole pixels, so the strips of water don't overlap
+    if g.cy < WATER:
+        draw_sky()
     draw_lake_back()
     draw_lilies()
     for f in g.food:
-        if not f["held"]:
+        if not f["held"] and on_screen(f["y"], 30):
             draw_food(f)
     for h in g.helpers:
         if h["loon"]:
             h["loon"].draw()
         elif h["phase"] in ("in", "out") and not (h["phase"] == "in" and h["delay"] > 0):
             draw_flier(h["x"], h["y"], h["f"], h["flap"], 0.85)
+    for b in g.babies:
+        b.draw()
     g.loon.draw()
     draw_lake_front()
+    draw_glows()
+    g.loon.draw_air()
+    draw_world_text()
+    g.oy = 0.0
     if g.mode == "title":
         draw_title()
         return
