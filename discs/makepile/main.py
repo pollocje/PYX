@@ -2167,18 +2167,18 @@ def _draw():
     if not g.started:
         rect(50, 70, 220, 84, 0xd0101010)
         rect(50, 70, 220, 1, 0xf0c060)
-        text("MAKE PILE", 124, 80, 0xf0c060)
-        text("BUILD THE BIGGEST DIRT PILE", 76, 98, 0xffffff)
-        text("DIG. FIND ORE. SELL IT. BUY BIGGER TOOLS.", 64, 112, 0xb0b0b0, True)
+        text("MAKE PILE", 160, 78, 0xf0c060, center=True, shadow=True)
+        text("BUILD THE BIGGEST DIRT PILE", 160, 98, 0xffffff, True, center=True)
+        text("DIG. FIND ORE. SELL IT. BUY BIGGER TOOLS.", 160, 108, 0xb0b0b0, True, center=True)
         if g.has_save:
             if int(t() * 2) % 2 == 0:
-                text("CLICK TO CONTINUE", 106, 128, 0xffe07a)
+                text("CLICK TO CONTINUE", 160, 122, 0xffe07a, center=True, shadow=True)
             if g.confirm_new:
-                text("PRESS N AGAIN: YOUR PILE WILL BE GONE", 70, 142, 0xff8070, True)
+                text("PRESS N AGAIN: YOUR PILE WILL BE GONE", 160, 142, 0xff8070, True, center=True)
             else:
-                text("N  NEW GAME", 128, 142, 0xb0b0b0, True)
+                text("N  NEW GAME", 160, 142, 0xb0b0b0, True, center=True)
         elif int(t() * 2) % 2 == 0:
-            text("CLICK TO START", 116, 132, 0xffe07a)
+            text("CLICK TO START", 160, 126, 0xffe07a, center=True, shadow=True)
         return
     draw_hud()
     if g.shop:

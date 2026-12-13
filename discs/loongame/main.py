@@ -1833,7 +1833,7 @@ def draw_world_text():
 
 
 def draw_hud():
-    ui_text(fmt(g.points), 6, 3, 0xffffff, scale=2)
+    ui_text(fmt(g.points), 6, 3, 0xffffff)
     if g.cy > 4:
         m = max(0, int((g.loon.py[0] - WATER) / 12))
         text(str(m) + " M DOWN", 7, 30, 0x9fd8ff, True)
