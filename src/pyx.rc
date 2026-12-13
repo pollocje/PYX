@@ -1,0 +1,2 @@
+// Windows resource: embeds the app icon into PYX.exe (shows in Explorer, taskbar, Steam)
+IDI_ICON1 ICON "../assets/icon.ico"

@@ -86,7 +86,7 @@ if(APPLE AND PYX_BUNDLE)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/discs
             $<TARGET_BUNDLE_CONTENT_DIR:pyx>/Resources/discs)
 elseif(WIN32)
-  add_executable(pyx WIN32 ${PYX_SOURCES})  # WIN32 = no console window
+  add_executable(pyx WIN32 ${PYX_SOURCES} src/pyx.rc)  # WIN32 = no console window; .rc embeds the icon
   set_target_properties(pyx PROPERTIES OUTPUT_NAME PYX)
   # link the C/C++ runtime statically so PYX.exe needs no extra DLLs
   target_link_options(pyx PRIVATE -static -static-libgcc -static-libstdc++ -s)
