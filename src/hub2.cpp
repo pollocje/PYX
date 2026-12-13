@@ -668,26 +668,6 @@ void Hub2::updateBrowseInput(Vector2 m, Result& out) {
         return;
     }
 
-    // Live type-to-search (works anytime while browsing, or when search box is focused)
-    bool queryChanged = false;
-    while (int ch = GetCharPressed()) {
-        if (ch >= 32 && ch < 127 && searchQuery.size() < 18) {
-            // Avoid accidentally inserting space if search isn't focused and query is empty (Space launches)
-            if (ch == ' ' && !searchFocused && searchQuery.empty()) continue;
-            searchQuery.push_back((char)ch);
-            searchFocused = true;
-            queryChanged = true;
-        }
-    }
-    if (keyRep(KEY_BACKSPACE) && !searchQuery.empty()) {
-        searchQuery.pop_back();
-        queryChanged = true;
-    }
-    if (queryChanged) {
-        rebuildFilter(false);
-        playSfx(0);
-    }
-
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     if (click) {
         // Top-left: CD CASE (Classic Wallet) button
@@ -706,16 +686,38 @@ void Hub2::updateBrowseInput(Vector2 m, Result& out) {
         }
         if (hitRect(m, 198, 3, 116, 14)) {
             searchFocused = true;
+            while (GetCharPressed()) {}
             playSfx(0);
             return;
         }
         searchFocused = false;
     }
 
+    // Search input only when the top-right search box is focused
+    if (searchFocused) {
+        bool queryChanged = false;
+        while (int ch = GetCharPressed()) {
+            if (ch >= 32 && ch < 127 && searchQuery.size() < 18) {
+                searchQuery.push_back((char)ch);
+                queryChanged = true;
+            }
+        }
+        if (keyRep(KEY_BACKSPACE) && !searchQuery.empty()) {
+            searchQuery.pop_back();
+            queryChanged = true;
+        }
+        if (queryChanged) {
+            rebuildFilter(false);
+            playSfx(0);
+        }
+    } else {
+        while (GetCharPressed()) {}
+    }
+
     if (filtered.empty()) return;
 
-    if (keyRep(KEY_RIGHT)) selectIndex(selIdx + 1);
-    if (keyRep(KEY_LEFT))  selectIndex(selIdx - 1);
+    if (keyRep(KEY_RIGHT) || (!searchFocused && keyRep(KEY_D))) selectIndex(selIdx + 1);
+    if (keyRep(KEY_LEFT)  || (!searchFocused && keyRep(KEY_A))) selectIndex(selIdx - 1);
 
     float wheel = GetMouseWheelMove();
     if (wheel < -0.1f) selectIndex(selIdx + 1);
