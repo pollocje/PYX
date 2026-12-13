@@ -4,3 +4,6 @@ simple true
 highscore true
 challenge_type endurance
 created 2026-12-06
+verb LIFT IT!
+tagline Tilt the bar to sink 12 holes
+archetype tabletop

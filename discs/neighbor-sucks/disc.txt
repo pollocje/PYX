@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-06
+verb SCOOP IT!
+tagline Shovel snow onto neighbor's door
+archetype 3p

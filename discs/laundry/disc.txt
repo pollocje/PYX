@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb SORT IT!
+tagline Judge each load and scoop the right soap
+archetype tabletop

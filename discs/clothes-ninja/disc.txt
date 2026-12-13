@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-07
+verb HIDE!
+tagline Hide inside clothing racks to dodge parents.
+archetype 3p

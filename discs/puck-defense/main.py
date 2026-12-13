@@ -7,6 +7,9 @@
 #   WASD / Arrows: Slide puck across the urinal basin
 #   SPACE / ENTER: Start / Retry
 import math
+from pyx_char import draw_person
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 STREAM_DURATION = 45.0
 BASIN_R = 1.45
@@ -174,7 +177,9 @@ def finish_cutscene():
 
 def _init():
     stop_sounds()
+    psx(1, 1)
     g.state = "cutscene"
+    g.verb_t = 0.0
     g.cut_t = 0.0
     g.cut_whoosh = False
     g.title_t = 0.0
@@ -211,16 +216,18 @@ def _init():
     g.flush_t = 0.0
     reset_particles()
     music("bgm", 0.30)
+    if HAS_CHALLENGE and challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def compute_score():
-    # Scoring: Percentage of stream caught x streak multiplier (+ survival bonus)
+    # Normalized 0..6,000 score: catch % x streak multiplier + survival + clear bonus
     pct = g.catch_pct
     surv = clamp(g.elapsed / STREAM_DURATION, 0.0, 1.0)
-    mult_score = pct * 10.0 * g.best_mult * (0.35 + 0.65 * surv)
-    live_bonus = g.live_pts * 0.25
-    win_bonus = 600.0 if g.won else 0.0
-    return int(round(mult_score + live_bonus + win_bonus))
+    raw = pct * 10.0 * g.best_mult * (0.35 + 0.65 * surv) + g.live_pts * 0.25
+    return endurance_score(raw, 4200.0, clear_bonus=600 if g.won else 0)
 
 
 def finish_run(won):
@@ -247,7 +254,7 @@ def finish_run(won):
 
     if not g.submitted and HAS_CHALLENGE and challenge_mode():
         g.submitted = True
-        detail = str(int(round(g.catch_pct))) + "% x" + fmt1(g.best_mult)
+        detail = fmt_detail(str(int(round(g.catch_pct))) + "% X" + fmt1(g.best_mult))
         challenge_submit(g.score, detail)
 
 
@@ -418,6 +425,12 @@ def _update():
     g.shake = max(0.0, g.shake - d * 2.0)
     g.flash = max(0.0, g.flash - d * 1.4)
     update_particles(d)
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
 
     if g.state == "cutscene":
         g.cut_t += d
@@ -607,6 +620,12 @@ def draw_urinal_and_bathroom():
     cube(0.45, 5.20, 1.78, 0.52, 0.09, 0.09, 0xe8f0f8)
 
     # Extra bathroom props visible during opening cutscene (floor, doorway, urinal drain pedestal)
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "cutscene":
         # Checkered-style tiled restroom floor at y = -0.80
         plane(0.0, -0.80, -1.2, 9.0, 9.0, 0xb8ccc8, tex=True, uv=1.6)
@@ -633,65 +652,59 @@ def draw_urinal_and_bathroom():
 
 
 def draw_giant_silhouette():
-    # Giant silhouetted person standing outside the front rim (z = -2.65), towering up to y = 7.4!
+    # Expressive standardized PYX character standing at the urinal (z = -2.55)
     now = t()
     sway_x = g.tx * 0.55
     bob_y = math.sin(now * 2.2) * 0.06
     shiver_x = 0.0
-    head_tilt = 0.0
     sneeze_back = 0.0
+    expr = "neutral"
+    flush = 0.0
+    arm_pose = None
 
-    if g.phase_idx == 2 and g.state == "play":
-        # Shivering wildly!
+    if g.phase_idx == 1 and g.state == "play":
+        expr = "happy"
+        arm_pose = (-0.34, 0.90, 0.06, 0.20, 1.24, 0.46)
+    elif g.phase_idx == 2 and g.state == "play":
         shiver_x = math.sin(now * 28.0) * 0.10
-    if g.phase_idx == 3 and g.state == "play":
+        expr = "strain"
+        flush = 0.30
+    elif g.phase_idx == 3 and g.state == "play":
         if g.elapsed < 26.8:
-            # Tilting head way back inhaling ("AH... AH...")
             sneeze_back = -0.35
+            expr = "shock"
+            flush = 0.55
         elif g.sneeze_t > 0.8:
-            # Lunging forward on ACHOO!
             sneeze_back = 0.45
+            expr = "sneeze"
+            flush = 0.85
+        else:
+            expr = "strain"
+            flush = 0.45
 
     gx = sway_x + shiver_x
     gz = -2.55 + sneeze_back
 
-    # Dramatic dark backlit silhouette with subtle cool dark-blue rim contrast
-    sil = 0x161c28
-    sil_hi = 0x242e40
-
-    # Broad towering torso & shoulders
-    cube(gx, 4.10 + bob_y, gz, 2.25, 2.55, 0.90, sil)
-    # Shoulder pads / jacket collar silhouette
-    cube(gx - 1.12, 5.15 + bob_y, gz + 0.05, 0.62, 0.62, 0.80, sil_hi, rz=12)
-    cube(gx + 1.12, 5.15 + bob_y, gz + 0.05, 0.62, 0.62, 0.80, sil_hi, rz=-12)
-
-    # Arms: during Phase 1 ("CHECKING PHONE"), right arm holds a glowing blue smartphone!
+    draw_person(
+        gx, -0.78 + bob_y, gz,
+        yaw=0.0,
+        scale=3.85,
+        expr=expr,
+        skin=0xeec098,
+        hair=0x3d281a,
+        hair_style="pomp",
+        shirt=0x2e4a76,
+        collar=0xeef4fa,
+        pants=0x3a3f4b,
+        shoes=0x1e2028,
+        style="organic",
+        flush=flush,
+        glasses=True,
+        glasses_col=0x86e8ff if (g.phase_idx == 1 and g.state == "play") else 0x263244,
+        arm_pose=arm_pose,
+    )
     if g.phase_idx == 1 and g.state == "play":
-        # Raised forearm holding bright phone screen!
-        cube(gx + 0.92, 4.55 + bob_y, gz + 0.65, 0.34, 0.90, 0.34, sil, rx=-35)
-        # Glowing cyan smartphone rectangle illuminating silhouette!
-        cube(gx + 0.56, 4.95 + bob_y, gz + 0.96, 0.28, 0.46, 0.06, 0x86e8ff, rx=22, ry=-20)
-        cube(gx - 1.24, 3.95 + bob_y, gz + 0.12, 0.36, 1.50, 0.36, sil)
-    else:
-        # Relaxed arms at sides / hands on hips
-        cube(gx - 1.24, 3.95 + bob_y, gz + 0.12, 0.36, 1.60, 0.36, sil, rz=-8)
-        cube(gx + 1.24, 3.95 + bob_y, gz + 0.12, 0.36, 1.60, 0.36, sil, rz=8)
-
-    # Neck & looming silhouette head looking down at you!
-    hy = 6.00 + bob_y
-    cyl(gx, 5.32 + bob_y, gz, 0.30, 0.50, sil)
-    sphere(gx, hy, gz + 0.12, 0.64, sil)
-    # Comedic tuft of silhouette hair & ears so head reads unmistakably as a person!
-    cube(gx, hy + 0.54, gz + 0.02, 0.88, 0.30, 0.82, sil_hi)
-    cube(gx - 0.62, hy - 0.02, gz + 0.12, 0.16, 0.26, 0.18, sil_hi)
-    cube(gx + 0.62, hy - 0.02, gz + 0.12, 0.16, 0.26, 0.18, sil_hi)
-    # Subtle glowing glasses rim glinting down from the darkness (hilarious!)
-    if g.phase_idx == 1 and g.state == "play":
-        gcol = 0x86e8ff
-    else:
-        gcol = 0x728aa4
-    cube(gx - 0.22, hy - 0.08, gz + 0.70, 0.26, 0.14, 0.06, gcol)
-    cube(gx + 0.22, hy - 0.08, gz + 0.70, 0.26, 0.14, 0.06, gcol)
+        cube(gx + 0.72, 4.15 + bob_y, gz + 1.72, 0.34, 0.56, 0.08, 0x86e8ff, rx=22, ry=-20)
 
 
 def draw_cutscene_puck(cam_x, cam_y, cam_z):
@@ -717,48 +730,26 @@ def draw_cutscene_guy(ct):
     walk_u = smoothstep(ct / 2.2)
     gx = lerp(-3.25, 0.0, walk_u)
     gz = lerp(-3.75, -2.55, walk_u)
-    walking = ct < 2.2
-    step = math.sin(ct * 9.5) * (1.0 - smoothstep((ct - 1.9) / 0.35)) if ct < 2.25 else 0.0
-    bob_y = abs(step) * 0.12 + math.sin(ct * 2.2) * 0.04
-
-    # Head tilts down to peer into the urinal once he arrives
-    look_down = smoothstep((ct - 2.0) / 0.8)
-
-    sil = 0x161c28
-    sil_hi = 0x242e40
-    leg_col = 0x1e2636
-
-    # Legs (walking stride -> standing stance at urinal)
-    l_swing = step * 24.0
-    r_swing = -step * 24.0
-    cube(gx - 0.44, 1.02 + bob_y * 0.3, gz + step * 0.28, 0.48, 3.55, 0.50, leg_col, rx=l_swing)
-    cube(gx + 0.44, 1.02 + bob_y * 0.3, gz - step * 0.28, 0.48, 3.55, 0.50, leg_col, rx=r_swing)
-    # Shoes
-    cube(gx - 0.44, -0.68, gz + 0.14 + step * 0.42, 0.48, 0.26, 0.72, sil)
-    cube(gx + 0.44, -0.68, gz + 0.14 - step * 0.42, 0.48, 0.26, 0.72, sil)
-
-    # Torso & shoulders (matches draw_giant_silhouette!)
-    torso_lean = look_down * 10.0
-    cube(gx, 4.10 + bob_y, gz + look_down * 0.08, 2.25, 2.55, 0.90, sil, rx=torso_lean)
-    cube(gx - 1.12, 5.15 + bob_y, gz + 0.05 + look_down * 0.12, 0.62, 0.62, 0.80, sil_hi, rz=12)
-    cube(gx + 1.12, 5.15 + bob_y, gz + 0.05 + look_down * 0.12, 0.62, 0.62, 0.80, sil_hi, rz=-12)
-
-    # Swinging arms while walking -> relaxed at sides
-    arm_sw = -step * 22.0
-    cube(gx - 1.24, 3.95 + bob_y, gz + 0.12 - step * 0.18, 0.36, 1.60, 0.36, sil, rx=arm_sw, rz=-8)
-    cube(gx + 1.24, 3.95 + bob_y, gz + 0.12 + step * 0.18, 0.36, 1.60, 0.36, sil, rx=-arm_sw, rz=8)
-
-    # Neck & head leaning slightly forward/down as he looks at the puck!
-    hy = 6.00 + bob_y - look_down * 0.14
-    hz = gz + 0.12 + look_down * 0.26
-    cyl(gx, 5.32 + bob_y, gz + look_down * 0.14, 0.30, 0.50, sil)
-    sphere(gx, hy, hz, 0.64, sil)
-    cube(gx, hy + 0.52, hz - 0.08, 0.88, 0.30, 0.82, sil_hi, rx=look_down * 22.0)
-    cube(gx - 0.62, hy - 0.02, hz, 0.16, 0.26, 0.18, sil_hi)
-    cube(gx + 0.62, hy - 0.02, hz, 0.16, 0.26, 0.18, sil_hi)
-    # Glasses glinting down toward the urinal
-    cube(gx - 0.22, hy - 0.14 - look_down * 0.12, hz + 0.58, 0.26, 0.14, 0.06, 0x728aa4)
-    cube(gx + 0.22, hy - 0.14 - look_down * 0.12, hz + 0.58, 0.26, 0.14, 0.06, 0x728aa4)
+    walk_amp = (1.0 - smoothstep((ct - 1.9) / 0.35)) if ct < 2.25 else 0.0
+    yaw = lerp(35.0, 0.0, smoothstep((ct - 1.5) / 0.7))
+    draw_person(
+        gx, -0.78, gz,
+        yaw=yaw,
+        scale=3.85,
+        walk_t=ct * 9.5,
+        walk_amp=walk_amp,
+        expr="neutral" if ct < 2.2 else "happy",
+        skin=0xeec098,
+        hair=0x3d281a,
+        hair_style="pomp",
+        shirt=0x2e4a76,
+        collar=0xeef4fa,
+        pants=0x3a3f4b,
+        shoes=0x1e2028,
+        style="organic",
+        glasses=True,
+        glasses_col=0x263244,
+    )
 
 
 def draw_golden_stream():
@@ -855,6 +846,12 @@ def draw_basin_radar():
 
 
 def draw_hud():
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "cutscene":
         ct = g.cut_t
         # Smooth cinema letterbox bars that retract right as POV locks in
@@ -969,11 +966,15 @@ def draw_hud():
             center_text(g.ban_sub, 70, 0xe2eaf6, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("DEFEND!", "CATCH THE STREAM!", g.verb_t / 0.9, 0x70ffe0)
+        return
+
     if g.state == "over":
-        rect(28, 22, 264, 190, 0xe20e1620)
+        rect(28, 22, 264, 174, 0xe20e1620)
         top_c = 0x70ffe0 if g.won else 0xff5248
         rect(28, 22, 264, 2, top_c)
-        rect(28, 210, 264, 2, top_c)
+        rect(28, 194, 264, 2, top_c)
 
         if g.won:
             center_text("URINAL DEFENDED!!", 32, 0x70ffe0)
@@ -1007,6 +1008,12 @@ def draw_hud():
 
 
 def _draw():
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "cutscene":
         ct = g.cut_t
         if ct < 2.2:

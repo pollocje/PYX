@@ -8,6 +8,9 @@
 #   A / Q: Lean left   D / E: Lean right   W: Peek front   S: Head down (safe)
 #   Hold SPACE or Left-Click: Copy answers
 import math
+from pyx_char import draw_face
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 EXAM_TIME = 45.0
 COPY_RATE = 13.5      # % per second when locked on exposed paper
@@ -178,6 +181,7 @@ def _init():
     stop_sounds()
     g.state = "title"
     g.title_t = 0.0
+    g.verb_t = 0.0
     g.lean_x = 0.0
     g.lean_z = 0.0
     g.yaw = 0.0
@@ -210,6 +214,10 @@ def _init():
     ]
     reset_teacher()
     music("bgm", 0.34)
+    if HAS_CHALLENGE and challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def finish_run(won, reason):
@@ -225,18 +233,17 @@ def finish_run(won, reason):
         mouse_lock(False)
 
     if won:
-        speed_pts = int(round(g.time_left * 55.0))
-        stealth_pts = 500 + g.close_calls * 160
-        g.score = 1000 + speed_pts + stealth_pts
-        detail = "A+ " + fmt_time(g.elapsed) + "s"
+        norm = clamp((0.45 + 0.55 * (g.time_left / EXAM_TIME)) + g.close_calls * 0.03, 0.0, 1.0)
+        g.score = quick_score(norm)
+        detail = fmt_detail("A+ " + fmt_time(g.elapsed) + "S")
         sfx("win", 0.95)
     else:
-        g.score = int(round(g.progress * 5.0))
+        g.score = quick_score((g.progress / 100.0) * 0.35)
         if reason == "caught":
-            detail = "BUSTED " + str(int(g.progress)) + "%"
+            detail = fmt_detail("BUSTED " + str(int(g.progress)) + "%")
             sfx("caught", 0.95)
         else:
-            detail = "TIME UP " + str(int(g.progress)) + "%"
+            detail = fmt_detail("TIMEUP " + str(int(g.progress)) + "%")
             sfx("caught", 0.78)
 
     if g.score > g.best_score:
@@ -608,6 +615,12 @@ def _update():
     g.shake = max(0.0, g.shake - d * 1.8)
     g.flash = max(0.0, g.flash - d * 1.5)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         g.title_t += d
         # Gentle idle teacher pacing on title screen
@@ -697,18 +710,24 @@ def draw_classmate(cm):
     # Torso seated in chair
     cube(cx, 0.78 + bob, cz, 0.48, 0.56, 0.30, cm.shirt_col)
     # Head (turns slightly toward player with suspicious side-eye if shielding!)
-    head_ry = 0.0
     if cm.look_back_t > 0.0:
-        head_ry = -cm.side * 65.0 if cm.side != 0 else 145.0
+        head_ry = -cm.side * 75.0 if cm.side != 0 else 35.0
+        cm_expr = "angry"
+    else:
+        head_ry = 180.0
+        cm_expr = "neutral"
     hy = 1.24 + bob
-    sphere(cx, hy, cz - 0.04, 0.21, 0xf2c8a2)
-    # Hair cap
-    cube(cx, hy + 0.13, cz - 0.03, 0.38, 0.16, 0.38, cm.hair_col, ry=head_ry)
-    cube(cx, hy + 0.02, cz + 0.12, 0.36, 0.24, 0.14, cm.hair_col, ry=head_ry)
-    # Oversized nerd glasses on side classmates
-    if cm.glasses:
-        gx_off = -cm.side * 0.08 if cm.look_back_t > 0.0 else 0.0
-        cube(cx + gx_off, hy + 0.02, cz - 0.22, 0.32, 0.09, 0.06, 0x1e222a, ry=head_ry)
+    draw_face(
+        cx, hy, cz - 0.04,
+        yaw=head_ry,
+        scale=0.58,
+        style="organic",
+        expr=cm_expr,
+        skin=0xf2c8a2,
+        hair=cm.hair_col,
+        hair_style="tuft",
+        glasses=cm.glasses,
+    )
 
     # Arms: writing normally vs draped protectively over their exam sheet!
     if cm.shield_t > 0.0:
@@ -770,31 +789,28 @@ def draw_teacher():
 
     # Head — shiny bald dome with gray side tufts & thick glasses!
     hy = 1.84 + bob
-    face_col = 0xf4a890 if tc.state == "caught" else 0xf2c49e
-    sphere(tx, hy, tz, 0.24, face_col)
-    # Gray hair tufts on left & right sides
-    cube(tx - rx_v * 0.22, hy + 0.02, tz - rz_v * 0.22, 0.08, 0.14, 0.24, 0x8e949c, ry=tc.yaw)
-    cube(tx + rx_v * 0.22, hy + 0.02, tz + rz_v * 0.22, 0.08, 0.14, 0.24, 0x8e949c, ry=tc.yaw)
-    # Glasses lenses — glow bright RED when scanning or caught, YELLOW when alert!
     if tc.state in ("scan", "caught"):
         lens_col = 0xff3838 if (int(now * 14.0) % 2 == 0) else 0xffa838
     elif tc.state == "alert":
         lens_col = 0xffe048
     else:
-        lens_col = 0xc8e4f4
-    eye_y = hy + 0.02 + math.sin(math.radians(tc.head_pitch)) * 0.12
-    ex = tx + fx * 0.21
-    ez = tz + fz * 0.21
-    cube(ex - rx_v * 0.09, eye_y, ez - rz_v * 0.09, 0.13, 0.10, 0.06, 0x1a1e26, ry=tc.yaw)
-    cube(ex + rx_v * 0.09, eye_y, ez + rz_v * 0.09, 0.13, 0.10, 0.06, 0x1a1e26, ry=tc.yaw)
-    cube(ex - rx_v * 0.09 + fx * 0.02, eye_y, ez - rz_v * 0.09 + fz * 0.02, 0.09, 0.06, 0.04, lens_col, ry=tc.yaw)
-    cube(ex + rx_v * 0.09 + fx * 0.02, eye_y, ez + rz_v * 0.09 + fz * 0.02, 0.09, 0.06, 0.04, lens_col, ry=tc.yaw)
-    # Bushy angry eyebrows
-    brow_tilt = 18.0 if tc.state in ("scan", "caught", "alert") else 0.0
-    cube(ex - rx_v * 0.09, eye_y + 0.08, ez - rz_v * 0.09, 0.14, 0.04, 0.06, 0x484440, ry=tc.yaw, rz=-brow_tilt)
-    cube(ex + rx_v * 0.09, eye_y + 0.08, ez + rz_v * 0.09, 0.14, 0.04, 0.06, 0x484440, ry=tc.yaw, rz=brow_tilt)
-    # Mustache
-    cube(ex, eye_y - 0.10, ez, 0.20, 0.05, 0.06, 0x625a52, ry=tc.yaw)
+        lens_col = 0x1e2430
+    tc_expr = "angry" if tc.state in ("caught", "scan") else ("sneeze" if tc.state == "sneeze" else ("shock" if tc.state == "alert" else "neutral"))
+    tc_flush = 0.7 if tc.state == "caught" else (0.35 if tc.state == "scan" else 0.0)
+    draw_face(
+        tx, hy, tz,
+        yaw=180.0 - tc.yaw,
+        scale=0.68,
+        style="organic",
+        expr=tc_expr,
+        skin=0xf2c49e,
+        hair=0x8e949c,
+        hair_style="bald",
+        flush=tc_flush,
+        glasses=True,
+        glasses_col=lens_col,
+        mustache=True,
+    )
 
     # Floating state marker above Mr. Hawkeye's head!
     if tc.state == "alert":
@@ -938,6 +954,10 @@ def draw_hud():
             center_text("BEST SCORE: " + str(g.best_score), 74, 0xffe058, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("CHEAT!", "COPY TESTS - WATCH MR. HAWKEYE!", g.verb_t / 0.9, 0xffe058)
+        return
+
     if g.state == "play":
         # Top-Left: EXAM PROGRESS bar + current letter grade
         rect(4, 4, 108, 26, 0xd010141e)
@@ -1040,41 +1060,48 @@ def draw_hud():
         return
 
     if g.state == "over":
-        rect(32, 24, 256, 186, 0xe210141e)
+        rect(32, 24, 256, 176, 0xe210141e)
         top_c = 0x70f098 if g.won else 0xff4848
         rect(32, 24, 256, 2, top_c)
-        rect(32, 208, 256, 2, top_c)
+        rect(32, 198, 256, 2, top_c)
 
         if g.won:
-            center_text("A+ EXAM ACED!!", 34, 0x70f098)
-            center_text("100% COPIED - ZERO DETENTION!", 52, 0xffe066, small=True)
+            center_text("A+ EXAM ACED!!", 32, 0x70f098)
+            center_text("100% COPIED - ZERO DETENTION!", 50, 0xffe066, small=True)
         elif g.end_reason == "caught":
-            center_text("BUSTED!! DETENTION!", 34, 0xff4848)
-            center_text("MR. HAWKEYE CAUGHT YOU PEEKING!", 52, 0xffa878, small=True)
+            center_text("BUSTED!! DETENTION!", 32, 0xff4848)
+            center_text("MR. HAWKEYE CAUGHT YOU PEEKING!", 50, 0xffa878, small=True)
         else:
-            center_text("PENCILS DOWN! TIME'S UP!", 34, 0xff9848)
-            center_text("FINISHED ONLY " + str(int(g.progress)) + "% OF EXAM", 52, 0xd8e2f0, small=True)
+            center_text("PENCILS DOWN! TIME'S UP!", 32, 0xff9848)
+            center_text("FINISHED ONLY " + str(int(g.progress)) + "% OF EXAM", 50, 0xd8e2f0, small=True)
 
-        center_text("FINAL SCORE: " + str(g.score), 76, 0xffe066)
-        center_text("EXAM PROGRESS: " + str(int(g.progress)) + "%", 98, 0xd8e2f0, small=True)
-        center_text("TIME LEFT: " + fmt_time(g.time_left) + "s   CLOSE CALLS: " + str(g.close_calls), 112, 0x9cd8f8, small=True)
-        center_text("BEST SCORE: " + str(g.best_score), 128, 0xc0cad8, small=True)
+        center_text("FINAL SCORE: " + str(g.score), 72, 0xffe066)
+        center_text("EXAM PROGRESS: " + str(int(g.progress)) + "%", 94, 0xd8e2f0, small=True)
+        center_text("TIME LEFT: " + fmt_time(g.time_left) + "s   CLOSE CALLS: " + str(g.close_calls), 108, 0x9cd8f8, small=True)
+        if not HAS_CHALLENGE or not challenge_mode():
+            center_text("BEST SCORE: " + str(g.best_score), 124, 0xc0cad8, small=True)
 
         if g.won:
-            rank = "VALEDICTORIAN PHANTOM" if g.score >= 2800 else ("HONOR ROLL NINJA" if g.score >= 2200 else "SNEAKY SCHOLAR")
+            rank = "VALEDICTORIAN PHANTOM" if g.score >= 4800 else ("HONOR ROLL NINJA" if g.score >= 3800 else "SNEAKY SCHOLAR")
             rcol = 0x70f098
         else:
             rank = "GRADE: F- (SEE ME AFTER CLASS)"
             rcol = 0xff6258
-        center_text(rank, 150, rcol, small=True)
+        center_text(rank, 144, rcol, small=True)
 
         if (not HAS_CHALLENGE or not challenge_mode()) and (t() - g.over_t > 0.6):
             if int(t() * 2.5) % 2 == 0:
-                center_text("CLICK OR SPACE TO RETRY EXAM", 180, 0xffe066)
+                center_text("CLICK OR SPACE TO RETRY EXAM", 172, 0xffe066)
 
 
 def _draw():
     # Compute first-person seated camera (or dramatic busted zoom on Mr. Hawkeye!)
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         ang = math.sin(g.title_t * 0.45) * 0.25
         cam(ang * 1.4, 1.56, 0.38, 0.0, 1.42, -3.5, 62.0)

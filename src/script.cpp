@@ -17,10 +17,53 @@
 #include "pocketpy.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <cstdlib>
 
 namespace {
+std::string findLibFile(const std::string& rel) {
+    namespace fs = std::filesystem;
+    const char* appDir = GetApplicationDirectory();
+    fs::path exe = appDir ? fs::path(appDir) : fs::path();
+    fs::path candidates[] = {
+        fs::path("..") / ".." / "lib" / rel,
+        fs::path("..") / "lib" / rel,
+        fs::path("lib") / rel,
+        exe / "lib" / rel,
+        exe / ".." / "lib" / rel,
+        exe / ".." / ".." / "lib" / rel,
+    };
+    for (const auto& p : candidates) {
+        std::error_code ec;
+        if (!p.empty() && fs::exists(p, ec) && fs::is_regular_file(p, ec))
+            return p.string();
+    }
+    return {};
+}
+
+char* pyxImportFile(const char* path, int* data_size) {
+    auto readFile = [&](const std::string& p) -> char* {
+        FILE* f = std::fopen(p.c_str(), "rb");
+        if (!f) return nullptr;
+        std::fseek(f, 0, SEEK_END);
+        long size = std::ftell(f);
+        std::fseek(f, 0, SEEK_SET);
+        if (size < 0) { std::fclose(f); return nullptr; }
+        char* buf = (char*)std::malloc((size_t)size + 1);
+        if (!buf) { std::fclose(f); return nullptr; }
+        size = (long)std::fread(buf, 1, (size_t)size, f);
+        buf[size] = 0;
+        std::fclose(f);
+        if (data_size) *data_size = (int)size;
+        return buf;
+    };
+    if (char* local = readFile(path)) return local;
+    std::string libPath = findLibFile(path);
+    if (!libPath.empty()) return readFile(libPath);
+    return nullptr;
+}
+
 Renderer* R = nullptr;
 Map gameMap;
 std::unordered_map<std::string, PyxModel> pyxModels;
@@ -630,7 +673,12 @@ audio::Buffer getSound(const std::string& name, bool loop) {
     auto it = soundCache.find(key);
     if (it != soundCache.end()) return it->second;
     SoundDef s;
-    if (!s.load(soundPath(name))) return nullptr;
+    bool loaded = s.load(soundPath(name));
+    if (!loaded) {
+        std::string libSfx = findLibFile("sounds/" + name + ".txt");
+        if (!libSfx.empty()) loaded = s.load(libSfx);
+    }
+    if (!loaded) return nullptr;
     auto buf = std::make_shared<const std::vector<float>>(s.render(loop));
     soundCache[key] = buf;
     return buf;
@@ -1321,14 +1369,71 @@ bool f_image(int argc, py_StackRef argv) {
     RET_NONE();
 }
 
+int measureTextWidth(const std::string& s, bool small, int sc) {
+    int cw = (small ? 4 : ui::CW) * (sc < 1 ? 1 : sc);
+    int best = 0, cur = 0;
+    for (char ch : s) {
+        if (ch == '\n') { if (cur > best) best = cur; cur = 0; }
+        else cur += cw;
+    }
+    return cur > best ? cur : best;
+}
+
+bool f_text_width(int argc, py_StackRef argv) {
+    if (!py_str(py_arg(0))) return false;
+    std::string s = py_tostr(py_retval());
+    PY_CHECK_ARG_TYPE(1, tp_bool);
+    GETF(2, scaleF);
+    int sc = std::max(1, (int)std::lround(scaleF));
+    py_newint(py_retval(), measureTextWidth(s, py_tobool(py_arg(1)), sc));
+    return true;
+}
+
 bool f_text(int argc, py_StackRef argv) {
     // Accept any value; convert with str()
     if (!py_str(py_arg(0))) return false;
     std::string s = py_tostr(py_retval());
     GETF(1, x); GETF(2, y); GETC(3, c);
     PY_CHECK_ARG_TYPE(4, tp_bool);
-    R->text(s, (int)x, (int)y, c, py_tobool(py_arg(4)));
+    bool small = py_tobool(py_arg(4));
+    GETF(5, scaleF);
+    int sc = std::max(1, (int)std::lround(scaleF));
+    PY_CHECK_ARG_TYPE(6, tp_bool);
+    bool center = py_tobool(py_arg(6));
+    PY_CHECK_ARG_TYPE(7, tp_bool);
+    bool shadow = py_tobool(py_arg(7));
+    int ix = (int)std::lround(x);
+    int iy = (int)std::lround(y);
+    if (center) ix -= measureTextWidth(s, small, sc) / 2;
+    if (shadow) R->text(s, ix + sc, iy + sc, Color{8, 12, 20, 220}, small, sc);
+    R->text(s, ix, iy, c, small, sc);
     RET_NONE();
+}
+
+bool f_screen_ray(int argc, py_StackRef argv) {
+    GETF(0, sx); GETF(1, sy);
+    Ray ray = GetScreenToWorldRayEx({sx, sy}, R->camera, SCREEN_W, SCREEN_H);
+    py_Ref tup = py_newtuple(py_retval(), 6);
+    py_newfloat(&tup[0], ray.position.x);
+    py_newfloat(&tup[1], ray.position.y);
+    py_newfloat(&tup[2], ray.position.z);
+    py_newfloat(&tup[3], ray.direction.x);
+    py_newfloat(&tup[4], ray.direction.y);
+    py_newfloat(&tup[5], ray.direction.z);
+    return true;
+}
+
+bool f_world_to_screen(int argc, py_StackRef argv) {
+    GETF(0, x); GETF(1, y); GETF(2, z);
+    Vector3 fwd = Vector3Normalize(Vector3Subtract(R->camera.target, R->camera.position));
+    Vector3 rel = Vector3Subtract({x, y, z}, R->camera.position);
+    bool front = Vector3DotProduct(rel, fwd) > 0.01f;
+    Vector2 sc = GetWorldToScreenEx({x, y, z}, R->camera, SCREEN_W, SCREEN_H);
+    py_Ref tup = py_newtuple(py_retval(), 3);
+    py_newfloat(&tup[0], sc.x);
+    py_newfloat(&tup[1], sc.y);
+    py_newbool(&tup[2], front);
+    return true;
 }
 
 bool f_crisp_text(int argc, py_StackRef argv) {
@@ -1702,7 +1807,10 @@ void registerApi() {
     py_bind(m, "line(x1, y1, x2, y2, color=0xffffff, thick=1)", f_line);
     py_bind(m, "tri(x1, y1, x2, y2, x3, y3, color=0xffffff)", f_tri);
     py_bind(m, "image(tex, x, y, w=0, h=0, sx=0, sy=0, sw=0, sh=0, color=0xffffff)", f_image);
-    py_bind(m, "text(s, x=0, y=0, color=0xffffff, small=False)", f_text);
+    py_bind(m, "text(s, x=0, y=0, color=0xffffff, small=False, scale=1, center=False, shadow=False)", f_text);
+    py_bind(m, "text_width(s, small=False, scale=1)", f_text_width);
+    py_bind(m, "screen_ray(sx, sy)", f_screen_ray);
+    py_bind(m, "world_to_screen(x, y, z)", f_world_to_screen);
     py_bind(m, "crisp_text(s, x=0, y=0, color=0xffffff, size=8, center=False)", f_crisp_text);
     py_bind(m, "map_draw()", f_map_draw);
     py_bind(m, "_map_things_raw()", f_map_things_raw);
@@ -1713,6 +1821,7 @@ void registerApi() {
 }
 
 void captureError() {
+    ui::clearCrispText();
     char* msg = py_formatexc();
     lastError = msg ? msg : "unknown error";
     if (msg) py_free(msg);
@@ -1779,7 +1888,9 @@ bool load(const std::string& path) {
     if (gChallengeActive) seedRng(gChallengeSeed);
     else seedRng((uint64_t)(GetTime() * 1e6) ^ (uint64_t)std::rand());
     releaseMouse();
+    ui::clearCrispText();
     py_resetvm();
+    py_callbacks()->importfile = pyxImportFile;
     registerApi();
     if (!py_exec(PRELUDE, "<pyx prelude>", EXEC_MODE, py_getmodule("pyx"))) { captureError(); return false; }
     R->resetFrameState();

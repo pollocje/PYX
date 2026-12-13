@@ -63,6 +63,8 @@ set(PYX_SOURCES
   src/disc_case.cpp
   src/profile.cpp
   src/highscore.cpp
+  src/highscore_pc.cpp
+  src/hub2.cpp
   src/boot.cpp
   src/splash.cpp
 )

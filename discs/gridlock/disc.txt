@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-05
+verb UNJAM IT!
+tagline 2x2 downtown traffic signal survival.
+archetype tabletop

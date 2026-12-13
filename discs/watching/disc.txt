@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-04
+verb FIX IT!
+tagline Crack watches and fix broken gears
+archetype tabletop

@@ -1,5 +1,7 @@
 # COASTER
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 class Obj:
     pass
@@ -325,15 +327,15 @@ def trigger_lose(mode):
     g.held = None
     g.wiping = False
     g.shake = 0.35
-    g.score = g.drinks_ok * 100 + g.spills_wiped * 35 + int(g.timer) * 10
+    raw = g.drinks_ok * 100 + g.spills_wiped * 35 + int(g.timer) * 10
+    g.score = endurance_score(raw, 2000.0)
     if g.score > g.best:
         g.best = g.score
     if mode == "lose_anger":
         g.lose_reason = "JUMPED AT YOUR OWN PARTY"
-        detail = f"{g.drinks_ok} beers, {g.spills_wiped} wiped, {int(g.timer)}s"
     else:
         g.lose_reason = "MAHOGANY RUINED BY BEER SPILLS"
-        detail = f"{g.drinks_ok} beers, {g.spills_wiped} wiped, {int(g.timer)}s"
+    detail = fmt_detail(f"{g.drinks_ok}B {g.spills_wiped}W {int(g.timer)}S")
     if not g.submitted:
         g.submitted = True
         challenge_submit(g.score, detail)
@@ -567,15 +569,23 @@ def update_particles(dt_s):
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    setup_world()
-    add_drink_for_guest(0, -1.9, -1.5)
-    add_drink_for_guest(5, -1.6, 1.4)
-    add_drink_for_guest(2, 2.0, -1.3)
-    g.drinks[0].has_coaster = True
-    g.drinks[0].scored = True
-    add_spill(1.2, 0.9, 0.55, 0xc47e18, True)
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        g.state = "title"
+        start_play_now()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        setup_world()
+        add_drink_for_guest(0, -1.9, -1.5)
+        add_drink_for_guest(5, -1.6, 1.4)
+        add_drink_for_guest(2, 2.0, -1.3)
+        g.drinks[0].has_coaster = True
+        g.drinks[0].scored = True
+        add_spill(1.2, 0.9, 0.55, 0xc47e18, True)
 
 def _update():
     d = min(dt(), 0.05)
@@ -589,6 +599,16 @@ def _update():
     if g.state == "title":
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
             start_intro()
+        return
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
+    if g.state == "verb":
+        ui_verb_flash("COAST IT!", "COASTERS UNDER BEERS, WIPE SPILLS!", g.verb_t / 0.9)
         return
 
     if g.state == "intro":
@@ -825,6 +845,7 @@ def _update():
             )
         if g.cut_t >= 2.7 or (g.cut_t > 0.9 and (btnp(4) or mouse_btnp(0) or keyp("space"))):
             g.state = "over"
+            g.over_t = t()
         return
 
     if g.state == "lose_stain":
@@ -876,11 +897,13 @@ def _update():
 
         if g.cut_t >= 2.9 or (g.cut_t > 1.0 and (btnp(4) or mouse_btnp(0) or keyp("space"))):
             g.state = "over"
+            g.over_t = t()
         return
 
     if g.state == "over":
-        if btnp(4) or keyp("r") or keyp("space") or mouse_btnp(0):
-            start_intro()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_intro()
 
 def draw_dancing_person(gx, gz, shirt, skin, hair, phase, style, tm, anger_t=0.0, hype_t=0.0, reach=0.0, has_hat=False):
     # 128 BPM dance beat!
@@ -1171,6 +1194,10 @@ def _draw():
             ctext(f"BEST SCORE: {g.best}", 206, 0xffe07d, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("COAST IT!", "COASTERS UNDER BEERS, WIPE SPILLS!", g.verb_t / 0.9)
+        return
+
     if g.state == "intro":
         rect(0, 198, 320, 32, 0xb00e1018)
         if g.cut_t < 0.95:
@@ -1256,5 +1283,6 @@ def _draw():
         ctext(f"BEERS SAVED:  {g.drinks_ok} x 100 = {g.drinks_ok * 100}", 108, 0x99e0ff, small=True)
         ctext(f"SPILLS WIPED: {g.spills_wiped} x 35 = {g.spills_wiped * 35}", 120, 0x80f8ff, small=True)
         ctext(f"SURVIVED:     {int(g.timer)}S x 10 = {int(g.timer) * 10}", 132, 0x99e0ff, small=True)
-        ctext(f"BEST SCORE:   {g.best}", 150, 0x7df78a, small=True)
-        ctext("CLICK, SPACE, OR R TO HOST AGAIN", 178, 0xd0d8ea, small=True)
+        if not challenge_mode():
+            ctext(f"BEST SCORE:   {g.best}", 150, 0x7df78a, small=True)
+            ctext("CLICK, SPACE, OR R TO HOST AGAIN", 178, 0xd0d8ea, small=True)

@@ -2,6 +2,7 @@
 # Steer a loon's head with the mouse; the neck and body flop along behind it.
 # Dive for food, number go up. Buy upgrades, call other loons to fish with you.
 import math
+from pyx_ui import ui_title, ui_text, ui_ctext
 
 TEST = None  # e.g. ("auto",), ("points", 5000), ("panel", 5000, tab), ("call", 3), ("dive", lv), ("eco", lv, steps)
 
@@ -1832,7 +1833,7 @@ def draw_world_text():
 
 
 def draw_hud():
-    crisp_text(fmt(g.points), 6, 3, 0xffffff, 16)
+    ui_text(fmt(g.points), 6, 3, 0xffffff, scale=2)
     if g.cy > 4:
         m = max(0, int((g.loon.py[0] - WATER) / 12))
         text(str(m) + " M DOWN", 7, 30, 0x9fd8ff, True)
@@ -1873,7 +1874,7 @@ def draw_hud():
     else:
         text("SPACE / RIGHT CLICK: LOON CALL", 6, 230, 0xffffff, True)
     if g.frenzy > 0:
-        crisp_text("FRENZY x2  " + str(int(g.frenzy) + 1), 160, 24, 0xffe14d, 10, True)
+        ui_ctext("FRENZY x2  " + str(int(g.frenzy) + 1), 24, 0xffe14d, cx=160)
 
 
 def draw_panel():
@@ -1923,8 +1924,8 @@ def draw_panel():
 
 def draw_title():
     rect(0, 0, W, H, 0x30000000)
-    crisp_text("LOON GAME", 160, 74, 0xffffff, 34, True)
-    crisp_text("dive. eat. number go up.", 160, 112, 0xe8fbff, 9, True)
+    ui_title("LOON GAME", 74, 0xffffff)
+    ui_ctext("dive. eat. number go up.", 110, 0xe8fbff, cx=160)
     for name, x, y, w, h in title_buttons():
         hov = x <= g.mx < x + w and y <= g.my < y + h
         label = name
@@ -1932,9 +1933,9 @@ def draw_title():
             label = "SURE? CLICK AGAIN"
         rect(x + 1, y + 1, w, h, 0x60000000)
         rect(x, y, w, h, 0xffd94a if hov else 0xffffff)
-        crisp_text(label, x + w / 2, y + 3, 0x1a3550, 9, True)
+        ui_ctext(label, y + (h - 7) // 2, 0x1a3550, cx=int(x + w / 2), small=True, shadow=False)
     if g.save and g.save.get("total", 0) > 0:
-        crisp_text(fmt(g.save.get("points", 0)) + " points saved", 160, 196, 0xd8f4ff, 8, True)
+        ui_ctext(fmt(g.save.get("points", 0)) + " points saved", 196, 0xd8f4ff, cx=160, small=True)
 
 
 def _draw():

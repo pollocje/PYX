@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-06
+verb CHEAT!
+tagline Copy classmates' tests without getting caught.
+archetype fps

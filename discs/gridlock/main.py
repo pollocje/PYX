@@ -4,6 +4,8 @@
 #   SPACE / Z:      Flip its traffic light (E/W <-> N/S)
 #   Sync green waves, escort ambulances & buses, don't back up 5 cars off-screen!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 SCREEN_W = 320
 SCREEN_H = 240
@@ -306,7 +308,7 @@ def build_network():
 
 
 def reset_game(mode="play"):
-    if mode == "play" and challenge_mode():
+    if mode in ("play", "verb") and challenge_mode():
         seed_rnd(challenge_seed())
     clear_fx()
     build_network()
@@ -843,10 +845,10 @@ def trigger_gameover(seg):
         g.best_cleared = g.cleared
     if challenge_mode():
         raw = g.sim_time * 12.0 + g.cleared * 8.0
-        sc = int(round(5800.0 * (1.0 - math.exp(-raw / 5200.0))))
+        sc = endurance_score(raw, 5200)
         mins = int(g.sim_time) // 60
         secs = int(g.sim_time) % 60
-        detail = str(mins) + ":" + ("0" + str(secs) if secs < 10 else str(secs)) + " " + str(g.cleared) + "C"
+        detail = fmt_detail(str(mins) + ":" + ("0" + str(secs) if secs < 10 else str(secs)) + " " + str(g.cleared) + "C")
         challenge_submit(sc, detail)
 
 
@@ -861,7 +863,12 @@ def update_demo_ai(d):
 
 def _init():
     g.trees = map_things("tree")
-    reset_game("title")
+    g.verb_t = 0.0
+    if challenge_mode():
+        reset_game("verb")
+        music("city_bgm", 0.34)
+    else:
+        reset_game("title")
 
 
 def _update():
@@ -875,6 +882,12 @@ def _update():
         g.banner_t -= d
     if g.shake > 0.0:
         g.shake = max(0.0, g.shake - d * 1.6)
+
+    if g.mode == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.mode = "play"
+        return
 
     if g.mode == "title":
         g.sim_time += d
@@ -1334,11 +1347,11 @@ def draw_gameover():
 
     draw_centered("SURVIVED:     " + fmt_time(g.sim_time), 98, 0xffe868)
     draw_centered("CARS CLEARED: " + str(g.cleared), 112, 0x78f4a0)
-    draw_centered("BEST TIME:    " + fmt_time(g.best_time), 126, 0x9ad4ff)
-
-    if g.new_best:
-        blink_b = (int(t() * 6.0) % 2) == 0
-        draw_centered("* NEW RECORD! *", 143, 0xffe850 if blink_b else 0xff9830)
+    if not challenge_mode():
+        draw_centered("BEST TIME:    " + fmt_time(g.best_time), 126, 0x9ad4ff)
+        if g.new_best:
+            blink_b = (int(t() * 6.0) % 2) == 0
+            draw_centered("* NEW RECORD! *", 143, 0xffe850 if blink_b else 0xff9830)
 
     if not challenge_mode() and g.fail_time > 0.75:
         blink = (int(t() * 3.5) % 2) == 0
@@ -1367,6 +1380,8 @@ def _draw():
 
     if g.mode == "title":
         draw_title()
+    elif g.mode == "verb":
+        ui_verb_flash("UNJAM IT!", "FLIP LIGHTS - KEEP TRAFFIC FLOWING!", g.verb_t / 0.9, 0xffe058)
     elif g.mode == "play":
         draw_hud(phase_name)
     elif g.mode == "gameover":

@@ -1,5 +1,7 @@
 # BENCH
 import math
+from pyx_ui import ui_title, ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -152,16 +154,19 @@ def start_run(skip_cut=False):
 
 def end_run(score, detail):
     g.state = "over"
-    g.score = int(score)
+    g.over_t = t()
+    g.score = quick_score(score / 3000.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def _init():
-    psx(0, 0)
+    psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
     g.round = 1
@@ -177,6 +182,10 @@ def _init():
     g.last_mx = mouse_x()
     seed_rnd(4219)
     generate_bench(1)
+    if challenge_mode():
+        start_run(True)
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def skip_cutscene():
     sfx("shift")
@@ -203,11 +212,17 @@ def advance_after_round():
         r3 = g.round_hits[2]
         tot = r1 + r2 + r3
         sfx("win")
-        end_run(g.score, f"R1:{r1} R2:{r2} R3:{r3} Total:{tot} barbs")
+        end_run(g.score, f"{tot} BARBS")
 
 def _update():
     d = min(dt(), 0.05)
     g.shake = max(0.0, g.shake - d * 2.6)
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "aim"
+        return
 
     if g.state == "title":
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
@@ -219,6 +234,14 @@ def _update():
         g.cut_t += d
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter") or g.cut_t >= 4.25:
             skip_cutscene()
+        return
+
+    if g.state == "verb":
+        cam(0.0, 3.35, 2.25, 0.0, -0.05, 0.05, fov=58)
+        draw_desert_env()
+        draw_bench(True, False)
+        draw_guy(0.0, 1.52, SEAT_Z, yaw=math.pi, sit_blend=1.0, brow_furrow=0.5, show_mosaic=False)
+        ui_verb_flash("SIT DOWN!", "AVOID THE CACTUS BARBS!", g.verb_t / 0.9, 0xffe860)
         return
 
     if g.state == "aim":
@@ -279,9 +302,10 @@ def _update():
         return
 
     if g.state == "over":
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            sfx("shift")
-            start_run(True)
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                sfx("shift")
+                start_run(True)
         return
 
 def draw_desert_env():
@@ -457,6 +481,12 @@ def _draw():
     fog(0x8bbde0, 15, 38)
     light(0.4, 0.85, 0.5, 0.44)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "aim"
+        return
+
     if g.state == "title":
         ang = t() * 0.38
         cx = math.sin(ang) * 4.2
@@ -469,7 +499,7 @@ def _draw():
         rect(40, 16, 240, 54, 0xc010141c)
         rect(40, 16, 240, 2, 0xffe860)
         rect(40, 68, 240, 2, 0xffe860)
-        crisp_text("BENCH", 160, 28, 0xffe860, size=18, center=True)
+        ui_title("BENCH", 24, 0xffe860)
         ctext("CACTUS SEAT SURVIVAL", 54, 0x80e888, small=True)
 
         if g.best > 0:
@@ -496,6 +526,14 @@ def _draw():
             ctext('"WELL... HERE GOES."', 220, 0xffffff)
         else:
             ctext("EYEBALL A SPARSE PATCH!", 220, 0xffe860)
+        return
+
+    if g.state == "verb":
+        cam(0.0, 3.35, 2.25, 0.0, -0.05, 0.05, fov=58)
+        draw_desert_env()
+        draw_bench(True, False)
+        draw_guy(0.0, 1.52, SEAT_Z, yaw=math.pi, sit_blend=1.0, brow_furrow=0.5, show_mosaic=False)
+        ui_verb_flash("SIT DOWN!", "AVOID THE CACTUS BARBS!", g.verb_t / 0.9, 0xffe860)
         return
 
     if g.state == "aim":
@@ -560,11 +598,11 @@ def _draw():
         tot = sum(g.round_hits) if g.round_hits else 0
         draw_guy(0.0, -0.94, 1.45, yaw=math.pi, sit_blend=0.0, brow_furrow=0.7, blush=1.0 if tot > 0 else 0.0)
 
-        rect(30, 30, 260, 174, 0xd810141c)
-        rect(30, 30, 260, 2, 0xffe860)
-        rect(30, 202, 260, 2, 0xffe860)
-        crisp_text("RUN COMPLETE", 160, 42, 0xffe860, size=12, center=True)
-        ctext(f"SCORE: {g.score} / 3000", 66, 0xffffff)
+        rect(30, 26, 260, 170, 0xd810141c)
+        rect(30, 26, 260, 2, 0xffe860)
+        rect(30, 194, 260, 2, 0xffe860)
+        ui_title("RUN DONE", 34, 0xffe860)
+        ctext(f"SCORE: {g.score} / 6000", 66, 0xffffff)
         ctext(f"BEST: {g.best}", 84, 0x80e888, small=True)
 
         r1 = g.round_hits[0] if len(g.round_hits) > 0 else 0
@@ -586,5 +624,5 @@ def _draw():
             rcol = 0xff5858
         ctext(rank, 130, rcol)
 
-        if int(t() * 2.5) % 2 == 0:
-            ctext("SPACE / R / CLICK: PLAY AGAIN", 174, 0xffe860, small=True)
+        if not challenge_mode() and int(t() * 2.5) % 2 == 0:
+            ctext("SPACE / R / CLICK: PLAY AGAIN", 172, 0xffe860, small=True)

@@ -4,3 +4,6 @@ simple true
 highscore true
 challenge_type quick
 created 2026-12-05
+verb SPOT IT!
+tagline Find the item from the wrong scene
+archetype tabletop

@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb KICK IT!
+tagline Three-on-three hips-down soccer for the first goal.
+archetype 3p

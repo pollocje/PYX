@@ -1,5 +1,7 @@
 # ITCH
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -270,16 +272,19 @@ def start_run():
 
 def end_run(won):
     g.state = "over"
+    g.over_t = t()
     g.won = won
     done = g.spot_idx
     if won:
-        g.score = 500 + int(g.tolerance * 6) + max(0, int((45.0 - g.elapsed) * 14))
-        detail = f"3/3 itches in {fmt1(g.elapsed)}s"
+        tol_f = clamp(g.tolerance / 100.0, 0.0, 1.0)
+        time_f = clamp((45.0 - g.elapsed) / 35.0, 0.0, 1.0)
+        g.score = quick_score(0.55 + 0.45 * (0.55 * tol_f + 0.45 * time_f))
+        detail = fmt_detail(f"3/3 IN {fmt1(g.elapsed)}S")
         sfx("win")
     else:
         cur = g.spots[g.spot_idx].relief if g.spot_idx < 3 else 0.0
-        g.score = done * 180 + int(cur * 120)
-        detail = f"{done}/3 itches ({fmt1(g.elapsed)}s)"
+        g.score = quick_score(clamp(((done + cur) / 3.0) * 0.48, 0.0, 0.48))
+        detail = fmt_detail(f"{done}/3 {fmt1(g.elapsed)}S")
         sfx("fail")
     if g.score > g.best:
         g.best = g.score
@@ -288,33 +293,40 @@ def end_run(won):
         challenge_submit(g.score, detail)
 
 def _init():
-    psx(0, 0)
-    g.state = "title"
-    g.submitted = False
-    g.score = 0
-    g.won = False
-    g.intro_t = 0.0
-    g.glared = False
-    g.step_cd = 0.0
-    g.elapsed = 0.0
-    g.tolerance = 100.0
-    g.spot_idx = 0
-    g.hx = 0.0
-    g.hy = 0.12
-    g.prev_mx = mouse_x()
-    g.prev_my = mouse_y()
-    g.scratching = False
-    g.shake = 0.0
-    g.wiggle = 0.0
-    g.marks = []
-    g.flakes = []
-    g.moles = []
-    g.spots = []
-    g.freckles = []
-    g.hairs = []
-    g.rashes = []
-    g.grime = []
-    make_street()
+    psx(1, 1)
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.score = 0
+        g.won = False
+        g.intro_t = 0.0
+        g.glared = False
+        g.step_cd = 0.0
+        g.elapsed = 0.0
+        g.tolerance = 100.0
+        g.spot_idx = 0
+        g.hx = 0.0
+        g.hy = 0.12
+        g.prev_mx = mouse_x()
+        g.prev_my = mouse_y()
+        g.scratching = False
+        g.shake = 0.0
+        g.wiggle = 0.0
+        g.marks = []
+        g.flakes = []
+        g.moles = []
+        g.spots = []
+        g.freckles = []
+        g.hairs = []
+        g.rashes = []
+        g.grime = []
+        make_street()
 
 def update_street(d):
     for p in g.peds:
@@ -484,6 +496,12 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "intro":
         g.intro_t += d
         update_street(d)
@@ -506,8 +524,9 @@ def _update():
         return
 
     if g.state == "over":
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                start_run()
         return
 
     update_play(d)
@@ -983,10 +1002,12 @@ def draw_over_ui():
         ctext("\"GET YOUR CLAWS OFF MY MOLES!!\"", 68, 0xffccd5, small=True)
 
     ctext(f"SCORE: {g.score}", 96, 0xffd166)
-    ctext(f"BEST: {g.best}", 114, 0xa8dadc)
+    if not challenge_mode():
+        ctext(f"BEST: {g.best}", 114, 0xa8dadc)
     done = 3 if g.won else g.spot_idx
     ctext(f"SPOTS: {done}/3   TIME: {fmt1(g.elapsed)}S", 136, 0xf4f1de, small=True)
-    ctext("PRESS SPACE, R, OR CLICK TO REPLAY", 174, 0x70e070, small=True)
+    if not challenge_mode():
+        ctext("PRESS SPACE, R, OR CLICK TO REPLAY", 174, 0x70e070, small=True)
 
 def _draw():
     if g.state == "title":
@@ -1041,7 +1062,9 @@ def _draw():
         return
 
     draw_back_scene()
-    if g.state == "play":
+    if g.state == "verb":
+        ui_verb_flash("SCRATCH!", "SOOTHE 3 ITCHES, AVOID MOLES!", g.verb_t / 0.9)
+    elif g.state == "play":
         draw_play_ui()
     else:
         draw_over_ui()

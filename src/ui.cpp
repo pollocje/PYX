@@ -20,37 +20,12 @@ struct CrispText {
     bool center;
 };
 std::vector<CrispText> gCrispQueue;
+}  // namespace
 
 const Font& crispFont() {
-    if (!gCrispFontLoaded) {
-        static const char* candidates[] = {
-            "C:/Windows/Fonts/segoeuib.ttf",
-            "C:/Windows/Fonts/segoeui.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-            "C:/Windows/Fonts/arial.ttf",
-            "/System/Library/Fonts/Helvetica.ttc",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        };
-        for (const char* path : candidates) {
-            if (FileExists(path)) {
-                gCrispFont = LoadFontEx(path, 36, nullptr, 95);
-                if (gCrispFont.texture.id != 0) {
-                    SetTextureFilter(gCrispFont.texture, TEXTURE_FILTER_BILINEAR);
-                    gCrispFontLoaded = true;
-                    break;
-                }
-            }
-        }
-        if (!gCrispFontLoaded) {
-            gCrispFont = LoadFontFromMemory(".ttf", PROGGYCLEAN_TTF, (int)PROGGYCLEAN_TTF_SIZE, 26, nullptr, 95);
-            if (gCrispFont.texture.id != 0) {
-                SetTextureFilter(gCrispFont.texture, TEXTURE_FILTER_BILINEAR);
-                gCrispFontLoaded = true;
-            }
-        }
-    }
-    return gCrispFontLoaded ? gCrispFont : font();
-}
+    // Use the authentic pixel-snapped ProggyClean font at exact integer multiples of 13px
+    // so text is both 100% readable at native resolution AND matches PYX's retro pixel style!
+    return font();
 }
 
 // ProggyClean is designed as a pixel font at exactly 13px: rasterize it there and snap every
@@ -110,25 +85,33 @@ void queueCrispText(const std::string& s, float x, float y, float size, Color c,
     gCrispQueue.push_back({s, x, y, size, c, center});
 }
 
+void clearCrispText() {
+    gCrispQueue.clear();
+}
+
 void present(const Texture2D& tex, int w, int h) {
     Layout l = layout(w, h);
     BeginDrawing();
     ClearBackground(BLACK);
-    DrawTexturePro(tex, {0, 0, (float)w, -(float)h},
+    DrawTexturePro(tex, {0, 0, (float)tex.width, -(float)tex.height},
                    {(float)l.x, (float)l.y, (float)(w * l.scale), (float)(h * l.scale)}, {0, 0}, 0, WHITE);
     if (!gCrispQueue.empty()) {
         const Font& cf = crispFont();
         for (const auto& ct : gCrispQueue) {
-            float fs = std::max(8.0f, ct.size * l.scale);
-            float spacing = std::max(0.5f, l.scale * 0.35f);
+            // Snap ProggyClean to exact integer multiples of FONT_SIZE (13px) for razor-sharp retro pixels
+            int mult = std::max(1, (int)std::round((ct.size * l.scale) / (float)FONT_SIZE));
+            float fs = (float)(FONT_SIZE * mult);
+            float spacing = 0.0f;
             float px = l.x + ct.x * l.scale;
             float py = l.y + ct.y * l.scale;
             if (ct.center) {
                 Vector2 m = MeasureTextEx(cf, ct.text.c_str(), fs, spacing);
                 px -= m.x * 0.5f;
             }
-            float sh = std::max(1.0f, l.scale * 0.45f);
-            DrawTextEx(cf, ct.text.c_str(), {px + sh, py + sh}, fs, spacing, Color{6, 8, 14, 215});
+            px = std::floor(px + 0.5f);
+            py = std::floor(py + 0.5f);
+            float sh = (float)mult;
+            DrawTextEx(cf, ct.text.c_str(), {px + sh, py + sh}, fs, spacing, Color{5, 8, 14, 235});
             DrawTextEx(cf, ct.text.c_str(), {px, py}, fs, spacing, ct.color);
         }
         gCrispQueue.clear();

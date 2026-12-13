@@ -4,3 +4,6 @@ simple true
 highscore true
 challenge_type quick
 created 2026-12-06
+verb SCOOP IT!
+tagline Sort 30 foods spoon or fork
+archetype tabletop

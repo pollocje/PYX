@@ -3,3 +3,6 @@ creator venty
 highscore true
 challenge_type endurance
 created 2026-12-04
+verb HACK IT!
+tagline Sneak, hack terminals, evade guards
+archetype 3p

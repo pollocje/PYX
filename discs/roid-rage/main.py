@@ -1,5 +1,8 @@
 # ROID RAGE
 import math
+from pyx_ui import ui_verb_flash, ui_text, ui_rtext
+from pyx_score import quick_score, fmt_detail
+from pyx_char import draw_face
 
 class Obj:
     pass
@@ -90,16 +93,18 @@ def start_run():
     g.state = "intro"
     g.submitted = False
     g.score = 0
+    g.over_t = 0.0
     sfx("pump", 0.7)
 
-def end_run(score, detail):
+def end_run(raw_score, detail):
     g.state = "over"
-    g.score = int(score)
+    g.over_t = t()
+    g.score = quick_score(raw_score / 1600.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def add_popup(txt, col):
     p = Obj()
@@ -154,7 +159,8 @@ def trigger_heart_explode():
     spawn_debris(g.rx, 1.4, 0xff90a8, 10, 0.9, "heart")
     wall_name = WALL_DEFS[g.next_wall][0] if g.next_wall < len(WALL_DEFS) else "FINISH"
     score = g.walls_broken * 150
-    end_run(score, f"{g.walls_broken}/8 OVERDOSE AT {wall_name}")
+    short_wall = wall_name[:4]
+    end_run(score, f"{g.walls_broken}/8 OD {short_wall}")
 
 def trigger_splat(w):
     g.fail_kind = "splat"
@@ -164,7 +170,8 @@ def trigger_splat(w):
     sfx("splat", 1.0)
     add_popup("TOO WEAK!", 0xff5a5a)
     score = g.walls_broken * 150
-    end_run(score, f"{g.walls_broken}/8 SPLAT AT {w.name}")
+    short_w = w.name[:8]
+    end_run(score, f"{g.walls_broken}/8 {short_w}")
 
 def trigger_smash(w):
     w.broken = True
@@ -183,7 +190,7 @@ def trigger_smash(w):
         wasted = max(0, g.doses - 11)
         bonus = max(0, 400 - wasted * 60)
         score = g.walls_broken * 150 + bonus
-        end_run(score, f"8/8 DIAMOND ({g.doses} DOSES)")
+        end_run(score, f"8/8 {g.doses} DOSE")
 
 def update_particles(d):
     alive_d = []
@@ -223,9 +230,16 @@ def update_particles(d):
 def _init():
     psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
     reset_scene()
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+        g.run_speed = 3.5
 
 def _update():
     d = min(dt(), 0.05)
@@ -238,6 +252,15 @@ def _update():
         g.bag_x = lerp(g.bag_x, -0.55, d * 8.0)
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
             start_run()
+        return
+
+    if g.state == "verb":
+        g.verb_t += d
+        g.run_phase += d * 12.5
+        g.bag_x = lerp(g.bag_x, g.rx - 0.55, d * 10.0)
+        if g.verb_t >= 0.9:
+            g.state = "play"
+            g.run_speed = 3.5
         return
 
     if g.state == "intro":
@@ -263,8 +286,13 @@ def _update():
         else:
             g.run_phase += d * 3.0
         g.bag_x = lerp(g.bag_x, g.rx - 0.55, d * 8.0)
-        if g.over_timer > 0.45 and (btnp(4) or mouse_btnp(0) or keyp("space") or keyp("r") or keyp("enter")):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("r") or keyp("enter"):
+                start_run()
+        return
+
+    if not challenge_mode() and keyp("r"):
+        start_run()
         return
 
     # Play state
@@ -562,22 +590,28 @@ def draw_runner_and_iv():
             tube(pec_x + pec_r * 0.35, pec_y - 0.04, -chest_d * 0.22, chest_x + chest_w * 0.36, chest_y + torso_h * 0.24, -chest_d * 0.06, vr, vcol)
             tube(pec_x + pec_r * 0.35, pec_y - 0.04, chest_d * 0.22, chest_x + chest_w * 0.36, chest_y + torso_h * 0.24, chest_d * 0.06, vr, vcol)
 
-    # Thick Muscular Neck & Fierce Head
+    # Thick Muscular Neck & Expressive Phase-4 Head
     shoulder_y = chest_y + torso_h * 0.26
     cyl(chest_x, shoulder_y - 0.04, 0.0, neck_r, 0.28, skin)
-    head_x = chest_x + sin_l * (torso_h * 0.30 + 0.16) + 0.05
-    head_y = chest_y + cos_l * (torso_h * 0.30 + 0.16) + 0.15
-    sphere(head_x, head_y, 0.0, 0.23 + m * 0.03, skin)
-    cube(head_x + 0.08, head_y - 0.09, 0.0, 0.22, 0.14, 0.24, skin)
-    cube(head_x + 0.17, head_y + 0.075, 0.0, 0.10, 0.05, 0.26, shade_skin, rz=-0.15)
-    cyl(head_x, head_y + 0.10, 0.0, 0.24 + m * 0.03, 0.08, 0xff3658)
-    eye_r = 0.036 + 0.018 * pulse * stress_frac
-    sphere(head_x + 0.20, head_y + 0.03, -0.08, eye_r, 0xffffff)
-    sphere(head_x + 0.20, head_y + 0.03, 0.08, eye_r, 0xffffff)
-    sphere(head_x + 0.225, head_y + 0.03, -0.08, 0.018, 0x101420)
-    sphere(head_x + 0.225, head_y + 0.03, 0.08, 0.018, 0x101420)
-    if m > 0.15 or g.pump_flash > 0.0:
-        cube(head_x + 0.19, head_y - 0.08, 0.0, 0.05, 0.055, 0.14, 0xffffff)
+    head_sc = lerp(0.68, 0.94, m) * (1.0 + g.pump_flash * 0.14)
+    head_x = chest_x + sin_l * (torso_h * 0.32 + 0.24 * head_sc) + 0.06
+    head_y = chest_y + cos_l * (torso_h * 0.32 + 0.24 * head_sc) + 0.18 * head_sc
+    face_expr = "happy" if g.won else ("shock" if g.fail_kind == "splat" else "strain")
+    face_yaw = 22.0 if g.won else 74.0
+    face_flush = clamp(m * 0.65 + stress_frac * 0.55 + g.pump_flash * 0.6, 0.0, 1.0)
+    draw_face(
+        head_x, head_y, 0.0,
+        yaw=face_yaw,
+        scale=head_sc,
+        style="organic",
+        expr=face_expr,
+        skin=0xf0be97,
+        hair=0x2c1c16,
+        hair_style="tuft",
+        flush=face_flush,
+        look_x=0.35 if not g.won else 0.0,
+    )
+    cyl(head_x - 0.02 * head_sc, head_y + 0.21 * head_sc, 0.0, 0.365 * head_sc, 0.07 * head_sc, 0xff3658)
 
     draw_runner_arms(chest_x, shoulder_y, chest_d, arm_r, m, stress_frac, pulse, skin, shade_skin)
 
@@ -603,8 +637,8 @@ def draw_hud():
         wall_label = f"WALL {g.next_wall + 1}/8: {wname}"
     else:
         wall_label = "ALL 8 WALLS CLEARED!"
-    crisp_text(wall_label, 6, 5, 0x88f7b0, 8, False)
-    crisp_text(f"SCORE {g.walls_broken * 150}", 252, 5, 0xffe478, 8, False)
+    ui_text(wall_label, 6, 5, 0x88f7b0, small=True)
+    ui_rtext(f"SCORE {quick_score((g.walls_broken * 150) / 1600.0)}", 314, 5, 0xffe478, small=True)
 
     # Heart stress red pulse vignette (purely visual/audio feedback, NO strength bar!)
     if g.state == "play" and g.heart_stress > 2.2:
@@ -659,6 +693,10 @@ def _draw():
         ctext("SPACE OR CLICK TO START", 207, 0xffffff, True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("PUMP IT!", "SMASH 8 WALLS - DON'T OVERDOSE!", g.verb_t / 0.9)
+        return
+
     if g.state == "intro":
         draw_hud()
         ctext("IV HOOKED UP! PUMP TO GROW!", 92, 0x55ff88, False)
@@ -689,4 +727,5 @@ def _draw():
         ctext(f"WALLS BROKEN: {g.walls_broken} / 8", 88, 0xe8eef8, True)
         ctext(f"SCORE: {g.score}", 104, 0xffe478, False)
         ctext(f"BEST: {g.best}", 122, 0xb8c8dc, True)
-        ctext("SPACE / CLICK / R TO PLAY AGAIN", 146, 0x55ff88, True)
+        if not challenge_mode():
+            ctext("SPACE / CLICK / R TO PLAY AGAIN", 146, 0x55ff88, True)

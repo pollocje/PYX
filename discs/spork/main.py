@@ -4,6 +4,8 @@
 #   Fork:  Right Arrow / D / Click Right
 # Clear all 30 foods without getting 3 strikes. Build streaks & move fast!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 MAX_STRIKES = 3
 
@@ -149,6 +151,11 @@ def _init():
     g.popups = []
     g.demo_idx = 0
     g.demo_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -202,6 +209,7 @@ def finish_run(won):
         # Speed bonus for fast clears (under 55s earns bonus, blazing <20s earns big bonus)
         g.speed_bonus = int(clamp((55.0 - g.elapsed) * 32.0, 0.0, 1400.0))
         g.score += g.speed_bonus
+        g.score = quick_score(g.score / 15350.0)
         if g.score > g.best_score:
             g.best_score = g.score
         if g.elapsed < g.best_time:
@@ -210,13 +218,14 @@ def finish_run(won):
         detail = str(g.correct) + "/30 " + fmt_time(g.elapsed) + "s"
     else:
         g.speed_bonus = 0
+        g.score = quick_score(g.score / 15350.0)
         if g.score > g.best_score:
             g.best_score = g.score
         sfx("lose", 0.82)
         detail = str(g.correct) + "/30 3 STRIKES"
 
     if challenge_mode():
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 
 def choose_utensil(choice):
@@ -283,6 +292,12 @@ def _update():
         if p[4] < p[5]:
             alive.append(p)
     g.popups = alive
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
 
     if g.state == "title":
         g.demo_t += d
@@ -829,6 +844,10 @@ def _draw():
     for p in g.popups:
         msg, px, py, col, age, life = p
         shadow_text(msg, int(px - len(msg) * 3.5), int(py), col)
+
+    if g.state == "verb":
+        ui_verb_flash("SCOOP IT!", "SPOON OR FORK?", g.verb_t / 0.9)
+        return
 
     # Title Overlay
     if g.state == "title":

@@ -1,6 +1,6 @@
 # PYX Architecture & Game Creation Guide
 
-PYX is a retro 320x240 fantasy console / mini-game engine built with **C++17**, **Raylib**, and an embedded **Python** scripting runtime. Games are self-contained folders called **discs** under `discs/`.
+PYX is a retro 320×240 PlayStation 1–style fantasy console / mini-game engine built with **C++17**, **Raylib**, and an embedded **PocketPy** scripting runtime. Games are self-contained folders called **discs** under `discs/`.
 
 ---
 
@@ -8,35 +8,27 @@ PYX is a retro 320x240 fantasy console / mini-game engine built with **C++17**, 
 
 - `src/` — C++ engine, editors, and runtime:
   - `main.cpp` — Application entry point, mode switching (`Editor`, `Game`, `Discs`, `Boot`, `Splash`, `Hub`), disc discovery (`findDiscs()`), and CLI flags (`--run`, `--shot`, `--hub`, `--discs`, etc.).
-  - `script.cpp` / `script.h` — Embedded Python interpreter and the `pyx` module bindings (3D models, map, physics, audio, particles, 2D/3D drawing, input, challenge/high-score API).
-  - `renderer.cpp` / `renderer.h` — 320x240 software/CRT-style renderer, camera, lighting, and 2D/3D draw primitives.
-  - `map.cpp` / `map.h` — Voxel/block map loader and renderer (`map.txt`).
-  - `model.cpp` / `model.h` — Procedural/voxel 3D model format (`models/*.txt`).
-  - `physics.cpp` / `physics.h` — AABB collision, raycasting, and ragdoll/physics helpers.
-  - `particles.cpp` / `particles.h` — Particle system (`particles/*.txt`).
-  - `sound.cpp` / `sound.h` & `audio.cpp` / `audio.h` — Retro synth sound effects (`sounds/*.txt`).
-  - `disc_case.cpp` / `disc_case.h` — 3D CD wallet UI for browsing and launching discs.
-  - `disc_meta.cpp` / `disc_meta.h` — Reads `disc.txt` metadata and `main.py` title, and generates/loads CD label textures.
-  - `highscore.cpp` / `highscore.h` — Tabletop hub (`HighScoreHub`), 3-game High Score Challenge, and `highscores.txt` persistence.
-  - `*_editor.cpp` — Built-in editors (code, map, model, paint, fx).
-- `discs/` — Each subdirectory is a playable game/disc.
+  - `script.cpp` / `script.h` — Embedded PocketPy interpreter, `pyx` API bindings (3D, map, physics, audio, particles, 2D/3D drawing, input, `screen_ray`, `world_to_screen`, challenge/high-score API), shared `lib/` import resolver, and `lib/sounds/` fallback loader.
+  - `renderer.cpp` / `renderer.h` — 320×240 PSX-style renderer (`psx(warp, wobble)`), camera, lighting, fog, and 2D/3D draw primitives (`text` with integer `scale`, `center`, `shadow`).
+  - `map.cpp` / `model.cpp` / `physics.cpp` / `particles.cpp` / `sound.cpp` / `audio.cpp` — World maps, procedural models (`models/*.txt`), rigid-body/ragdoll physics, particles, and synth audio.
+  - `disc_case.cpp` / `disc_meta.cpp` / `highscore.cpp` — 3D CD wallet UI, `disc.txt` metadata & label loader, and High Score Hub.
+- `lib/` — Shared Python Standard Library importable by every disc (`import pyx_ui`, `import pyx_loop`, `import pyx_char`, `import pyx_cam`, `import pyx_score`, `import pyx_phys`) + `lib/sounds/` fallback SFX.
+- `discs/` — Playable discs (`QUICK` high-score microgames & `REAL GAMES` larger projects).
 - `docs/GUIDE.md` — Detailed Python `pyx` API reference.
-- `tools/` — Helper scripts for building maps, models, and textures.
+- `tools/` — Scaffolding (`new_disc.py`), linting (`validate_discs.py`), and shared disc art (`disc_art_lib.py`).
 
 ---
 
 ## Disc Structure
 
-A disc is a folder `discs/<name>/` containing at minimum `main.py`:
-
-```
-discs/<name>/
-  disc.txt          # Metadata (creator, highscore eligibility, challenge_type)
-  main.py           # Game logic (first line `# TITLE` sets display name)
+```text
+discs/<slug>/
+  disc.txt          # Metadata (creator, highscore, challenge_type, verb, tagline, created)
+  main.py           # Game logic (line 1 `# DISPLAY TITLE` <= 24 chars)
+  textures/disc.png # Required 64x64 pixel-art CD label
   map.txt           # Optional 3D world map
   models/           # Optional .txt 3D models
-  textures/         # Optional .png textures (e.g. disc.png for custom CD label)
-  sounds/           # Optional .txt synth sound effects
+  sounds/           # Optional .txt synth SFX (falls back to lib/sounds/*.txt)
   particles/        # Optional .txt particle presets
 ```
 
@@ -45,40 +37,36 @@ discs/<name>/
 # PYX disc metadata
 creator dingle
 highscore true
-challenge_type quick   # quick | endurance | simple (optional)
+challenge_type quick   # quick | endurance
+archetype tabletop     # fps | 3p | side | tabletop
+verb BLOW IT!          # WarioWare verb flash in challenge_mode()
+tagline Short back-of-box blurb for Hub 2.0
+created 2026-12-11
 ```
 
 ---
 
-## How to Make a New Game
+## How to Make a New Standardized Game
 
-1. **Create the disc folder**:
-   Create `discs/<your_game>/` with `disc.txt` and `main.py`.
-   Put `# YOUR GAME TITLE` on line 1 of `main.py` (up to 24 chars) so the disc case and hub display a clean title.
-
-2. **Implement `main.py` lifecycle**:
-   The engine calls these top-level Python functions if defined:
-   - `init()` — Called once when the disc boots. Load models, sounds, map, and initialize state.
-   - `update(dt)` — Called every frame with delta time `dt` (seconds). Handle input, physics, and game logic.
-   - `draw()` — Called every frame to render 3D/2D visuals and HUD.
-
-3. **Use the `pyx` Python module**:
-   Import `pyx` in `main.py`. Common APIs include:
-   - **Input**: `pyx.key_down(...)`, `pyx.key_pressed(...)`, `pyx.mouse_delta()`, `pyx.mouse_pressed(...)`
-   - **3D / Camera**: `pyx.camera(pos, target, fov)`, `pyx.load_model(path)`, `pyx.draw_model(...)`, `pyx.load_map(path)`
-   - **2D / HUD**: `pyx.text(x, y, str, color)`, `pyx.rect(...)`, `pyx.clear(color)`
-   - **Audio / FX**: `pyx.load_sound(path)`, `pyx.play_sound(id)`, `pyx.spawn_particles(...)`
-   See `docs/GUIDE.md` for the full `pyx` API.
-
-4. **High Score Challenge Integration** (optional):
-   If your game supports High Score mode (`highscore true` in `disc.txt`):
-   - Check `pyx.is_challenge()` to see if running inside a 3-game High Score Challenge.
-   - Use `pyx.challenge_seed()` for deterministic RNG if needed.
-   - Call `pyx.submit_score(score, detail)` when the run finishes (e.g., `pyx.submit_score(1250, "12 HITS")`).
-
-5. **Build & Run**:
+1. **Scaffold a new disc**:
    ```powershell
-   cmake --build build --config Release
-   .\build\PYX.exe discs/<your_game> --run
+   python tools/new_disc.py my-game --title "MY GAME" --archetype tabletop --type quick --verb "DO IT!"
    ```
-   Press `Esc` in-game to return to the disc case, or `Tab` to toggle the built-in editor.
+   This creates `disc.txt`, a starter `textures/disc.png`, and `main.py` wired to `lib/pyx_*`.
+
+2. **Implement `_init()`, `_update()`, `_draw()`**:
+   All `pyx` globals are pre-imported automatically (`from pyx import *`). Use `lib/pyx_*` modules for standard scaffolding:
+   - **`pyx_loop.RunLoop`** — Canonical `title` → `verb` (0.9s WarioWare flash in `challenge_mode()`) → `play` → `over` state machine with `dt()` clamping, `challenge_seed()`, and `challenge_mode()` restart guards.
+   - **`pyx_ui`** — PSX-native 320×240 typography (`ui_title`, `ui_text`, `ui_ctext`, `ui_rtext`), `ui_topbar`, `ui_bar`, `ui_button`, `ui_hint_bar`, `ui_edge_flash`, `ui_title_screen`, `ui_game_over_modal`. Never use `crisp_text()` in gameplay discs.
+   - **`pyx_score`** — Universal `0..6,000` score normalization (`quick_score`, `endurance_score`) and `<= 12`-char uppercase `detail` formatting (`fmt_detail`).
+   - **`pyx_char`** — Parametric Tier-1 expressive faces (`draw_face`, `style="organic"` or `"voxel"`) and Tier-2 articulated full-body characters (`draw_person`).
+   - **`pyx_cam`** — Canonical `FPSCam`, `ThirdPersonCam`, `SideViewCam`, and `TabletopCam` (powered by engine `screen_ray()`).
+   - **`pyx_phys`** — Standard gravity (`20.0`) and arena helpers.
+
+3. **Validate & Run**:
+   ```powershell
+   python tools/validate_discs.py discs/my-game
+   cmake --build build --config Release
+   .\build\PYX.exe discs/my-game --run
+   ```
+   Press `Ctrl+Q` in-game to quit back to the editor/hub, or `Ctrl+R` to restart.

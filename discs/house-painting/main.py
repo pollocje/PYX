@@ -3,6 +3,8 @@
 #   Phase 1 (Hammer):  Click or SPACE when cursor hits the GREEN center zone
 #   Phase 2 (Level):   A/D, Arrows, or Mouse Drag to balance inside GREEN for 2.0s
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 TIME_LIMIT = 35.0
 HOLD_TARGET = 2.0
@@ -199,7 +201,12 @@ def reset_run_vars():
 def _init():
     stop_sounds()
     g.state = "title"
+    g.verb_t = 0.0
     reset_run_vars()
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -258,15 +265,17 @@ def strike_nail():
 
 
 def finish_run(won):
+    if g.state == "over":
+        return
     g.state = "over"
     g.won = won
     g.over_t = t()
     if won:
         g.avg_err = g.hold_err_sum / max(0.01, g.hold_time_sum)
-        g.speed_bonus = int(clamp((30.0 - g.elapsed) * 52.0, 0.0, 1400.0))
-        g.nail_bonus = int(clamp(300.0 - abs(g.nail_bend) * 12.0, 0.0, 300.0))
-        g.acc_bonus = int(clamp(600.0 - g.avg_err * 210.0, 100.0, 600.0))
-        g.score = 1000 + g.speed_bonus + g.nail_bonus + g.acc_bonus
+        g.speed_bonus = int(clamp((30.0 - g.elapsed) * 90.0, 0.0, 2400.0))
+        g.nail_bonus = int(clamp(600.0 - abs(g.nail_bend) * 24.0, 0.0, 600.0))
+        g.acc_bonus = int(clamp(1200.0 - g.avg_err * 420.0, 200.0, 1200.0))
+        g.score = int(clamp(1800 + g.speed_bonus + g.nail_bonus + g.acc_bonus, 0, 6000))
         if g.score > g.best_score:
             g.best_score = g.score
         if g.elapsed < g.best_time:
@@ -277,12 +286,12 @@ def finish_run(won):
         add_sparks(PIVOT_X + 50, PIVOT_Y + 42, 0x62f29c, 12)
         sfx("win", 0.92)
         if challenge_mode():
-            challenge_submit(g.score, fmt_time(g.elapsed) + "s")
+            challenge_submit(g.score, fmt_detail(fmt_time(g.elapsed) + "S"))
     else:
-        g.score = int(g.nail_depth * 3.0 + (g.hold_t / HOLD_TARGET) * 400.0)
+        g.score = int(clamp(g.nail_depth * 6.0 + (g.hold_t / HOLD_TARGET) * 800.0, 0, 1600))
         sfx("fail", 0.85)
         if challenge_mode():
-            challenge_submit(g.score, "CROOKED!")
+            challenge_submit(g.score, fmt_detail("CROOKED!"))
 
 
 def _update():
@@ -311,6 +320,12 @@ def _update():
             alive_s.append(sp)
     g.sparks = alive_s
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         # Gentle idle sway of demo frame behind title
         g.angle = math.sin(t() * 1.6) * 9.0
@@ -319,7 +334,7 @@ def _update():
         return
 
     if g.state == "over":
-        if not challenge_mode() and t() - g.over_t > 0.5:
+        if not challenge_mode() and t() - g.over_t > 0.55:
             if btnp(4) or keyp("enter") or keyp("space") or keyp("r") or mouse_btnp(0):
                 start_game()
         return
@@ -666,6 +681,11 @@ def draw_hud():
     for p in g.popups:
         shadow_text(p[0], int(p[1] - len(p[0]) * 3.5), int(p[2]), p[3])
 
+    # Verb Flash Overlay
+    if g.state == "verb":
+        ui_verb_flash("PAINT IT!", "HAMMER STRAIGHT & LEVEL THE FRAME!", g.verb_t / 0.9, 0xffe058)
+        return
+
     # Title Overlay
     if g.state == "title":
         rect(0, 0, 320, 240, 0x90080e18)
@@ -687,9 +707,9 @@ def draw_hud():
     # Game Over / Win Overlay
     elif g.state == "over":
         rect(0, 0, 320, 240, 0xb2080d16)
-        rect(32, 30, 256, 176, 0xec101828)
+        rect(32, 30, 256, 172, 0xec101828)
         rect(32, 30, 256, 3, 0x62f29c if g.won else 0xff5a66)
-        rect(32, 204, 256, 2, 0x304868)
+        rect(32, 200, 256, 2, 0x304868)
         center_text("PERFECTLY LEVEL!" if g.won else "CROOKED PAINTING!", 42, 0x62f29c if g.won else 0xff5a66)
         center_text("SCORE: " + str(g.score), 68, 0xffe058)
         center_text("TIME: " + fmt_time(g.elapsed) + "s", 88, 0xffffff)

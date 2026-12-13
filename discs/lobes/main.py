@@ -4,6 +4,8 @@
 #   Release                  : Let lobe settle & measure against the ruler
 #   Click SUBMIT / Space     : Lock in measurement (complete 5 without snapping!)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 SCR_W = 320
 SCR_H = 240
@@ -655,6 +657,7 @@ def step_verlet(d, mx, my, m_speed):
 def _init():
     stop_sounds()
     g.state = "title"
+    g.verb_t = 0.0
     g.fx = []
     g.popups = []
     g.shake = 0.0
@@ -665,8 +668,13 @@ def _init():
     g.last_my = mouse_y()
     g.grace_t = 0.20
     g.over_t = 0.0
-    load_client(0)
-    music("bgm", 0.32)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        load_client(0)
+        music("bgm", 0.32)
 
 
 def start_game():
@@ -732,13 +740,14 @@ def finish_run(won):
     g.won = won
     g.over_t = t()
     music(None)
+    g.score = int(clamp(g.score, 0, 6000))
     if won:
         sfx("win", 0.88)
     if g.score > g.best_score:
         g.best_score = g.score
     if challenge_mode():
         detail = (str(g.clients_done) + "/5 LOBES") if won else ("SNAPPED @" + str(g.clients_done + 1))
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 
 def try_grab_lobe(mx, my):
@@ -800,6 +809,13 @@ def _update():
         if p[4] < p[5]:
             npop.append(p)
     g.popups = npop
+
+    if g.state == "verb":
+        step_verlet(d, mx, my, 0.0)
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
 
     if g.state == "title":
         if len(g.L) >= 4:
@@ -1247,6 +1263,10 @@ def draw_hand_cursor():
 def draw_hud():
     now = t()
 
+    if g.state == "verb":
+        ui_verb_flash("BALANCE!", "STRETCH TO TARGET LENGTH!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         rect(0, 0, 320, 240, 0x4c0c1018)
         rect(22, 18, 276, 66, 0xe8141c2a)
@@ -1288,17 +1308,17 @@ def draw_hud():
     # Game Over / Complete summary
     if g.state == "over":
         rect(0, 0, 320, 240, 0xaa080d16)
-        rect(20, 22, 280, 192, 0xee121a2a)
-        rect(20, 22, 280, 3, 0x62f29c if g.won else 0xff4858)
-        rect(20, 212, 280, 2, 0x304864)
+        rect(20, 20, 280, 180, 0xee121a2a)
+        rect(20, 20, 280, 3, 0x62f29c if g.won else 0xff4858)
+        rect(20, 198, 280, 2, 0x304864)
 
         if g.won:
-            center_text("SALON SHIFT COMPLETE!", 32, 0x62f29c)
+            center_text("SALON SHIFT COMPLETE!", 28, 0x62f29c)
         else:
-            center_text("LOBE SNAPPED!!", 32, 0xff5262)
+            center_text("LOBE SNAPPED!!", 28, 0xff5262)
 
-        center_text("TOTAL SCORE: " + str(g.score), 52, 0xffdf48)
-        y_row = 74
+        center_text("TOTAL SCORE: " + str(g.score), 48, 0xffdf48)
+        y_row = 68
         for h_name, tl, al, tw, aw, h_pts in g.history:
             row = h_name[:6] + " L:" + fmt_cm(al) + "/" + fmt_cm(tl) + " +" + str(h_pts)
             center_text(row, y_row, 0xd8e8f8, small=True)
@@ -1306,10 +1326,10 @@ def draw_hud():
         if not g.won:
             center_text(g.client[0] + ": SNAPPED!! (0 PTS)", y_row, 0xff6e78, small=True)
 
-        center_text("BEST: " + str(g.best_score), 162, 0xffdf48, small=True)
+        center_text("BEST: " + str(g.best_score), 156, 0xffdf48, small=True)
         if not challenge_mode():
             pulse = (int(now * 3.0) % 2) == 0
-            center_text("CLICK OR SPACE TO PLAY AGAIN", 182, 0x62f29c if pulse else 0x3ac272)
+            center_text("CLICK OR SPACE TO PLAY AGAIN", 174, 0x62f29c if pulse else 0x3ac272)
 
 
 def _draw():

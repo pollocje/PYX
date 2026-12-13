@@ -1,5 +1,7 @@
 # MECHANIC
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -114,6 +116,7 @@ def start_run():
     g.state = "inspect"
     g.submitted = False
     g.score = 0
+    g.over_t = 0.0
     g.car_idx = 0
     g.total_time = 0.0
     g.wrong_total = 0
@@ -127,16 +130,20 @@ def fmt1(v):
 
 def end_run():
     g.state = "over"
+    g.over_t = t()
+    g.score = quick_score(g.score / 6000.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        detail = f"3 cars in {fmt1(g.total_time)}s ({g.wrong_total} misses)"
+        detail = fmt_detail(f"3/3 {fmt1(g.total_time)}S {g.wrong_total}M")
         challenge_submit(g.score, detail)
 
 def _init():
     psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
     g.car_idx = 0
@@ -157,6 +164,10 @@ def _init():
     g.car_col = CAR_COLORS[0]
     g.issue_sec = 0
     g.issue_var = 0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def get_cam_goal():
     if g.peek < 0:
@@ -298,6 +309,11 @@ def _update():
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
             start_run()
         return
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "inspect"
+        return
     if g.state == "inspect":
         update_inspect(d)
         return
@@ -313,8 +329,9 @@ def _update():
         update_cutscene(d)
         return
     if g.state == "over":
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                start_run()
         return
 
 def draw_wheel(wx, wy, wz, col_tire=0x1b1e24, spin=0.0):
@@ -845,6 +862,16 @@ def _draw():
             ctext("CLICK OR PRESS SPACE TO START", 210, 0xfacc15, small=False)
         return
 
+    if g.state == "verb":
+        cls(0x06080e)
+        fog(0x06080e, 5.0, 15.0)
+        light(0.0, 0.85, 0.5, 0.35)
+        cam(g.cam_x, g.cam_y, g.cam_z, g.tgt_x, g.tgt_y, g.tgt_z, g.fov)
+        draw_garage(1.45, bay_open=0.0)
+        draw_car(0.0, 1.48, 0.0, g.car_col, spin=0.0, pitch=0.0, show_issue=True)
+        ui_verb_flash("FIX IT!", "FIND THE WEIRD ISSUE UNDER EACH CAR", g.verb_t / 0.9)
+        return
+
     if g.state == "inspect":
         draw_inspect_scene(tn)
         return
@@ -865,12 +892,12 @@ def _draw():
 
     if g.state == "over":
         cls(0x0c1322)
-        rect(24, 18, 272, 204, 0xe0162033)
+        rect(24, 18, 272, 182, 0xe0162033)
         ctext("SHIFT COMPLETE!", 28, 0xfacc15, small=False)
         ctext(f"FINAL SCORE: {g.score}", 52, 0x4ade80, small=False)
         ctext(f"BEST: {g.best}   TIME: {fmt1(g.total_time)}s   MISSES: {g.wrong_total}", 72, 0x94a3b8, small=True)
-        ctext("TODAY'S ABSURD REPAIRS:", 96, 0x38bdf8, small=True)
+        ctext("TODAY'S ABSURD REPAIRS:", 94, 0x38bdf8, small=True)
         for i in range(len(g.fixes)):
-            ctext(f"CAR {i+1}: {g.fixes[i]}", 112 + i * 16, 0xf8fafc, small=True)
-        if int(tn * 2.5) % 2 == 0:
-            ctext("SPACE / R TO PLAY AGAIN", 190, 0xfacc15, small=False)
+            ctext(f"CAR {i+1}: {g.fixes[i]}", 110 + i * 16, 0xf8fafc, small=True)
+        if not challenge_mode() and int(tn * 2.5) % 2 == 0:
+            ctext("SPACE / R / CLICK TO PLAY AGAIN", 178, 0xfacc15, small=False)

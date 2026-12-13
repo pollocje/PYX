@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb TIE IT!
+tagline Memorize weird feet and mold custom sneakers
+archetype tabletop

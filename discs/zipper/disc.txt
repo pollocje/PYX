@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb ZIP IT!
+tagline Thread the pin and zip without snagging
+archetype tabletop

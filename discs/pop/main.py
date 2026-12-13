@@ -1,5 +1,7 @@
 # POP
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 
 class Obj:
@@ -146,22 +148,28 @@ def start_run():
     g.state = "play"
     g.submitted = False
     g.score = 0
+    g.pct = 0
     g.timer = 0.0
+    g.over_t = 0.0
     g.over_delay = 0.0
     g.detail = ""
+    g.report_line = ""
     reset_play_vars()
 
 
-def end_run(score, detail):
+def end_run(norm_score, pct, detail, report_line=""):
     g.state = "over"
-    g.score = int(clamp(score, 0, 100))
-    g.detail = detail
-    g.over_delay = 0.45
+    g.over_t = t()
+    g.pct = int(clamp(pct, 0, 100))
+    g.score = quick_score(norm_score)
+    g.detail = fmt_detail(detail)
+    g.report_line = report_line if report_line else g.detail
+    g.over_delay = 0.55
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, g.detail)
     sfx("fanfare", 0.8)
 
 
@@ -225,14 +233,22 @@ def trigger_pop(sweet):
 
 
 def _init():
-    psx(0, 0)
+    psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
+    g.pct = 0
     g.timer = 0.0
     g.over_delay = 0.0
     g.detail = ""
+    g.report_line = ""
     reset_play_vars()
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def update_title(d):
@@ -259,7 +275,7 @@ def update_play(d):
     g.timer += d
 
     if g.timer >= 30.0:
-        end_run(0, "Timed out before popping")
+        end_run(0.0, 0, "TIMED OUT", "Timed out before popping")
         return
 
     # 1. Squeeze input: Space / Z / J / Left Mouse
@@ -426,19 +442,28 @@ def update_cutscene(d):
         total_val = 0.0
         for b in g.blobs:
             total_val += b.hit_val
-        pct = int(round((total_val / BLOB_COUNT) * 100.0))
+        norm_val = clamp(total_val / BLOB_COUNT, 0.0, 1.0)
+        pct = int(round(norm_val * 100.0))
         mode_tag = "SWEET SPOT" if g.sweet_pop else "MAX BLOWOUT"
+        short_tag = "SWT" if g.sweet_pop else "MAX"
         if g.eye_blocked and g.lid_blocks > 0:
-            detail = f"{g.lid_blocks} blocked by blink! ({mode_tag})"
+            detail = f"{g.eye_hits}/{BLOB_COUNT} BLINK"
+            report_line = f"{g.lid_blocks} blocked by blink! ({mode_tag})"
         else:
-            detail = f"{g.eye_hits}/{BLOB_COUNT} globs in eye ({mode_tag})"
-        end_run(pct, detail)
+            detail = f"{g.eye_hits}/{BLOB_COUNT} {short_tag}"
+            report_line = f"{g.eye_hits}/{BLOB_COUNT} globs in eye ({mode_tag})"
+        end_run(norm_val, pct, detail, report_line)
 
 
 def _update():
     d = min(dt(), 0.05)
     if g.state == "title":
         update_title(d)
+        return
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
         return
     if g.state == "play":
         update_play(d)
@@ -450,9 +475,9 @@ def _update():
         g.timer += d
         if g.over_delay > 0.0:
             g.over_delay = max(0.0, g.over_delay - d)
-            return
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                start_run()
 
 
 def draw_bathroom_bg():
@@ -919,7 +944,7 @@ def draw_play_hud(cx, cy, cz, fov):
     # Top HUD bar
     rect(0, 0, 320, 18, 0x980c1018)
     rem = max(0.0, 30.0 - g.timer)
-    text(f"BEST:{g.best}%", 6, 5, 0xf5d76e, small=True)
+    text(f"BEST:{g.best}", 6, 5, 0xf5d76e, small=True)
     text(f"TIME:{rem:.1f}s", 262, 5, 0xffffff if rem > 8.0 else 0xff6b6b, small=True)
     ctext("BLAST PUS INTO THE PUSHER'S EYE!", 5, 0xffc8d8, small=True)
 
@@ -1047,6 +1072,9 @@ def _draw():
         ctext("TIME YOUR RELEASE WHEN THEIR EYE IS OPEN!", 206, 0xfff059, small=True)
         ctext("PRESS SPACE OR CLICK TO START", 218, 0x62f584, small=False)
 
+    elif g.state == "verb":
+        ui_verb_flash("POP IT!", "SQUEEZE & SNIPE THE PUSHER'S EYE", g.verb_t / 0.9)
+
     elif g.state == "play":
         draw_play_hud(cx, cy, cz, fov)
 
@@ -1058,28 +1086,29 @@ def _draw():
         ctext(f"SLOW-MO SPLAT  |  EYE HITS: {g.eye_hits}/{BLOB_COUNT}", 225, 0x62f584 if g.eye_hits > 0 else 0xffffff, small=True)
 
     elif g.state == "over":
-        rect(30, 32, 260, 174, 0xd80c1018)
-        draw_box_outline(30, 32, 260, 174, 0xf5e064)
-        ctext("EYEWASH REPORT", 42, 0xff94a8, small=False)
-        ctext(f"{g.score}% PUS IN EYE", 66, 0xf7ee78, small=False)
+        rect(30, 26, 260, 170, 0xd80c1018)
+        draw_box_outline(30, 26, 260, 170, 0xf5e064)
+        ctext("EYEWASH REPORT", 36, 0xff94a8, small=False)
+        ctext(f"SCORE: {g.score} ({g.pct}% EYE)", 58, 0xf7ee78, small=False)
 
-        if g.score >= 90:
+        if g.pct >= 90:
             grade = "DIRECT CORNEA BULLSEYE!"
             gcol = 0x62f584
-        elif g.score >= 60:
+        elif g.pct >= 60:
             grade = "GNARLY PINK-EYE SPLASH!"
             gcol = 0xa8ff5a
-        elif g.score >= 25:
+        elif g.pct >= 25:
             grade = "EYELID & CHEEK SPLATTER"
             gcol = 0xffa63b
         else:
             grade = "TOTAL PUS WASTAGE"
             gcol = 0xff6b6b
 
-        ctext(grade, 90, gcol, small=True)
-        ctext(g.detail, 112, 0xd0dce8, small=True)
-        ctext(f"PUPIL BULLSEYES: {g.pupil_hits}   BEST: {g.best}%", 128, 0xf5d76e, small=True)
-        if g.over_delay <= 0.0:
-            ctext("SPACE / R / CLICK TO POP AGAIN", 168, 0x62f584, small=True)
-        else:
-            ctext("...", 168, 0x708090, small=True)
+        ctext(grade, 82, gcol, small=True)
+        ctext(g.report_line, 104, 0xd0dce8, small=True)
+        ctext(f"PUPIL BULLSEYES: {g.pupil_hits}   BEST: {g.best}", 122, 0xf5d76e, small=True)
+        if not challenge_mode():
+            if (t() - g.over_t) > 0.55:
+                ctext("SPACE / R / CLICK TO POP AGAIN", 164, 0x62f584, small=True)
+            else:
+                ctext("...", 164, 0x708090, small=True)

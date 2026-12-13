@@ -1,5 +1,8 @@
 # CLOTHES NINJA
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
+from pyx_char import draw_person
 
 class Obj:
     pass
@@ -437,6 +440,7 @@ def start_run():
     g.step_noise_cd = 1.0
     g.dodge_cd = 0.0
     g.creeping = False
+    g.moving = False
     g.walk_phase = 0.0
 
     # Start with Mom & Dad in opposite far corners so player has room to plan their first move
@@ -451,12 +455,13 @@ def start_run():
 
 def end_run(score, detail):
     g.state = "over"
-    g.score = int(score)
+    g.over_t = t()
+    g.score = endurance_score(score, 1000.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def trigger_caught(p, reason):
     if g.state != "play":
@@ -471,45 +476,53 @@ def trigger_caught(p, reason):
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    g.score = 0
-    g.bonus_pts = 0
-    g.timer = 0.0
-    g.close_calls = 0
-    g.switches = 0
-    g.clerk_spawned = False
-    g.event_kind = ""
-    g.event_t = 0.0
-    g.next_event_t = 18.0
-    g.banner = ""
-    g.banner_col = 0xffffff
-    g.banner_t = 0.0
-    g.catch_reason = ""
-    g.catch_t = 0.0
-    g.catcher = None
-    init_store()
-    g.px = 0.0
-    g.pz = 0.92
-    g.pyaw = 0.0
-    g.hide_rack = 0
-    g.last_rack = 0
-    g.giggle = 0.0
-    g.giggle_cd = 0.0
-    g.dash_t = 0.0
-    g.dash_cd = 0.0
-    g.dash_vx = 0.0
-    g.dash_vz = 0.0
-    g.step_noise_cd = 1.0
-    g.dodge_cd = 0.0
-    g.creeping = False
-    g.walk_phase = 0.0
-    mom = make_parent("MOM", "mom", -7.0, -3.2, 0xe63973, 0x252a40, 0x5c3317, 0xff75a0, 1.0)
-    dad = make_parent("DAD", "dad",  7.0,  4.2, 0x2a7fb8, 0xc9b082, 0x38261c, 0x64c8ff, 1.05)
-    pick_next_rack(mom, 1)
-    pick_next_rack(dad, 2)
-    g.parents = [mom, dad]
-    g.pulses = []
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    g.moving = False
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.score = 0
+        g.bonus_pts = 0
+        g.timer = 0.0
+        g.close_calls = 0
+        g.switches = 0
+        g.clerk_spawned = False
+        g.event_kind = ""
+        g.event_t = 0.0
+        g.next_event_t = 18.0
+        g.banner = ""
+        g.banner_col = 0xffffff
+        g.banner_t = 0.0
+        g.catch_reason = ""
+        g.catch_t = 0.0
+        g.catcher = None
+        init_store()
+        g.px = 0.0
+        g.pz = 0.92
+        g.pyaw = 0.0
+        g.hide_rack = 0
+        g.last_rack = 0
+        g.giggle = 0.0
+        g.giggle_cd = 0.0
+        g.dash_t = 0.0
+        g.dash_cd = 0.0
+        g.dash_vx = 0.0
+        g.dash_vz = 0.0
+        g.step_noise_cd = 1.0
+        g.dodge_cd = 0.0
+        g.creeping = False
+        g.walk_phase = 0.0
+        mom = make_parent("MOM", "mom", -7.0, -3.2, 0xe63973, 0x252a40, 0x5c3317, 0xff75a0, 1.0)
+        dad = make_parent("DAD", "dad",  7.0,  4.2, 0x2a7fb8, 0xc9b082, 0x38261c, 0x64c8ff, 1.05)
+        pick_next_rack(mom, 1)
+        pick_next_rack(dad, 2)
+        g.parents = [mom, dad]
+        g.pulses = []
 
 def update_parent_rays(p):
     p.rays = []
@@ -655,6 +668,7 @@ def update_player(d):
         alert_parents_at(g.px, g.pz, 5.8, "RUSTLE! PARENTS HEARD!", 0xffaa44)
 
     prev_hide = g.hide_rack
+    g.moving = (mag > 0.0 or g.dash_t > 0.0)
     if g.dash_t > 0.0:
         g.dash_t = max(0.0, g.dash_t - d)
         g.px += g.dash_vx * d
@@ -811,16 +825,23 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "caught_anim":
         g.catch_t -= d
         if g.catch_t <= 0.0:
-            detail = f"{int(g.timer)}s, {g.close_calls} dodges, {g.switches} switches"
+            detail = fmt_detail(f"{int(g.timer)}S {g.close_calls}DG {g.switches}SW")
             end_run(g.score, detail)
         return
 
     if g.state == "over":
-        if btnp(4) or keyp("r") or keyp("space") or mouse_btnp(0):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
         return
 
     # Play state
@@ -1028,8 +1049,9 @@ def draw_kid():
     if g.state == "title":
         return
     crouch = 0.66 if g.hide_rack >= 0 else (0.78 if g.creeping else 1.0)
-    bob = abs(math.sin(g.walk_phase)) * 0.06 if g.hide_rack < 0 else 0.0
+    sc = 0.62 * crouch
     x, z = g.px, g.pz
+    yaw_deg = math.degrees(math.pi * 0.5 - g.pyaw)
     ry = -g.pyaw + math.pi * 0.5
     fx = math.cos(g.pyaw)
     fz = math.sin(g.pyaw)
@@ -1038,20 +1060,27 @@ def draw_kid():
     ring_col = 0x55e68b if g.hide_rack >= 0 else 0xffe066
     cyl(x, 0.018, z, 0.30, 0.015, ring_col)
 
-    # Bright red sneakers & navy shorts
-    cube(x, 0.08 * crouch, z, 0.32, 0.14 * crouch, 0.24, 0xef476f, ry=ry)
-    cube(x, 0.24 * crouch, z, 0.28, 0.22 * crouch, 0.20, 0x24468c, ry=ry)
-    # Bright gold-orange ninja hoodie torso
-    cube(x, (0.50 + bob) * crouch, z, 0.38, 0.36 * crouch, 0.24, 0xffb703, ry=ry)
-    # Bright blue backpack on back (-forward)
-    cube(x - fx * 0.16, (0.52 + bob) * crouch, z - fz * 0.16, 0.28, 0.30 * crouch, 0.14, 0x3a86ff, ry=ry)
-    # Head + bright cyan ninja headband
-    hy = (0.84 + bob) * crouch
-    sphere(x, hy, z, 0.20, 0xf6c9a2)
-    cube(x, hy + 0.06, z, 0.40, 0.11, 0.40, 0x1b2234, ry=ry)
-    cube(x, hy + 0.07, z, 0.42, 0.06, 0.42, 0x00e5ff, ry=ry)
-    # Headband tail flutter on back of head
-    cube(x - fx * 0.24, hy + 0.02, z - fz * 0.24, 0.10, 0.06, 0.22, 0x00e5ff, ry=ry)
+    walk_amp = 0.0 if (g.hide_rack >= 0 or not g.moving) else (0.70 if g.creeping else 1.05)
+    expr = "shock" if (g.state == "caught_anim" or g.giggle > 0.82) else ("happy" if g.giggle > 0.55 else ("strain" if g.dash_t > 0.0 else "neutral"))
+    draw_person(
+        x, 0.02, z,
+        yaw=yaw_deg,
+        scale=sc,
+        walk_t=g.walk_phase,
+        walk_amp=walk_amp,
+        expr=expr,
+        skin=0xf6c9a2,
+        hair=0x1b2234,
+        hair_style="beanie",
+        shirt=0xffb703,
+        collar=0x00e5ff,
+        pants=0x24468c,
+        shoes=0xef476f,
+        flush=0.45 if g.giggle > 0.72 else 0.0,
+    )
+    # Bright blue backpack & cyan ninja headband tail
+    cube(x - fx * 0.16, 1.08 * sc, z - fz * 0.16, 0.26, 0.28 * crouch, 0.14, 0x3a86ff, ry=ry)
+    cube(x - fx * 0.22, 1.68 * sc, z - fz * 0.22, 0.08, 0.05, 0.18, 0x00e5ff, ry=ry)
 
     # Giggle warning bubbles above kid (even visible above rack!)
     if g.giggle > 0.48:
@@ -1084,43 +1113,53 @@ def draw_parent(p):
     # Role ring under feet
     cyl(p.x, 0.018, p.z, 0.36, 0.016, p.ring_col)
 
-    walk_bob = abs(math.sin(p.step_phase)) * 0.05
+    yaw_deg = math.degrees(math.pi * 0.5 - p.yaw)
     ry = -p.yaw + math.pi * 0.5
-    fx = math.cos(p.yaw)
-    fz = math.sin(p.yaw)
-    rx = -fz
-    rz = fx
+    rx = -math.sin(p.yaw)
+    rz = math.cos(p.yaw)
+    walk_amp = 0.0 if p.state in ("peek", "scan") else 0.95
+
+    if g.state == "caught_anim" and g.catcher is p:
+        expr, flush = "angry", 0.75
+    elif p.state == "peek":
+        expr = "angry" if p.rack_had_kid else "shock"
+        flush = 0.45
+    elif p.state == "investigate":
+        expr, flush = "shock", 0.25
+    else:
+        expr, flush = "neutral", 0.0
 
     if p.role == "mom":
-        # Mom: skirt/slacks, fitted coral cardigan, layered bob hair, handbag
-        cube(p.x, 0.32, p.z, 0.34, 0.64, 0.24, p.pants_col, ry=ry)
-        cube(p.x, 0.88 + walk_bob, p.z, 0.44, 0.52, 0.26, p.shirt_col, ry=ry)
+        sc = 0.86
+        draw_person(
+            p.x, 0.02, p.z,
+            yaw=yaw_deg, scale=sc, walk_t=p.step_phase, walk_amp=walk_amp,
+            expr=expr, skin=0xf5c8a4, hair=p.hair_col, hair_style="tuft",
+            shirt=p.shirt_col, collar=0xffd6e4, pants=p.pants_col, shoes=0x2a1c24,
+            flush=flush,
+        )
         # Handbag at right hip
-        cube(p.x + rx * 0.28, 0.62 + walk_bob, p.z + rz * 0.28, 0.12, 0.24, 0.22, 0xf4a261, ry=ry)
-        hy = 1.32 + walk_bob
-        sphere(p.x, hy, p.z, 0.21, 0xf5c8a4)
-        # Distinct voluminous hair + bun
-        cube(p.x, hy + 0.10, p.z, 0.44, 0.20, 0.42, p.hair_col, ry=ry)
-        sphere(p.x - fx * 0.18, hy + 0.10, p.z - fz * 0.18, 0.16, p.hair_col)
+        cube(p.x + rx * 0.28, 0.64, p.z + rz * 0.28, 0.12, 0.24, 0.22, 0xf4a261, ry=ry)
     elif p.role == "dad":
-        # Dad: taller & broader shoulders, polo collar, khaki trousers, glasses
-        cube(p.x, 0.36, p.z, 0.38, 0.72, 0.26, p.pants_col, ry=ry)
-        cube(p.x, 0.96 + walk_bob, p.z, 0.56, 0.56, 0.32, p.shirt_col, ry=ry)
-        cube(p.x, 1.24 + walk_bob, p.z, 0.32, 0.08, 0.26, 0xf0f4f8, ry=ry)
-        hy = 1.46 + walk_bob
-        sphere(p.x, hy, p.z, 0.22, 0xf2c29d)
-        cube(p.x, hy + 0.13, p.z, 0.42, 0.14, 0.40, p.hair_col, ry=ry)
-        # Glasses visor on front of face
-        cube(p.x + fx * 0.18, hy + 0.02, p.z + fz * 0.18, 0.30, 0.07, 0.06, 0x1b2030, ry=ry)
+        sc = 0.95
+        draw_person(
+            p.x, 0.02, p.z,
+            yaw=yaw_deg, scale=sc, walk_t=p.step_phase, walk_amp=walk_amp,
+            expr=expr, skin=0xf2c29d, hair=p.hair_col, hair_style="pomp",
+            shirt=p.shirt_col, collar=0xf0f4f8, pants=p.pants_col, shoes=0x3d2817,
+            flush=flush, glasses=True, mustache=True,
+        )
     else:
-        # Store Clerk: bright teal/orange vest & store cap
-        cube(p.x, 0.34, p.z, 0.34, 0.68, 0.24, p.pants_col, ry=ry)
-        cube(p.x, 0.92 + walk_bob, p.z, 0.48, 0.54, 0.28, p.shirt_col, ry=ry)
-        cube(p.x, 0.94 + walk_bob, p.z, 0.50, 0.42, 0.30, 0xf4a261, ry=ry)
-        hy = 1.38 + walk_bob
-        sphere(p.x, hy, p.z, 0.21, 0xf4c6a0)
-        cube(p.x, hy + 0.14, p.z, 0.42, 0.14, 0.42, 0xffe066, ry=ry)
-        cube(p.x + fx * 0.20, hy + 0.09, p.z + fz * 0.20, 0.34, 0.05, 0.22, 0xffe066, ry=ry)
+        sc = 0.90
+        draw_person(
+            p.x, 0.02, p.z,
+            yaw=yaw_deg, scale=sc, walk_t=p.step_phase, walk_amp=walk_amp,
+            expr=expr, skin=0xf4c6a0, hair=0xffe066, hair_style="cap",
+            shirt=0xf4a261, collar=p.shirt_col, pants=p.pants_col, shoes=0x1e2026,
+            flush=flush,
+        )
+
+    hy = sc * 1.66 + 0.16
 
     # Clear floating '!' or '?' alert icon above head
     if p.state == "peek":
@@ -1175,8 +1214,9 @@ def draw_hud():
         ctext(g.banner, 47, g.banner_col, small=True)
 
     # Bottom controls strip
-    rect(0, 224, 320, 16, 0xb0080a14)
-    ctext("WASD:RUN  SHIFT:CREEP  SPACE:DASH  KEEP SWITCHING RACKS!", 228, 0xc8d4e8, small=True)
+    if g.state == "play":
+        rect(0, 224, 320, 16, 0xb0080a14)
+        ctext("WASD:RUN  SHIFT:CREEP  SPACE:DASH  KEEP SWITCHING RACKS!", 228, 0xc8d4e8, small=True)
 
 def _draw():
     cls(0x1e2536)
@@ -1209,6 +1249,10 @@ def _draw():
         ctext("PRESS SPACE OR CLICK TO START", 164, 0xffe055)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("HIDE!", "DODGE MOM & DAD INSIDE RACKS!", g.verb_t / 0.9)
+        return
+
     draw_hud()
 
     if g.state == "caught_anim":
@@ -1218,6 +1262,10 @@ def _draw():
         rect(38, 52, 244, 134, 0xc80a0d18)
         ctext("BUSTED!", 64, 0xff5252)
         ctext(g.catch_reason, 84, 0xffb3b3, small=True)
-        ctext(f"SCORE: {g.score}   BEST: {g.best}", 104, 0xffe055)
+        if not challenge_mode():
+            ctext(f"SCORE: {g.score}   BEST: {g.best}", 104, 0xffe055)
+        else:
+            ctext(f"SCORE: {g.score}", 104, 0xffe055)
         ctext(f"TIME: {int(g.timer)}s   DODGES: {g.close_calls}   SWITCHES: {g.switches}", 124, 0xbcd0ea, small=True)
-        ctext("PRESS SPACE OR R TO PLAY AGAIN", 154, 0x7ef5a8)
+        if not challenge_mode():
+            ctext("PRESS SPACE OR R TO PLAY AGAIN", 154, 0x7ef5a8)

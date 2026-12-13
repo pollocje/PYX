@@ -3,6 +3,8 @@
 # ball up the board into the lit hole: 1, then 2, all the way to 12. Any other hole costs a ball.
 #   Left end:  W / S        Right end:  UP / DOWN  (or I / K)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 # ---------------------------------------------------------------- the board (world units, board face at z = 0)
 BW = 10.0           # board width; the rails stand just outside it
@@ -45,7 +47,7 @@ g.best = 0
 
 # ---------------------------------------------------------------- the layout: same board every game
 def make_layout():
-    seed = [20261206]
+    seed = [20261206]  # fixed_seed
 
     def r():  # a little LCG so the board never changes
         seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
@@ -134,7 +136,12 @@ def _init():
     g.lever = [0, 0]
     music("hum", 0.5)
     g.auto_t = 0.0
-    if challenge_mode() or AUTO:
+    if challenge_mode():
+        g.auto_t = 0.0
+        start()
+        g.state = "verb"
+        g.state_t = 0.0
+    elif AUTO:
         g.auto_t = 0.0
         start()
 
@@ -301,23 +308,30 @@ def sank(i):
 
 
 def finish():
+    g.score = endurance_score(g.score, 8500.0, clear_bonus=(200 if g.target > TARGETS else 0))
     g.best = max(g.best, g.score)
     if challenge_mode():
         if g.target > TARGETS:
-            challenge_submit(g.score, "ALL 12")
+            challenge_submit(g.score, fmt_detail("ALL 12"))
         else:
-            challenge_submit(g.score, "HOLE " + str(g.target))
+            challenge_submit(g.score, fmt_detail("HOLE " + str(g.target)))
 
 
 # ---------------------------------------------------------------- update
 def _update():
-    d = dt()
+    d = min(dt(), 0.05)
     g.state_t += d
     if g.msg_t > 0:
         g.msg_t -= d
     for f in g.flash:
         f[2] -= d
     g.flash = [f for f in g.flash if f[2] > 0]
+
+    if g.state == "verb":
+        if g.state_t >= 0.9:
+            g.state = "ready"
+            g.state_t = 0.0
+        return
 
     if g.state == "title":
         g.yl = Y_MIN + 1.2 + math.sin(t() * 0.7) * 1.2
@@ -327,7 +341,7 @@ def _update():
         return
 
     if g.state in ("over", "win"):
-        if not challenge_mode() and g.state_t > 1.0:
+        if not challenge_mode() and g.state_t > 0.55:
             if btnp(4) or keyp("enter") or keyp("r") or mouse_btnp(0):
                 start()
         return
@@ -464,7 +478,7 @@ def draw_bar():
 
 
 def draw_ball():
-    if g.state in ("title", "over", "win"):
+    if g.state in ("title", "verb", "over", "win"):
         return
     if g.state == "ready" and not g.ball_on:
         return
@@ -593,7 +607,7 @@ def _draw():
     if g.state == "title":
         want = 7.5
     want = max(5.2, min(TOP - 4.6, want))
-    g.cam_y += (want - g.cam_y) * min(1.0, dt() * 4)
+    g.cam_y += (want - g.cam_y) * min(1.0, min(dt(), 0.05) * 4)
     px, py, pz = cam_pos()
     tx, ty, tz = cam_look()
     cam(px, py, pz, tx, ty, tz, FOV)
@@ -607,17 +621,20 @@ def _draw():
     if g.state == "title":
         draw_title()
         return
+    if g.state == "verb":
+        ui_verb_flash("LIFT IT!", "ROLL INTO THE LIT HOLE!", g.state_t / 0.9)
+        return
     draw_minimap()
     draw_hud()
     if g.state == "over":
         rect(0, 80, 320, 64, 0xc0000000)
         text_c("GAME OVER", 88, 0xff6060)
         text_c("SCORE " + str(g.score) + "    REACHED HOLE " + str(g.target), 106, 0xffffff)
-        if not challenge_mode() and g.state_t > 1.0:
+        if not challenge_mode() and g.state_t > 0.55:
             text_c("SPACE TO PLAY AGAIN", 124, 0xc8d0e0)
     if g.state == "win":
         rect(0, 80, 320, 64, 0xc0000000)
         text_c("ALL TWELVE!", 88, 0x7ef0a0)
         text_c("SCORE " + str(g.score), 106, 0xffffff)
-        if not challenge_mode() and g.state_t > 1.0:
+        if not challenge_mode() and g.state_t > 0.55:
             text_c("SPACE TO PLAY AGAIN", 124, 0xc8d0e0)

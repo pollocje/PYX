@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb FIX IT!
+tagline Find the weird issue under each car
+archetype tabletop

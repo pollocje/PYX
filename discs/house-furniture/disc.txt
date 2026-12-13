@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-06
+verb MOVE IT!
+tagline Continuous 3D furniture-pushing puzzle escape.
+archetype 3p

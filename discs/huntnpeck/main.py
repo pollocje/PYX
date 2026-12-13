@@ -4,6 +4,8 @@
 # then hop to ENTER to submit the word before the red bar fills the screen!
 # Built by dingle
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 # ------------------------------------------------------------------ config
 CRT_SCALE = 1.12
@@ -323,10 +325,15 @@ def _init():
     g.popup_t = -10.0
     g.alarm_next = 0.0
     g.over_t = 0.0
+    g.verb_t = 0.0
     g.word_appear_t = t()
     g.title_hop_t = t() + 0.9
 
     music("bgm", 0.55)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -590,6 +597,13 @@ def _update():
             g.frog_anim = want
             g.frog_anim_t = t()
 
+    # ---------------- VERB FLASH STATE ----------------
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     # ---------------- TITLE STATE ----------------
     if g.state == "title":
         # Cute idle frog randomly hops around the keyboard on the title screen
@@ -672,8 +686,8 @@ def _update():
             sfx("gameover", 0.90)
             burst("key_bad", 0.0, CRT_GL_BOT + 0.9, CRT_GL_Z + 0.2, 1.5)
             if challenge_mode():
-                sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 6200.0))))
-                challenge_submit(sc, str(g.words_done) + " WORDS")
+                sc = endurance_score(g.score, 6200)
+                challenge_submit(sc, fmt_detail(str(g.words_done) + " WORDS"))
 
 
 # ------------------------------------------------------------------ 3D draw helpers
@@ -863,13 +877,13 @@ def draw_crt_2d():
     if g.state == "over":
         # Static red overflow flash
         draw_text_center("!! SCREEN OVERFLOW !!", cx, sy0 + 6, 0xfff088)
-        w1 = "WORDS: " + str(g.words_done) + "   BEST: " + str(g.best_words)
+        w1 = "WORDS: " + str(g.words_done) + ("" if challenge_mode() else "   BEST: " + str(g.best_words))
         w2 = "SCORE: " + str(g.score)
         draw_text_center(w1, cx, sy0 + 22, 0xffffff)
         draw_text_center(w2, cx, sy0 + 35, 0xffe078)
         if len(g.longest) > 0:
             draw_text_center("LONGEST: " + g.longest, cx, sy0 + 48, 0xc8ffd8)
-        if t() - g.over_t > 0.55 and int(t() * 3.0) % 2 == 0:
+        if not challenge_mode() and t() - g.over_t > 0.55 and int(t() * 3.0) % 2 == 0:
             draw_text_center("[ SPACE TO PLAY AGAIN ]", cx, sy1 - 13, 0xffffff)
         return
 
@@ -1050,3 +1064,5 @@ def _draw():
     draw_crt_2d()
     draw_key_labels_2d()
     draw_hud_2d()
+    if g.state == "verb":
+        ui_verb_flash("TYPE IT!", "HOP KEYS & HIT ENT TO TYPE!", g.verb_t / 0.9, 0xffe058)

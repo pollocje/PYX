@@ -1,3 +1,0 @@
-creator dingle
-highscore false
-created 2026-12-01

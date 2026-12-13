@@ -7,6 +7,8 @@
 #   Attack while Dashing: Spear Lunge (high forward momentum, heavy stamina)
 #   Q / R: Sip Juice Box (2 heals)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 ARENA_R = 11.2
 PLAYER_MAX_HP = 100
@@ -135,7 +137,7 @@ def safe_sfx(name, vol=0.8):
 
 def submit_highscore(score, detail):
     if challenge_mode():
-        challenge_submit(int(score), detail)
+        challenge_submit(int(clamp(round(score), 0, 6000)), fmt_detail(detail))
 
 
 def add_popup(msg, x, y, col, life=0.9):
@@ -279,8 +281,13 @@ def init_game():
     stop_sounds()
     g.mode = "intro"
     g.intro_t = 0.0
+    g.verb_t = 0.0
     g.boss_id = g.selected_boss
     reset_arena()
+    if challenge_mode():
+        start_run(0)
+        g.mode = "verb"
+        g.verb_t = 0.0
 
 
 def start_run(boss_idx=None):
@@ -299,17 +306,21 @@ def start_run(boss_idx=None):
 
 
 def compute_score(won):
-    diff_mult = 1.0 + g.boss_id * 0.25
     if won:
-        speed_bonus = max(0, int((110.0 - g.elapsed) * 32.0))
-        hp_bonus = int(g.p_hp * 12)
-        dodge_bonus = g.perfect_dodges * 150
-        return int((3000 + speed_bonus + hp_bonus + dodge_bonus) * diff_mult)
+        time_frac = clamp((110.0 - g.elapsed) / 85.0, 0.0, 1.0)
+        hp_frac = clamp(g.p_hp / float(PLAYER_MAX_HP), 0.0, 1.0)
+        dodge_frac = clamp(g.perfect_dodges / 8.0, 0.0, 1.0)
+        boss_bonus = g.boss_id * 0.12
+        norm = clamp(0.42 + 0.24 * time_frac + 0.14 * hp_frac + 0.08 * dodge_frac + boss_bonus, 0.0, 1.0)
+        return quick_score(norm)
     dmg_pct = clamp((g.b_max_hp - g.b_hp) / float(g.b_max_hp), 0.0, 1.0)
-    return int((dmg_pct * 950.0 + g.perfect_dodges * 60) * diff_mult)
+    norm = clamp(dmg_pct * 0.32 + clamp(g.perfect_dodges, 0, 8) * 0.01, 0.0, 0.38)
+    return quick_score(norm)
 
 
 def finish_run(won):
+    if g.mode == "over":
+        return
     g.mode = "over"
     g.won = won
     g.over_t = t()
@@ -325,11 +336,11 @@ def finish_run(won):
         g.car_active = False
         g.car_in_seat = False
         safe_sfx("victory", 0.9)
-        detail = bdef["short"] + " WIN " + fmt_time(g.elapsed) + "s"
+        detail = fmt_detail(bdef["short"][:5] + " " + fmt_time(g.elapsed) + "S")
     else:
         safe_sfx("defeat", 0.9)
         pct = int(round((g.b_max_hp - g.b_hp) * 100.0 / g.b_max_hp))
-        detail = bdef["short"] + " " + str(pct) + "% DMG"
+        detail = fmt_detail(bdef["short"][:5] + " " + str(pct) + "%")
     submit_highscore(g.score, detail)
 
 
@@ -1350,6 +1361,13 @@ def update_game(d):
 
     update_fx(d)
 
+    if g.mode == "verb":
+        g.verb_t += d
+        update_camera(d)
+        if g.verb_t >= 0.9:
+            g.mode = "play"
+        return
+
     if g.mode == "intro":
         g.intro_t += d
         update_camera(d)
@@ -2163,6 +2181,10 @@ def draw_select_hud(now):
 
 def draw_hud():
     now = t()
+
+    if g.mode == "verb":
+        ui_verb_flash("FIGHT!", "DEFEAT THE NEIGHBORHOOD BOSS!", g.verb_t / 0.9, 0xffe058)
+        return
 
     if g.mode == "intro":
         draw_intro_hud(now)

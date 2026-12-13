@@ -1,5 +1,7 @@
 # LAUNDRY
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -13,8 +15,8 @@ CLOTH_COLORS = [
 ]
 
 VERDICT_INFO = {
-    "CLEAN": (300, 0x38e578, "SPARKLING FRESH!"),
-    "SORTA CLEAN": (120, 0xf2c14e, "STILL A BIT DINGY"),
+    "CLEAN": (1200, 0x38e578, "SPARKLING FRESH!"),
+    "SORTA CLEAN": (480, 0xf2c14e, "STILL A BIT DINGY"),
     "DIRTY": (0, 0xd96b43, "NEEDS MORE SOAP!"),
     "STAINED": (0, 0x58a6ff, "WAY TOO MUCH SOAP!"),
 }
@@ -163,17 +165,20 @@ def start_run():
 
 def end_run():
     g.state = "over"
-    g.score = int(g.score)
+    g.over_t = t()
+    g.score = quick_score(g.score / 6000.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        detail = f"{g.clean_count}/5 clean, {g.sorta_count} sorta"
+        detail = fmt_detail(f"{g.clean_count}/5 CLN {g.sorta_count}SRT")
         challenge_submit(g.score, detail)
 
 def _init():
     psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
     g.load_idx = 0
@@ -199,6 +204,12 @@ def _init():
     setup_load(0)
     g.slide_x = 0.0
     g.door_open = 0.0
+    if challenge_mode():
+        start_run()
+        g.slide_x = 0.0
+        g.door_open = 1.0
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def eval_verdict():
     s = g.scoops
@@ -286,10 +297,21 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        spawn_ambient_stink(d)
+        if g.verb_t >= 0.9:
+            g.slide_x = 0.0
+            g.door_open = 1.0
+            g.state = "play"
+            g.phase_t = 0.0
+        return
+
     if g.state == "over":
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            sfx("scoop")
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                sfx("scoop")
+                start_run()
         return
 
     if g.state == "intro":
@@ -931,32 +953,33 @@ def draw_title():
 
 def draw_over():
     rect(0, 0, 320, 240, 0x88080c16)
-    rect(34, 30, 252, 180, 0xd80e1628)
-    rect(34, 30, 252, 3, 0xfff08a)
-    rect(34, 207, 252, 3, 0xfff08a)
+    rect(34, 24, 252, 172, 0xd80e1628)
+    rect(34, 24, 252, 3, 0xfff08a)
+    rect(34, 193, 252, 3, 0xfff08a)
 
-    ctext("SHIFT COMPLETE!", 44, 0xfff08a, small=False)
-    ctext(f"FINAL SCORE: {g.score}", 66, 0xffffff, small=False)
-    ctext(f"BEST SCORE: {g.best}", 84, 0x8ad4ff, small=True)
+    ctext("SHIFT COMPLETE!", 36, 0xfff08a, small=False)
+    ctext(f"FINAL SCORE: {g.score}", 58, 0xffffff, small=False)
+    ctext(f"BEST SCORE: {g.best}", 76, 0x8ad4ff, small=True)
 
     grade = "SUDS DISASTER"
     gcol = 0xff7070
-    if g.score >= 1380:
+    if g.score >= 5520:
         grade = "MASTER LAUNDERER!"
         gcol = 0x56f092
-    elif g.score >= 900:
+    elif g.score >= 3600:
         grade = "SOAP SAVANT"
         gcol = 0x62d4ff
-    elif g.score >= 420:
+    elif g.score >= 1680:
         grade = "DAMP AMATEUR"
         gcol = 0xf5c856
-    ctext(grade, 102, gcol, small=False)
+    ctext(grade, 94, gcol, small=False)
 
-    rect(56, 122, 208, 46, 0xb0172238)
-    ctext(f"CLEAN: {g.clean_count}   SORTA: {g.sorta_count}", 130, 0x8ef5a8, small=True)
-    ctext(f"DIRTY: {g.dirty_count}   STAINED: {g.stained_count}", 146, 0xff9a8a, small=True)
+    rect(56, 114, 208, 44, 0xb0172238)
+    ctext(f"CLEAN: {g.clean_count}   SORTA: {g.sorta_count}", 122, 0x8ef5a8, small=True)
+    ctext(f"DIRTY: {g.dirty_count}   STAINED: {g.stained_count}", 138, 0xff9a8a, small=True)
 
-    ctext("PRESS SPACE / R OR CLICK TO REPLAY", 184, 0xffffff, small=True)
+    if not challenge_mode():
+        ctext("PRESS SPACE / R OR CLICK TO REPLAY", 172, 0xffffff, small=True)
 
 def _draw():
     cls(0x1f2838)
@@ -964,6 +987,8 @@ def _draw():
 
     if g.state == "title":
         draw_title()
+    elif g.state == "verb":
+        ui_verb_flash("SORT IT!", "SCOOP THE RIGHT AMOUNT OF SOAP", g.verb_t / 0.9)
     elif g.state == "over":
         draw_over()
     else:

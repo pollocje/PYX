@@ -4,6 +4,8 @@
 #   LEFT / RIGHT arrows: nudge audio sync (+/- 10ms) if using Bluetooth audio
 # Miss 3 hole punches and your shift is over!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 MAX_MISSES = 3
 PAPER_Y = 0.295
@@ -93,6 +95,7 @@ def _init():
     g.last_err_t = -10.0
     g.sync_msg_t = -10.0
     g.over_t = 0.0
+    g.verb_t = 0.0
 
     # game state
     g.shift_idx = 0
@@ -115,9 +118,15 @@ def _init():
     g.done_sheets = 0
 
     music("groove1", 0.72)
+    if challenge_mode():
+        seed_rnd(challenge_seed())
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     clear_fx()
     g.state = "play"
     g.shift_idx = 0
@@ -249,8 +258,8 @@ def register_miss(reason, h=None, sheet=None, dx=0.0):
         music(None)
         sfx("gameover", 0.85)
         if challenge_mode():
-            sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 18000.0))))
-            challenge_submit(sc, str(g.punched) + " HOLES")
+            sc = endurance_score(g.score, 18000)
+            challenge_submit(sc, fmt_detail(str(g.punched) + " HOLES"))
 
 
 def trigger_punch():
@@ -329,9 +338,10 @@ def trigger_punch():
 
 
 def _update():
-    g.kick = max(0.0, g.kick - dt() * 1.6)
-    g.shake = max(0.0, g.shake - dt() * 1.8)
-    g.flash = max(0.0, g.flash - dt() * 1.4)
+    d = min(dt(), 0.05)
+    g.kick = max(0.0, g.kick - d * 1.6)
+    g.shake = max(0.0, g.shake - d * 1.8)
+    g.flash = max(0.0, g.flash - d * 1.4)
 
     # Optional live audio sync nudge with Left/Right arrows (+/- 10ms)
     if btnp(0):
@@ -342,6 +352,12 @@ def _update():
         g.sync_msg_t = t()
 
     punch_pressed = btnp(4) or btnp(5)
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            start_game()
+        return
 
     if g.state == "title":
         rel_eighth = int(math.floor((audio_beat() - g.phase_beat) * 2.0))
@@ -651,6 +667,10 @@ def _draw():
             ctext("press SPACE to start your shift", 210, 0xffd040)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("PUNCH IT!", "PUNCH PAPER TARGETS ON THE BEAT!", g.verb_t / 0.9, 0xffe058)
+        return
+
     draw_hud(beat_frac)
 
     if g.state == "over":
@@ -661,6 +681,7 @@ def _draw():
         ctext("SCORE: " + str(g.score), 82, 0xffd040)
         ctext("HOLES PUNCHED: " + str(g.punched), 98, 0xffffff)
         ctext("PERFECTS: " + str(g.perfects) + "   BEST COMBO: " + str(g.best_combo), 114, 0x76e896)
-        ctext("HIGH SCORE: " + str(g.best_score), 132, 0x70f0ff)
-        if t() - g.over_t > 0.55 and int(t() * 2.4) % 2 == 0:
-            ctext("press SPACE to clock back in", 156, 0xffd040)
+        if not challenge_mode():
+            ctext("HIGH SCORE: " + str(g.best_score), 132, 0x70f0ff)
+            if t() - g.over_t > 0.55 and int(t() * 2.4) % 2 == 0:
+                ctext("press SPACE to clock back in", 156, 0xffd040)

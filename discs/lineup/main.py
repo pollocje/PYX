@@ -1,5 +1,7 @@
 # LINEUP
 import math
+from pyx_ui import ui_verb_flash, ui_text, ui_ctext
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -145,12 +147,10 @@ def hypot(a, b):
     return math.sqrt(a * a + b * b)
 
 def ctext(s, y, col, small=False):
-    sz = 8 if small else 11
-    crisp_text(s, 160, int(y), col, sz, True)
+    ui_ctext(s, y, col, small=small)
 
 def stext(s, x, y, col, small=False):
-    sz = 8 if small else 10
-    crisp_text(s, int(x), int(y), col, sz, False)
+    ui_text(s, x, y, col, small=small)
 
 def _norm3(x, y, z):
     m = math.sqrt(x * x + y * y + z * z)
@@ -323,6 +323,7 @@ def start_run():
     g.state = "play"
     g.submitted = False
     g.score = 0
+    g.over_t = 0.0
     g.correct_count = 0
     g.total_time = 0.0
     g.round = 1
@@ -338,16 +339,20 @@ def start_run():
 
 def end_run():
     g.state = "over"
+    g.over_t = t()
+    g.score = quick_score(g.score / 6000.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        detail = f"{g.correct_count}/3 CAUGHT {int(g.total_time)}S"
+        detail = fmt_detail(f"{g.correct_count}/3 HIT {int(g.total_time)}S")
         challenge_submit(g.score, detail)
 
 def _init():
     psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.score = 0
     g.correct_count = 0
@@ -364,6 +369,10 @@ def _init():
     g.trap_open = [0.0, 0.0, 0.0, 0.0, 0.0]
     g.hover_info = None
     generate_lineup(False)
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def inspect_part(idx, part):
     s = g.suspects[idx]
@@ -404,8 +413,8 @@ def pick_suspect(idx):
     g.total_time += g.round_time
     g.verdict_ok = (idx == g.target_idx)
     if g.verdict_ok:
-        bonus = max(0, int(300.0 - g.round_time * 12.0))
-        pts = 500 + bonus
+        bonus = max(0, int(750.0 - g.round_time * 30.0))
+        pts = 1250 + bonus
         g.score += pts
         g.correct_count += 1
         g.verdict_msg = f"CAUGHT! +{pts} PTS"
@@ -479,9 +488,17 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        update_suspects(d)
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "over":
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
         return
 
     update_suspects(d)
@@ -1047,9 +1064,9 @@ def draw_hud():
     # 2 Clues prominently displayed with high contrast
     rect(82, 6, 230, 40, 0x1a243a)
     rect(82, 6, 230, 11, 0x2c4268)
-    crisp_text("CASE FILE - IDENTIFY TARGET", 197, 7, 0xd8ecff, 8, True)
-    crisp_text("CLUE 1: " + g.clues[0], 88, 20, 0xffffff, 9, False)
-    crisp_text("CLUE 2: " + g.clues[1], 88, 33, 0xffe066, 9, False)
+    ui_ctext("CASE FILE - IDENTIFY TARGET", 8, 0xd8ecff, cx=197, small=True, shadow=False)
+    ui_text("CLUE 1: " + g.clues[0], 88, 19, 0xffffff, small=False)
+    ui_text("CLUE 2: " + g.clues[1], 88, 32, 0xffe066, small=False)
 
     # Suspect PICK buttons & inspection feedback labels
     for i in range(5):
@@ -1063,27 +1080,27 @@ def draw_hud():
         fg = 0x101420 if hovered else 0xffffff
         rect(bx, by, 44, 15, bg)
         rect(bx, by, 44, 1, 0x88b8ff)
-        crisp_text(f"PICK #{i + 1}", bx + 22, by + 4, fg, 8, True)
+        ui_ctext(f"PICK #{i + 1}", by + 4, fg, cx=bx + 22, small=True, shadow=not hovered)
 
         # Floating revealed info above head
         if s.msg_t > 0.0:
             hx, hy = project_pt(s.x, s.y + 2.35, s.z)
-            mw = len(s.msg) * 5 + 10
+            mw = text_width(s.msg, small=True) + 10
             mx = clamp(int(hx - mw * 0.5), 4, 316 - mw)
             my = max(51, int(hy - 15))
             rect(mx, my, mw, 13, 0xf0101420)
             rect(mx, my, mw, 1, 0xffee55)
-            crisp_text(s.msg, mx + mw // 2, my + 3, 0xffee55, 8, True)
+            ui_ctext(s.msg, my + 3, 0xffee55, cx=mx + mw // 2, small=True)
 
     # Hover tooltip & bottom hint bar
     if g.state == "play" and g.hover_info is not None:
         idx, part = g.hover_info
         label = {"head": "CLICK: HAT/HAIR", "torso": "CLICK: SHIRT/BACK", "hands": "CLICK: HAND TAT", "pick": f"SELECT #{idx+1}"}[part]
-        tw = len(label) * 5 + 8
+        tw = text_width(label, small=True) + 8
         hx = clamp(int(mouse_x() - tw * 0.5), 4, 316 - tw)
         hy = clamp(int(mouse_y() - 15), 51, 208)
         rect(hx, hy, tw, 12, 0xf00c1018)
-        crisp_text(label, hx + tw // 2, hy + 2, 0x66ffee, 8, True)
+        ui_ctext(label, hy + 2, 0x66ffee, cx=hx + tw // 2, small=True)
 
     rect(0, 224, 320, 16, 0xe80c101a)
     ctext("CLICK HEAD/TORSO/HANDS TO INSPECT - PICK # OR 1-5+ENTER", 228, 0xd8e8ff, small=True)
@@ -1119,6 +1136,10 @@ def _draw():
             ctext("3 ROUNDS - CLICK PARTS TO INSPECT", 217, 0x9ab0d0, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("PICK 'EM!", "INSPECT SUSPECTS & SPOT THE CULPRIT", g.verb_t / 0.9)
+        return
+
     if g.state == "over":
         rect(36, 46, 248, 148, 0xe8101424)
         rect(36, 46, 248, 2, 0xffd244)
@@ -1128,7 +1149,8 @@ def _draw():
         ctext(f"TOTAL TIME: {int(g.total_time)}S", 102, 0xd0e0f8, small=True)
         ctext(f"FINAL SCORE: {g.score}", 122, 0x66ff88)
         ctext(f"BEST: {g.best}", 144, 0xffcc44, small=True)
-        ctext("CLICK / SPACE / R TO PLAY AGAIN", 172, 0xffffff, small=True)
+        if not challenge_mode():
+            ctext("CLICK / SPACE / R TO PLAY AGAIN", 172, 0xffffff, small=True)
         return
 
     draw_hud()

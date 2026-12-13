@@ -3,6 +3,8 @@
 #   Mouse / A,D / Arrows : Aim 10-degree rim spray arc (Shift = fine aim)
 #   Hold Click / Space   : Spray water jet (conserve your tank!)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 SCR_W = 320
 SCR_H = 240
@@ -203,8 +205,13 @@ def reset_game():
 def _init():
     stop_sounds()
     g.state = "title"
+    g.verb_t = 0.0
     reset_game()
     music("bgm", 0.34)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -217,12 +224,14 @@ def start_game():
 
 
 def finish_run():
+    if g.state == "over":
+        return
     g.state = "over"
     g.over_t = t()
     g.spraying = False
     g.hitting = False
     g.eff = g.cleaned / max(1.0, g.water_used)
-    g.score = int(round(g.eff * 1000.0))
+    g.score = int(clamp(round(g.eff * 1000.0), 0, 6000))
     if g.score > g.best_score:
         g.best_score = g.score
     if g.cleaned > g.best_cleaned:
@@ -230,7 +239,7 @@ def finish_run():
     music(None)
     sfx("empty", 0.85)
     if challenge_mode():
-        challenge_submit(g.score, str(g.cleaned) + " GLORP " + fmt_dec(g.eff, 2) + "/L")
+        challenge_submit(g.score, fmt_detail(str(g.cleaned) + "G " + fmt_dec(g.eff, 2) + "/L"))
 
 
 # ============================================================================
@@ -269,6 +278,12 @@ def _update():
         if p[4] < p[5]:
             npop.append(p)
     g.popups = npop
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
 
     if g.state == "title":
         g.aim_ang = wrap_ang(g.aim_ang + d * 0.85)
@@ -552,6 +567,10 @@ def draw_nozzle_and_spray():
 def draw_hud():
     now = t()
 
+    if g.state == "verb":
+        ui_verb_flash("FLUSH IT!", "BLAST THE GLORP - CONSERVE WATER!", g.verb_t / 0.9, 0xffe058)
+        return
+
     if g.state == "title":
         rect(0, 0, 320, 240, 0x580a101a)
         rect(26, 28, 268, 70, 0xe4101826)
@@ -607,9 +626,8 @@ def draw_hud():
         center_text("TOTAL WATER USED: " + fmt_dec(g.water_used, 1) + " L", 106, 0x46d2ff, small=True)
         center_text("RATIO: " + fmt_dec(g.eff, 2) + " GLORPS / LITER", 118, 0xffffff, small=True)
         center_text("REACHED WAVE: " + str(g.wave), 130, 0xc8daf0, small=True)
-        center_text("BEST SCORE: " + str(g.best_score), 148, 0xffdf48, small=True)
-
         if not challenge_mode():
+            center_text("BEST SCORE: " + str(g.best_score), 148, 0xffdf48, small=True)
             pulse = (int(now * 3.0) % 2) == 0
             center_text("CLICK OR SPACE TO PLAY AGAIN", 172, 0x62f29c if pulse else 0x3ac272)
 

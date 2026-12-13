@@ -5,6 +5,8 @@
 #   Cut:           SPACE / Z / J  (or Left Click)
 #   Finish round:  ENTER  (or click DONE) - faster accurate cuts earn bigger speed bonuses!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import clamp, fmt_detail
 
 COLS = 13
 ROWS = 11
@@ -541,6 +543,7 @@ def _init():
     g.blink_end = 0.0
 
     g.phase_t = t()
+    g.verb_t = 0.0
     g.cur_result = None
     g.chair_rise = 0.0
     g.hover_done = False
@@ -549,6 +552,11 @@ def _init():
 
     load_beard_for_round(0)
     music("barber_theme", 0.52)
+    if challenge_mode():
+        start_shift()
+        g.state = "verb"
+        g.verb_t = 0.0
+        g.chair_rise = 1.0
 
 
 def load_beard_for_round(idx):
@@ -811,12 +819,23 @@ def _update():
     g.hover_mirror = False
     hover_finish = g.hover_done
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "intro"
+            g.phase_t = now
+        return
+
     if g.state == "title":
         if now - g.snip_t > 1.4:
             g.snip_t = now
         if btnp(4) or keyp("enter") or mouse_btnp(0):
             sfx("snip_blade", 0.85)
             start_shift()
+        return
+
+    if g.state == "verb":
+        ui_verb_flash("TRIM IT!", "MATCH THE CLIENT'S BEARD STYLE!", g.verb_t / 0.9, 0xffe058)
         return
 
     if g.state == "intro":
@@ -918,7 +937,8 @@ def _update():
                 else:
                     sfx("bell", 0.80)
                 if challenge_mode():
-                    challenge_submit(int(round(g.total_score * 1.2)), str(g.total_score) + " RAW")
+                    sc = int(clamp(round(g.total_score * 1.2), 0, 6000))
+                    challenge_submit(sc, fmt_detail(str(g.total_score) + " RAW"))
         return
 
     if g.state == "summary":
@@ -1171,6 +1191,13 @@ def draw_scissors():
     cy = g.sc_y
     cz = SCISSOR_Z
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "intro"
+            g.phase_t = now
+        return
+
     if g.state == "title":
         cx = 0.72 + math.sin(now * 1.4) * 0.18
         cy = 2.02 + math.cos(now * 1.9) * 0.12
@@ -1401,27 +1428,28 @@ def draw_summary_overlay():
         title = "F - LICENSE REVOKED!"
         tcol = UI_RED
 
-    rect(26, 22, 268, 196, UI_BG)
+    rect(26, 22, 268, 178, UI_BG)
     rect(26, 22, 268, 3, UI_BRASS)
-    rect(26, 215, 268, 3, UI_BRASS)
+    rect(26, 197, 268, 3, UI_BRASS)
 
-    ctext("SHIFT COMPLETE!", 32, UI_GOLD)
-    ctext(title, 49, tcol)
+    ctext("SHIFT COMPLETE!", 28, UI_GOLD)
+    ctext(title, 44, tcol)
 
-    y = 74
+    y = 66
     for i, r in enumerate(g.round_results):
         line = str(i + 1) + ". " + r.name + " (" + fmt_sec(r.time) + ")"
         text(line, 38, y, UI_CREAM)
         stat = str(r.pct) + "% +" + str(r.pts)
         text(stat, 282 - len(stat) * 7, y, r.col)
-        y += 20
+        y += 18
 
-    rect(38, 140, 244, 1, 0x6b4e38)
-    ctext("FINAL SCORE: " + str(g.total_score) + "   BEST: " + str(g.best_total), 150, UI_GOLD)
-    ctext("AVG MATCH: " + str(avg) + "%   TIME: " + fmt_sec(g.total_time), 168, UI_CREAM)
+    rect(38, 126, 244, 1, 0x6b4e38)
+    best_s = "" if challenge_mode() else "   BEST: " + str(g.best_total)
+    ctext("FINAL SCORE: " + str(g.total_score) + best_s, 134, UI_GOLD)
+    ctext("AVG MATCH: " + str(avg) + "%   TIME: " + fmt_sec(g.total_time), 152, UI_CREAM)
 
-    if t() - g.phase_t > 0.65 and int(t() * 2.5) % 2 == 0:
-        ctext("PRESS SPACE OR CLICK TO PLAY AGAIN", 194, UI_SAGE)
+    if not challenge_mode() and t() - g.phase_t > 0.65 and int(t() * 2.5) % 2 == 0:
+        ctext("PRESS SPACE OR CLICK TO PLAY AGAIN", 176, UI_SAGE)
 
 
 def _draw():
@@ -1429,6 +1457,13 @@ def _draw():
     now = t()
 
     chair_spin = 0.0
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "intro"
+            g.phase_t = now
+        return
+
     if g.state == "title":
         sway = math.sin(now * 0.65) * 0.55
         cam(1.15 + sway, 2.75, 4.35, 0.0, 2.38, 0.14, 48)
@@ -1498,6 +1533,10 @@ def _draw():
             ctext("BEST SHIFT: " + str(g.best_total), 197, UI_MUTED)
         if int(now * 2.5) % 2 == 0:
             ctext("PRESS SPACE OR CLICK TO OPEN SHOP", 210, UI_GOLD)
+        return
+
+    if g.state == "verb":
+        ui_verb_flash("TRIM IT!", "MATCH THE CLIENT'S BEARD STYLE!", g.verb_t / 0.9, 0xffe058)
         return
 
     if g.state == "intro":

@@ -136,6 +136,16 @@ void Renderer::init() {
     resetFrameState();
 }
 
+void Renderer::setResolution(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    if (target.id && target.texture.width == w && target.texture.height == h) return;
+    if (target.id) UnloadRenderTexture(target);
+    target = LoadRenderTexture(w, h);
+    SetTextureFilter(target.texture, TEXTURE_FILTER_POINT);
+    Vector2 res{(float)w, (float)h};
+    SetShaderValue(shader, locResolution, &res, SHADER_UNIFORM_VEC2);
+}
+
 void Renderer::shutdown() {
     UnloadMesh(fxMesh);
     for (auto& [_, m] : models) UnloadModel(m);
@@ -435,9 +445,10 @@ void Renderer::tri(float x1, float y1, float x2, float y2, float x3, float y3, C
     d.f[0] = x1; d.f[1] = y1; d.f[2] = x2; d.f[3] = y2; d.f[4] = x3; d.f[5] = y3;
     q2d.push_back(d);
 }
-void Renderer::text(const std::string& s, int x, int y, Color c, bool small) {
+void Renderer::text(const std::string& s, int x, int y, Color c, bool small, int scale) {
     Draw2D d{Draw2D::Text, x, y, 0, 0, c, s};
     d.small = small;
+    d.scale = scale < 1 ? 1 : scale;
     q2d.push_back(d);
 }
 
@@ -467,14 +478,15 @@ const char* smallGlyph(char ch) {
     return it != g.end() ? it->second : g.at('?');
 }
 
-void drawSmallText(const std::string& s, int x, int y, Color c) {
+void drawSmallText(const std::string& s, int x, int y, Color c, int scale = 1) {
+    int sc = scale < 1 ? 1 : scale;
     int cx = x;
     for (char ch : s) {
-        if (ch == '\n') { cx = x; y += 6; continue; }
+        if (ch == '\n') { cx = x; y += 6 * sc; continue; }
         const char* g = smallGlyph(ch);
         for (int i = 0; i < 15; i++)
-            if (g[i] == '1') DrawRectangle(cx + i % 3, y + i / 3, 1, 1, c);
-        cx += 4;
+            if (g[i] == '1') DrawRectangle(cx + (i % 3) * sc, y + (i / 3) * sc, sc, sc, c);
+        cx += 4 * sc;
     }
 }
 }  // namespace
@@ -667,22 +679,28 @@ void Renderer::flush() {
     // the target's alpha, and those pixels then darken when the frame is shown over the black window.
     rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA, RL_ZERO, RL_ONE, RL_FUNC_ADD, RL_FUNC_ADD);
     BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+    // Scale 2D virtual 320x240 coordinates cleanly to the active target resolution (e.g. 640x480 for crisp store)
+    float s2x = (float)target.texture.width / (float)SCREEN_W;
+    float s2y = (float)target.texture.height / (float)SCREEN_H;
+    int s2i = std::max(1, (int)std::lround(s2x));
     for (auto& d : q2d) {
-        if (d.kind == Draw2D::Rect) DrawRectangle(d.x, d.y, d.w, d.h, d.color);
-        else if (d.kind == Draw2D::Circ) DrawCircleV({d.f[0], d.f[1]}, d.f[2], d.color);
+        if (d.kind == Draw2D::Rect)
+            DrawRectangle((int)std::lround(d.x * s2x), (int)std::lround(d.y * s2y),
+                          (int)std::lround(d.w * s2x), (int)std::lround(d.h * s2y), d.color);
+        else if (d.kind == Draw2D::Circ) DrawCircleV({d.f[0] * s2x, d.f[1] * s2y}, d.f[2] * s2x, d.color);
         else if (d.kind == Draw2D::Line) {
-            DrawLineEx({d.f[0], d.f[1]}, {d.f[2], d.f[3]}, d.f[4], d.color);
-            if (d.f[4] > 2) {  // round the ends so thick lines join up into smooth strokes
-                DrawCircleV({d.f[0], d.f[1]}, d.f[4] * 0.5f, d.color);
-                DrawCircleV({d.f[2], d.f[3]}, d.f[4] * 0.5f, d.color);
+            DrawLineEx({d.f[0] * s2x, d.f[1] * s2y}, {d.f[2] * s2x, d.f[3] * s2y}, d.f[4] * s2x, d.color);
+            if (d.f[4] > 2) {
+                DrawCircleV({d.f[0] * s2x, d.f[1] * s2y}, d.f[4] * 0.5f * s2x, d.color);
+                DrawCircleV({d.f[2] * s2x, d.f[3] * s2y}, d.f[4] * 0.5f * s2x, d.color);
             }
         }
         else if (d.kind == Draw2D::Tri)
-            DrawTriangle({d.f[0], d.f[1]}, {d.f[2], d.f[3]}, {d.f[4], d.f[5]}, d.color);
+            DrawTriangle({d.f[0] * s2x, d.f[1] * s2y}, {d.f[2] * s2x, d.f[3] * s2y}, {d.f[4] * s2x, d.f[5] * s2y}, d.color);
         else if (d.kind == Draw2D::Image)
-            DrawTexturePro(textureFor(d.tex), d.src, {(float)d.x, (float)d.y, (float)d.w, (float)d.h}, {0, 0}, 0, d.color);
-        else if (d.small) drawSmallText(d.text, d.x, d.y, d.color);
-        else DrawTextEx(ui::font(), d.text.c_str(), {(float)d.x, (float)d.y}, ui::FONT_SIZE, 0, d.color);
+            DrawTexturePro(textureFor(d.tex), d.src, {d.x * s2x, d.y * s2y, d.w * s2x, d.h * s2y}, {0, 0}, 0, d.color);
+        else if (d.small) drawSmallText(d.text, (int)std::lround(d.x * s2x), (int)std::lround(d.y * s2y), d.color, d.scale * s2i);
+        else DrawTextEx(ui::font(), d.text.c_str(), {d.x * s2x, d.y * s2y}, (float)(ui::FONT_SIZE * d.scale * s2i), 0, d.color);
     }
     EndBlendMode();
     EndTextureMode();

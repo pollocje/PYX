@@ -1,5 +1,7 @@
 # AIRPLANE
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -437,15 +439,16 @@ def start_run():
 
 def end_run(score, detail, won=False):
     g.state = "over"
+    g.over_t = t()
     g.won = won
-    g.end_reason = detail
+    g.end_reason = fmt_detail(detail)
     g.over_delay = 0.70
     g.score = int(score)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, g.end_reason)
 
 def secured_percent():
     total = 0.0
@@ -780,11 +783,18 @@ def update_tape_drawing(d, cam_st, pose):
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    g.score = 0
-    g.timer = 0.0
-    reset_passenger()
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.score = 0
+        g.timer = 0.0
+        reset_passenger()
 
 def _update():
     d = min(dt(), 0.05)
@@ -829,13 +839,20 @@ def _update():
             start_run()
         return
 
-    if g.state == "over":
-        g.over_delay = max(0.0, g.over_delay - d)
-        if keyp("r") or keyp("space") or keyp("enter") or btnp(4) or (g.over_delay <= 0.0 and mouse_btnp(0)):
-            start_run()
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
         return
 
-    if keyp("r"):
+    if g.state == "over":
+        g.over_delay = max(0.0, g.over_delay - d)
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if keyp("r") or keyp("space") or keyp("enter") or btnp(4) or mouse_btnp(0):
+                start_run()
+        return
+
+    if not challenge_mode() and keyp("r"):
         start_run()
         return
 
@@ -883,19 +900,18 @@ def _update():
     # Win check: all 4 zones simultaneously 100% locked
     if locked_count == 4:
         sfx("secure", 1.0)
-        tape_bonus = int((g.tape / g.max_tape) * 900)
-        calm_bonus = int(max(0.0, 100.0 - g.chaos) * 10)
-        speed_bonus = int(max(0.0, 45.0 - g.timer) * 28)
-        brace_bonus = g.total_crosses * 45
-        final_score = 1200 + tape_bonus + calm_bonus + speed_bonus + brace_bonus
-        end_run(final_score, f"secured in {g.timer:.1f}s", won=True)
+        tape_f = clamp(g.tape / g.max_tape, 0.0, 1.0)
+        calm_f = clamp((100.0 - g.chaos) / 100.0, 0.0, 1.0)
+        speed_f = clamp((45.0 - g.timer) / 38.0, 0.0, 1.0)
+        final_score = quick_score(0.55 + 0.45 * (tape_f * 0.30 + calm_f * 0.35 + speed_f * 0.35))
+        end_run(final_score, f"LOCKED {g.timer:.1f}S", won=True)
         return
 
     # Loss checks
     if g.chaos >= 100.0:
         sfx("fail", 1.0)
         pct = int(secured_percent())
-        end_run(g.score + pct * 6, f"cabin chaos 100% ({pct}% held)", won=False)
+        end_run(quick_score((pct / 100.0) * 0.45), f"CHAOS {pct}%", won=False)
         return
 
     if g.tape <= 0.05 and not g.drawing:
@@ -903,7 +919,7 @@ def _update():
         if g.empty_grace >= 0.55:
             sfx("fail", 1.0)
             pct = int(secured_percent())
-            end_run(g.score + pct * 6, f"out of tape ({pct}% held)", won=False)
+            end_run(quick_score((pct / 100.0) * 0.45), f"NO TAPE {pct}%", won=False)
             return
     else:
         g.empty_grace = 0.0
@@ -1172,19 +1188,20 @@ def draw_hud(cam_st):
         rect(96, 30, 128, 11, 0xb8103860)
         ctext("!! TURBULENCE !!", 32, 0x7ef0ff, small=True)
 
-    # Bottom status bar
-    rect(0, 205, 320, 35, 0xc2080f1c)
-    bx = 8
-    for k in ZONES:
-        z = g.zones[k]
-        zpct = 100 if z.locked else int(clamp(z.strength / 100.0, 0.0, 0.99) * 100)
-        is_warn = g.surge_warn and g.surge_target == k
-        bg = 0x5c1a1a if is_warn else (0x16462a if z.locked else 0x1a2638)
-        rect(bx, 208, 72, 14, bg)
-        col = 0xff8080 if is_warn else (0x6effa3 if z.locked else 0xd8e2ef)
-        lbl = "!SURGE!" if is_warn else (f"{ZONE_LABELS[k]} OK" if z.locked else f"{ZONE_LABELS[k]} {zpct}%")
-        btext(lbl, bx + 4, 211, col, small=True)
-        bx += 77
+    # Bottom status bar (only during active play so challenge banner stays clear on over)
+    if g.state == "play":
+        rect(0, 205, 320, 35, 0xc2080f1c)
+        bx = 8
+        for k in ZONES:
+            z = g.zones[k]
+            zpct = 100 if z.locked else int(clamp(z.strength / 100.0, 0.0, 0.99) * 100)
+            is_warn = g.surge_warn and g.surge_target == k
+            bg = 0x5c1a1a if is_warn else (0x16462a if z.locked else 0x1a2638)
+            rect(bx, 208, 72, 14, bg)
+            col = 0xff8080 if is_warn else (0x6effa3 if z.locked else 0xd8e2ef)
+            lbl = "!SURGE!" if is_warn else (f"{ZONE_LABELS[k]} OK" if z.locked else f"{ZONE_LABELS[k]} {zpct}%")
+            btext(lbl, bx + 4, 211, col, small=True)
+            bx += 77
 
     # World-space 3D surge marker
     if g.surge_warn:
@@ -1203,7 +1220,8 @@ def draw_hud(cam_st):
         sy = clamp(sy, 34, 196)
         btext(c.txt, int(sx - len(c.txt) * 2), int(sy), c.col, small=True)
 
-    ctext("LMB DRAG SEAT->BODY->SEAT   CROSS STRIPS TO LOCK   R: RETRY", 227, 0x9fb3cc, small=True)
+    if g.state == "play":
+        ctext("LMB DRAG SEAT->BODY->SEAT   CROSS STRIPS TO LOCK   R: RETRY", 227, 0x9fb3cc, small=True)
 
     # Duct-tape crosshair
     mx = int(clamp(mouse_x(), 0, 319))
@@ -1243,6 +1261,10 @@ def _draw():
             ctext("CLICK OR PRESS SPACE TO BOARD", 219, 0x7eff9a)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("TAPE IT!", "RESTRAIN THE PASSENGER!", g.verb_t / 0.9)
+        return
+
     if g.state == "play":
         draw_hud(cam_st)
         return
@@ -1257,5 +1279,6 @@ def _draw():
     ctext(headline, 64, border)
     ctext(g.end_reason.upper(), 84, 0xdbe6f5, small=True)
     ctext(f"SCORE: {g.score}", 104, 0xffdc64)
-    ctext(f"BEST:  {g.best}", 122, 0x9fc2e6, small=True)
-    ctext("SPACE / R / CLICK TO FLY AGAIN", 154, 0xffffff, small=True)
+    if not challenge_mode():
+        ctext(f"BEST:  {g.best}", 122, 0x9fc2e6, small=True)
+        ctext("SPACE / R / CLICK TO FLY AGAIN", 154, 0xffffff, small=True)

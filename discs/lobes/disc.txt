@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-06
+verb BALANCE!
+tagline Stretch earlobes without snapping them
+archetype tabletop

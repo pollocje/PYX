@@ -12,6 +12,8 @@
 #include "fx_editor.h"
 #include "disc_case.h"
 #include "highscore.h"
+#include "highscore_pc.h"
+#include "hub2.h"
 #include "boot.h"
 #include "splash.h"
 #include "sound.h"
@@ -34,7 +36,7 @@ using namespace ui;
 
 namespace {
 
-enum class Mode { Editor, Game, Discs, Boot, Splash, Hub };
+enum class Mode { Editor, Game, Discs, Boot, Splash, Hub, Hub2, PC };
 enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_FX, TAB_COUNT };
 const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT", "FX"};
 const char* TAB_BLURB[TAB_COUNT] = {"", "", "", "", "", ""};
@@ -76,11 +78,17 @@ struct App {
     FxEditor fxEd;
     DiscCase discCase;
     HighScoreHub hub;
+    HighScorePC pc;
+    Hub2 hub2;
+    RenderTexture2D crtPreviewRt{};
+    bool hub2PreviewLoaded = false;
     BootScreen boot;
     StudioSplash splash;
     bool fromDiscs = false;     // Esc in the game goes back to the disc case
     bool fromHub = false;       // closing the disc case returns to the 3D desk
-    bool inChallenge = false;   // running one of the 3 discs in a High Score Challenge
+    bool fromHub2 = false;      // exiting a game zooms back out of CRT into Hub 2.0
+    bool inChallenge = false;   // running a disc in High Score Challenge
+    bool inPcChallenge = false; // challenge belongs to Computer High Score Mode (HighScorePC)
     bool challengePaused = false;
     int pauseSel = 0;
     float challengeDoneTimer = 0;
@@ -94,6 +102,8 @@ struct App {
     bool discMenu = false;
     bool wantDiscs = false;     // applied between frames
     bool wantHub = false;       // applied between frames
+    bool wantHub2 = false;      // applied between frames
+    bool wantPc = false;        // applied between frames
     bool wantCrt = false;       // open directly into the CRT screen
     bool wantResToggle = false; // applied between frames
     std::vector<std::string> discs;
@@ -217,7 +227,6 @@ struct App {
             std::string p = list.paths[i];
             if (DirectoryExists(p.c_str()) && FileExists((p + "/" + MAIN_PY).c_str())) {
                 std::string name = GetFileName(p.c_str());
-                if (name == "manfisher") continue;
                 discs.push_back(name);
             }
         }
@@ -230,7 +239,120 @@ struct App {
         discMenu = true;
     }
 
-    // ---- disc case & tabletop hub ----
+    // ---- Hub 2.0 (CD Changer + Live CRT Launch) & Computer High Score Mode ----
+    void openHub2(bool zoomOutFromCrt = false) {
+        findDiscs();
+        discMenu = false;
+        inChallenge = false;
+        inPcChallenge = false;
+        challengePaused = false;
+        hub2PreviewLoaded = false;
+        script::setChallenge(false, 0);
+        soundEd.stopPlayback();
+        audio::stopAll();
+        mode = Mode::Hub2;
+        hub2.open(&renderer, discs, zoomOutFromCrt);
+        hub2.setLiveGameTexture({});
+    }
+
+    void hub2Frame() {
+        if (hub2.consumePreviewLoad()) {
+            switchDisc(hub2.chosen());
+            audio::stopAll();
+            renderer.setResolution(SCREEN_W, SCREEN_H);
+            hub2PreviewLoaded = script::load(MAIN_PY);
+            if (!hub2PreviewLoaded) {
+                showError();
+                return;
+            }
+            script::releaseMouse();
+            if (!crtPreviewRt.id) {
+                crtPreviewRt = LoadRenderTexture(SCREEN_W, SCREEN_H);
+                SetTextureFilter(crtPreviewRt.texture, TEXTURE_FILTER_POINT);
+            }
+        }
+        if (hub2.isPreviewingGame() && hub2PreviewLoaded) {
+            renderer.setResolution(SCREEN_W, SCREEN_H);
+            if (!script::update() || !script::draw()) {
+                hub2PreviewLoaded = false;
+                showError();
+                return;
+            }
+            script::releaseMouse();
+            renderer.flush();
+            BeginTextureMode(crtPreviewRt);
+            ClearBackground(BLACK);
+            DrawTextureRec(renderer.output(), {0, 0, (float)SCREEN_W, -(float)SCREEN_H}, {0, 0}, WHITE);
+            EndTextureMode();
+            hub2.setLiveGameTexture(crtPreviewRt.texture);
+            renderer.setResolution(640, 480);
+        }
+
+        Hub2::Result r = hub2.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (r == Hub2::NONE) return;
+        if (r == Hub2::OPEN_PC) {
+            hub2PreviewLoaded = false;
+            openPC();
+        } else if (r == Hub2::OPEN_CLASSIC) {
+            hub2PreviewLoaded = false;
+            openHub(false);
+        } else if (r == Hub2::OPEN_EDITOR) {
+            hub2PreviewLoaded = false;
+            mode = Mode::Editor;
+        } else if (r == Hub2::PLAY_DISC) {
+            if (hub2PreviewLoaded) {
+                hub2PreviewLoaded = false;
+                fromDiscs = false;
+                fromHub2 = true;
+                inChallenge = false;
+                inPcChallenge = false;
+                challengePaused = false;
+                mode = Mode::Game;
+                renderer.setResolution(SCREEN_W, SCREEN_H);
+            } else {
+                switchDisc(hub2.chosen());
+                runGame(false);
+                fromHub2 = (mode == Mode::Game);
+            }
+        }
+    }
+
+    void openPC() {
+        findDiscs();
+        discMenu = false;
+        inChallenge = false;
+        inPcChallenge = false;
+        challengePaused = false;
+        script::setChallenge(false, 0);
+        soundEd.stopPlayback();
+        audio::stopAll();
+        mode = Mode::PC;
+        pc.open(&renderer, discs);
+    }
+
+    void pcFrame() {
+        HighScorePC::Result r = pc.frame();
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+        if (r == HighScorePC::NONE) return;
+        if (r == HighScorePC::EXIT_PC) {
+            openHub2(false);
+        } else if (r == HighScorePC::LAUNCH_DISC) {
+            const PcSlot& slot = pc.currentSlot();
+            switchDisc(slot.folder);
+            script::setChallenge(true, slot.discSeed);
+            inPcChallenge = true;
+            runGame(true);
+            if (mode != Mode::Game) {
+                inChallenge = false;
+                inPcChallenge = false;
+                script::setChallenge(false, 0);
+                pc.abortRun();
+            }
+        }
+    }
+
+    // ---- disc case & classic tabletop hub (preserved!) ----
     void openHub(bool openCrt = false) {
         findDiscs();
         discMenu = false;
@@ -307,7 +429,7 @@ struct App {
     void splashFrame() {
         bool done = splash.frame();
         present(renderer.output(), SCREEN_W, SCREEN_H);
-        if (done) openDiscs();  // open the disc case directly (high score counter disabled for now)
+        if (done) openHub2(false);  // launch into Hub 2.0 (Blockbuster Room); Classic Hub stays accessible via prop / F8
     }
 
     void bootFrame() {
@@ -385,7 +507,9 @@ struct App {
         soundEd.stopPlayback();
         audio::stopAll();
         fromDiscs = false;
+        fromHub2 = false;
         inChallenge = challenge;
+        if (!challenge) inPcChallenge = false;
         challengePaused = false;
         pauseSel = 0;
         challengeDoneTimer = 0;
@@ -399,9 +523,11 @@ struct App {
         script::pause(false);
         audio::stopAll();
         inChallenge = false;
+        inPcChallenge = false;
         challengePaused = false;
         script::setChallenge(false, 0);
         mode = Mode::Editor;
+        if (fromHub2) { fromHub2 = false; openHub2(true); return; }
         if (fromDiscs) openDiscs();
         fromDiscs = false;
     }
@@ -414,8 +540,14 @@ struct App {
         inChallenge = false;
         challengePaused = false;
         script::setChallenge(false, 0);
-        hub.recordDiscScore(score, detail);
-        mode = Mode::Hub;
+        if (inPcChallenge) {
+            pc.recordDiscScore(score, detail);
+            inPcChallenge = pc.runActive();
+            mode = Mode::PC;
+        } else {
+            hub.recordDiscScore(score, detail);
+            mode = Mode::Hub;
+        }
     }
 
     // Jump back to the code with the failing line highlighted.
@@ -528,8 +660,8 @@ struct App {
         for (int i = 0; i < TAB_COUNT; i++)
             if (mod && IsKeyPressed(KEY_ONE + i)) tab = i;
         if (mod && IsKeyPressed(KEY_O)) openDiscMenu();
-        if (IsKeyPressed(KEY_F8)) { wantHub = true; wantCrt = true; }
-        if (IsKeyPressed(KEY_F9)) wantDiscs = true;
+        if (IsKeyPressed(KEY_F8)) wantPc = true;
+        if (IsKeyPressed(KEY_F9)) wantHub2 = true;
 
         // the disc menu sits on top of everything and takes the mouse while it's open
         if (discMenu) {
@@ -550,8 +682,8 @@ struct App {
         // (don't return early here: skipping the frame would leave this click "pressed" next frame,
         // and the menu would read it as a click outside itself and close immediately)
         if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openDiscMenu();
-        if (button({0, (float)EDIT_H - 96, (float)SIDEBAR_W - 1, 18}, m)) { wantHub = true; wantCrt = true; }
-        if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) { fromHub = false; wantDiscs = true; }
+        if (button({0, (float)EDIT_H - 96, (float)SIDEBAR_W - 1, 18}, m)) wantPc = true;
+        if (button({0, (float)EDIT_H - 76, (float)SIDEBAR_W - 1, 18}, m)) wantHub2 = true;
         if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
         for (int i = 0; i < TAB_COUNT; i++)
             if (button({0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20}, m)) tab = i;
@@ -664,7 +796,8 @@ struct App {
                 if (!ok) {
                     inChallenge = false;
                     script::setChallenge(false, 0);
-                    hub.abortChallenge();
+                    if (inPcChallenge) { pc.abortRun(); inPcChallenge = false; }
+                    else hub.abortChallenge();
                     showError();
                     return;
                 }
@@ -675,7 +808,7 @@ struct App {
                 if (!script::challengeDetail().empty()) scLine += "  (" + script::challengeDetail() + ")";
                 if (scLine.size() > 43) scLine = scLine.substr(0, 42) + ".";
                 renderer.text(scLine, 160 - monoWidth(scLine) / 2, 211, hex(0xffd040));
-                bool lastDisc = hub.currentDiscIndex() >= 2;
+                bool lastDisc = inPcChallenge ? (pc.currentIndex() + 1 >= pc.totalCount()) : (hub.currentDiscIndex() >= 2);
                 std::string goLine = lastDisc ? "PRESS SPACE / ENTER FOR FINAL SCORE" : "PRESS SPACE / ENTER FOR NEXT DISC";
                 renderer.text(goLine, 160 - monoWidth(goLine) / 2, 224, challengeDoneTimer > 0.65f ? hex(0x62f09a) : hex(0x2f7d57));
                 renderer.flush();
@@ -710,8 +843,14 @@ struct App {
                     inChallenge = false;
                     challengePaused = false;
                     script::setChallenge(false, 0);
-                    hub.abortChallenge();
-                    mode = Mode::Hub;
+                    if (inPcChallenge) {
+                        pc.abortRun();
+                        inPcChallenge = false;
+                        mode = Mode::PC;
+                    } else {
+                        hub.abortChallenge();
+                        mode = Mode::Hub;
+                    }
                     return;
                 }
 
@@ -721,7 +860,9 @@ struct App {
                 renderer.rect(54, 62, 212, 118, Color{7, 22, 17, 245});
                 renderer.rect(54, 62, 212, 2, hex(0x62f09a));
                 renderer.rect(54, 178, 212, 2, hex(0x62f09a));
-                std::string hdr = "CHALLENGE PAUSED  (DISC " + std::to_string(hub.currentDiscIndex() + 1) + "/3)";
+                int curI = inPcChallenge ? (pc.currentIndex() + 1) : (hub.currentDiscIndex() + 1);
+                int totI = inPcChallenge ? pc.totalCount() : 3;
+                std::string hdr = "CHALLENGE PAUSED  (DISC " + std::to_string(curI) + "/" + std::to_string(totI) + ")";
                 renderer.text(hdr, 160 - monoWidth(hdr) / 2, 72, hex(0xffd040));
                 const char* opts[3] = {"RESUME DISC", "SKIP DISC (0 PTS)", "QUIT TO CRT"};
                 for (int i = 0; i < 3; i++) {
@@ -746,7 +887,8 @@ struct App {
             if (!ok) {
                 inChallenge = false;
                 script::setChallenge(false, 0);
-                hub.abortChallenge();
+                if (inPcChallenge) { pc.abortRun(); inPcChallenge = false; }
+                else hub.abortChallenge();
                 showError();
                 return;
             }
@@ -840,7 +982,7 @@ int main(int argc, char** argv) {
         else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
         else if (a == "--run") startRunning = true;
         else if (a == "--ask-quit" && i + 1 < argc) askQuit = std::atoi(argv[++i]);  // open the quit prompt on frame N
-        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--hub" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff") i++;  // handled later
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" || a == "--discs" || a == "--hub" || a == "--hub-classic" || a == "--hub2" || a == "--pc" || a == "--boot" || a == "--splash" || a == "--export-disc" || a == "--import-disc" || a == "--export-boot-chime" || a == "--export-splash-riff" || a == "--check-discs") i++;  // handled later
         else if (a == "--export-sound") i += 2;
         else if (a == "--anim") i += 3;
         else if (a.rfind("--", 0) == 0) {}  // other flags handled later
@@ -882,6 +1024,9 @@ int main(int argc, char** argv) {
         else if (std::string(argv[i]) == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
         else if (std::string(argv[i]) == "--discs" && i + 1 < argc) { app.openDiscs(); app.discCase.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--hub" && i + 1 < argc) { app.openHub(false); app.hub.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--hub-classic" && i + 1 < argc) { app.openHub(false); app.hub.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--hub2" && i + 1 < argc) { app.openHub2(false); app.hub2.debugState(argv[++i]); }
+        else if (std::string(argv[i]) == "--pc" && i + 1 < argc) { app.openPC(); app.pc.debugState(argv[++i]); }
         else if (std::string(argv[i]) == "--hub-discs") { app.fromHub = true; app.openDiscs(); }  // the case, opened from the desk
         else if (std::string(argv[i]) == "--boot" && i + 1 < argc) { app.startBoot(); app.boot.debugTime((float)std::atof(argv[++i])); }
         else if (std::string(argv[i]) == "--splash" && i + 1 < argc) { app.startSplash(); app.splash.debugTime((float)std::atof(argv[++i])); }
@@ -910,6 +1055,27 @@ int main(int argc, char** argv) {
             }
             i += 2;
         }
+        else if (std::string(argv[i]) == "--check-discs" && i + 1 < argc) {
+            std::ofstream report(argv[++i]);
+            app.findDiscs();
+            int bad = 0;
+            for (const std::string& d : app.discs) {
+                app.switchDisc(d);
+                bool ok = script::load(MAIN_PY);
+                if (ok) ok = script::update();
+                if (ok) ok = script::draw();
+                if (!ok) {
+                    bad++;
+                    report << "FAIL " << d << "\n" << script::error() << "\n---\n";
+                }
+                script::quit();
+            }
+            report << "DONE total=" << app.discs.size() << " fail=" << bad << "\n";
+            report.close();
+            audio::shutdown(); ui::unloadFont(); script::shutdown();
+            UnloadRenderTexture(app.canvas); app.renderer.shutdown(); CloseWindow();
+            return bad ? 1 : 0;
+        }
         else if (std::string(argv[i]) == "--anim" && i + 3 < argc) {  // --anim <anim> <time> <group index>
             app.modelEd.debugAnimate(argv[i + 1], (float)std::atof(argv[i + 2]), std::atoi(argv[i + 3]));
             i += 3;
@@ -932,12 +1098,18 @@ int main(int argc, char** argv) {
         if (app.mode == Mode::Editor) app.handleDroppedFiles();
         app.applyResToggle();
         if (app.wantHub) { app.wantHub = false; app.openHub(app.wantCrt); app.wantCrt = false; }
+        if (app.wantHub2) { app.wantHub2 = false; app.openHub2(false); }
+        if (app.wantPc) { app.wantPc = false; app.openPC(); }
         if (app.wantDiscs) { app.wantDiscs = false; app.openDiscs(); }
         app.pollDisk();
         if (app.mode != Mode::Game) script::releaseMouse();
-        if (app.mode != Mode::Game) script::quit();  // just left the game: let it save
+        if (app.mode != Mode::Game && !(app.mode == Mode::Hub2 && app.hub2PreviewLoaded)) script::quit();  // just left the game: let it save
+        if (app.mode == Mode::Hub2 || app.mode == Mode::PC) app.renderer.setResolution(640, 480);
+        else app.renderer.setResolution(SCREEN_W, SCREEN_H);
         if (app.mode == Mode::Game) app.gameFrame();
         else if (app.mode == Mode::Hub) app.hubFrame();
+        else if (app.mode == Mode::Hub2) app.hub2Frame();
+        else if (app.mode == Mode::PC) app.pcFrame();
         else if (app.mode == Mode::Discs) app.discFrame();
         else if (app.mode == Mode::Boot) app.bootFrame();
         else if (app.mode == Mode::Splash) app.splashFrame();
@@ -956,8 +1128,11 @@ int main(int argc, char** argv) {
     script::shutdown();
     UnloadRenderTexture(app.canvas);
     if (app.frozen.id) UnloadRenderTexture(app.frozen);
+    if (app.crtPreviewRt.id) UnloadRenderTexture(app.crtPreviewRt);
     app.discCase.unload();
     app.hub.unload();
+    app.hub2.unload();
+    app.pc.unload();
     app.boot.unload();
     app.renderer.shutdown();
     CloseWindow();

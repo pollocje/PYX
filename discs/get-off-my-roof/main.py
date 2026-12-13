@@ -2,6 +2,8 @@
 # Survive a physics ladder descent from the roof!
 #   Controls: Q/W = Left/Right Hand, O/P = Left/Right Foot (pace & balance!)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 TIME_LIMIT = 55.0
 ROOF_Y = 66
@@ -215,7 +217,12 @@ def reset_run():
 def _init():
     stop_sounds()
     g.state = "title"
+    g.verb_t = 0.0
     reset_run()
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -228,15 +235,17 @@ def start_game():
 
 
 def finish_run(won, reason=""):
+    if g.state == "over":
+        return
     g.state = "over"
     g.won = won
     g.over_t = t()
     g.end_reason = reason
-    g.rung_pts = g.rungs_cleared * 120
+    g.rung_pts = g.rungs_cleared * 180
     if won:
-        g.clear_bonus = 1500
-        g.speed_bonus = int(clamp((45.0 - g.elapsed) * 32.0, 0.0, 1200.0))
-        g.score = g.rung_pts + g.clear_bonus + g.speed_bonus + g.hook_bonus
+        g.clear_bonus = 2200
+        g.speed_bonus = int(clamp((45.0 - g.elapsed) * 45.0, 0.0, 1850.0))
+        g.score = int(clamp(g.rung_pts + g.clear_bonus + g.speed_bonus + g.hook_bonus, 0, 6000))
         if g.score > g.best_score:
             g.best_score = g.score
         if g.elapsed < g.best_time:
@@ -247,16 +256,16 @@ def finish_run(won, reason=""):
         add_sparks(160, GROUND_Y - 12, 0x62f29c, 14)
         sfx("win", 0.92)
         if challenge_mode():
-            challenge_submit(g.score, fmt_time(g.elapsed) + "s")
+            challenge_submit(g.score, fmt_detail(fmt_time(g.elapsed) + "S"))
     else:
         g.clear_bonus = 0
         g.speed_bonus = 0
-        g.score = max(0, g.rung_pts + g.hook_bonus)
+        g.score = int(clamp(g.rung_pts + g.hook_bonus, 0, 6000))
         if g.score > g.best_score:
             g.best_score = g.score
         sfx("fail", 0.85)
         if challenge_mode():
-            challenge_submit(g.score, "RUNG " + str(g.rungs_cleared) + "/10")
+            challenge_submit(g.score, fmt_detail("RUNG " + str(g.rungs_cleared) + "/10"))
 
 
 def try_drop_ladder():
@@ -667,13 +676,19 @@ def _update():
             alive_s.append(sp)
     g.sparks = alive_s
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         if btnp(4) or keyp("enter") or keyp("space") or mouse_btnp(0):
             start_game()
         return
 
     if g.state == "over":
-        if not challenge_mode() and t() - g.over_t > 0.5:
+        if not challenge_mode() and t() - g.over_t > 0.55:
             if btnp(4) or keyp("enter") or keyp("space") or keyp("r") or mouse_btnp(0):
                 start_game()
         return
@@ -1128,6 +1143,11 @@ def draw_hud():
     for p in g.popups:
         shadow_text(p[0], int(p[1] - len(p[0]) * 3.5), int(p[2]), p[3])
 
+    # Verb Flash Overlay
+    if g.state == "verb":
+        ui_verb_flash("DEFEND!", "DESCEND THE LADDER SAFELY!", g.verb_t / 0.9, 0xffe058)
+        return
+
     # Title Overlay
     if g.state == "title":
         rect(0, 0, 320, 240, 0x96080e18)
@@ -1150,9 +1170,9 @@ def draw_hud():
     # Game Over / Win Overlay
     elif g.state == "over":
         rect(0, 0, 320, 240, 0xb4080d16)
-        rect(28, 30, 264, 176, 0xec101828)
+        rect(28, 30, 264, 172, 0xec101828)
         rect(28, 30, 264, 3, 0x62f29c if g.won else 0xff5a66)
-        rect(28, 204, 264, 2, 0x304868)
+        rect(28, 200, 264, 2, 0x304868)
         hdr = "SAFE ON THE GROUND!" if g.won else g.end_reason
         center_text(hdr, 42, 0x62f29c if g.won else 0xff5a66)
         center_text("SCORE: " + str(g.score), 68, 0xffe058)

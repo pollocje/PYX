@@ -7,6 +7,8 @@
 #   Mouse: Move to aim, Left-Click to crack / fix / grab next watch
 #   Keyboard/Pad: Arrows/WASD aim, Space/Z/J crack / fix / grab next watch
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 SHIFT_TIME = 30.0
 WATCH_Y = 0.05
@@ -369,8 +371,14 @@ def _init():
     g.hovered_jam = None
     g.aim_wx = 0.0
     g.aim_wz = 0.0
+    g.verb_t = 0.0
 
-    music("workshop_bgm", 0.42)
+    if challenge_mode():
+        start_shift()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        music("workshop_bgm", 0.42)
 
 
 def spawn_next_watch():
@@ -701,6 +709,13 @@ def _update():
     g.aim_wx, g.aim_wz = screen_to_plane(g.cur_x, g.cur_y, GEAR_Y)
     g.hovered_gear, g.hovered_jam = find_hover_target(g.aim_wx, g.aim_wz)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        update_gears(d)
+        return
+
     # Trigger action via Left-Click or Z/Space/J
     clicked = btnp(4) or (HAS_MOUSE and mouse_btnp(0))
     if clicked:
@@ -761,8 +776,8 @@ def _update():
             music(None)
             sfx("bell", 0.95)
             if challenge_mode():
-                sc = int(round(min(6000.0, g.fixed_count * 360.0 + g.best_streak * 50.0)))
-                challenge_submit(sc, str(g.fixed_count) + " WATCHES")
+                sc = int(clamp(round(g.fixed_count * 360.0 + g.best_streak * 50.0), 0, 6000))
+                challenge_submit(sc, fmt_detail(str(g.fixed_count) + " WATCHES"))
 
     update_gears(d)
 
@@ -884,6 +899,10 @@ def draw_centered_text(s, y, col, shadow=True):
 
 
 def draw_hud():
+    if g.state == "verb":
+        ui_verb_flash("FIX IT!", "CRACK WATCHES & FIX GEARS!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         rect(38, 16, 244, 52, 0x10141e)
         rect(38, 16, 244, 2, 0xe8bc52)
@@ -1004,7 +1023,7 @@ def draw_hud():
             rcol = 0xd8dce6
         draw_centered_text(rank, 144, rcol)
 
-        if t() - g.over_t > 0.55 and int(t() * 2.5) % 2 == 0:
+        if not challenge_mode() and t() - g.over_t > 0.55 and int(t() * 2.5) % 2 == 0:
             prompt = "CLICK OR SPACE FOR NEW SHIFT" if HAS_MOUSE else "PRESS SPACE FOR NEW SHIFT"
             draw_centered_text(prompt, 174, 0xffe066)
 

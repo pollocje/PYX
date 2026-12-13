@@ -5,6 +5,9 @@
 #   SPACE:          Forward nudge / shove
 #   R:              Reset current room
 import math
+from pyx_char import draw_person
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 TIME_LIMIT = 120.0
 SCR_W = 320.0
@@ -444,9 +447,14 @@ def _init():
     g.shake = 0.0
     g.won = False
     g.over_t = 0.0
+    g.verb_t = 0.0
     g.resets = 0
     g.cat_scares = 0
     load_room(0)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_game():
@@ -465,28 +473,30 @@ def start_game():
 
 
 def finish_run(won):
+    if g.state == "over":
+        return
     g.state = "over"
     g.won = won
     g.over_t = t()
     if won:
-        time_bonus = max(0.0, (TIME_LIMIT - g.elapsed) * 28.0)
+        time_bonus = max(0.0, (TIME_LIMIT - g.elapsed) * 25.0)
         reset_pen = g.resets * 80
-        g.score = max(500, int(round(3000.0 + time_bonus - reset_pen)))
+        g.score = int(clamp(round(3000.0 + time_bonus - reset_pen), 500, 6000))
         if g.score > g.best_score:
             g.best_score = g.score
         if g.elapsed < g.best_time:
             g.best_time = g.elapsed
         sfx("win", 0.9)
         if challenge_mode():
-            challenge_submit(g.score, fmt_time(g.elapsed) + "s")
+            challenge_submit(g.score, fmt_detail(fmt_time(g.elapsed) + "S"))
     else:
         prog = g.room_idx * 450
         if g.door_open:
             prog += 250
-        g.score = int(prog)
+        g.score = int(clamp(prog, 0, 6000))
         sfx("fail", 0.85)
         if challenge_mode():
-            challenge_submit(g.score, "ROOM " + str(g.room_idx + 1) + "/3")
+            challenge_submit(g.score, fmt_detail("ROOM " + str(g.room_idx + 1) + "/3"))
 
 
 def get_cam_tuple():
@@ -1028,6 +1038,12 @@ def _update():
             alive_p.append(p)
     g.popups = alive_p
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         g.cam_x = math.sin(t() * 0.45) * 1.6
         g.cam_z = 1.6 + math.cos(t() * 0.45) * 0.8
@@ -1036,7 +1052,7 @@ def _update():
         return
 
     if g.state == "over":
-        if not challenge_mode() and t() - g.over_t > 0.5:
+        if not challenge_mode() and t() - g.over_t > 0.55:
             if btnp(4) or keyp("enter") or keyp("space") or keyp("r") or mouse_btnp(0):
                 start_game()
         return
@@ -1330,33 +1346,46 @@ def draw_furniture_item(f):
 def draw_player():
     x, y, z = g.px, g.py, g.pz
     moving = (abs(g.pvx) + abs(g.pvz)) > 0.3 and g.player_fall <= 0.0
-    bob = abs(math.sin(g.walk_t)) * 0.10 if moving else 0.0
-    rad = math.radians(g.face)
-    fx = math.sin(rad)
-    fz = -math.cos(rad)
-    rx = math.cos(rad)
-    rz = math.sin(rad)
 
     if g.player_fall <= 0.0:
         cyl(x, 0.03, z, 0.38, 0.03, 0x3b2a1c)
 
-    leg_s = math.sin(g.walk_t) * 0.14 if moving else 0.0
-    cube(x - rx * 0.14 + fx * leg_s, y + 0.28, z - rz * 0.14 + fz * leg_s, 0.18, 0.54, 0.20, 0x2c4268, ry=g.face)
-    cube(x + rx * 0.14 - fx * leg_s, y + 0.28, z + rz * 0.14 - fz * leg_s, 0.18, 0.54, 0.20, 0x2c4268, ry=g.face)
-    cube(x, y + 0.80 + bob, z, 0.52, 0.62, 0.32, 0x3898e8, ry=g.face)
-    sphere(x, y + 1.32 + bob, z, 0.26, 0xffd2a8)
-    cube(x - fx * 0.05, y + 1.48 + bob, z - fz * 0.05, 0.44, 0.18, 0.42, 0x5c381c, ry=g.face)
+    if g.shove_anim > 0.0:
+        pose = (-0.26, 1.18, 0.56, 0.26, 1.18, 0.56)
+        expr = "strain"
+    elif moving:
+        pose = (-0.28, 1.12, 0.34, 0.28, 1.12, 0.34)
+        expr = "strain"
+    elif g.player_fall > 0.0:
+        pose = (-0.42, 1.55, 0.15, 0.42, 1.55, 0.15)
+        expr = "shock"
+    else:
+        pose = None
+        expr = "neutral"
 
-    reach = 0.42 if g.shove_anim > 0.0 else 0.18
-    for side in (-0.34, 0.34):
-        ax = x + rx * side + fx * reach
-        az = z + rz * side + fz * reach
-        cube(ax, y + 0.86 + bob, az, 0.16, 0.18, 0.40 if g.shove_anim > 0.0 else 0.26, 0xffd2a8, ry=g.face)
+    draw_person(
+        x, y, z,
+        yaw=180.0 - g.face,
+        scale=0.88,
+        walk_t=g.walk_t,
+        walk_amp=1.0 if moving else 0.0,
+        expr=expr,
+        skin=0xffd2a8,
+        hair=0x5c381c,
+        hair_style="tuft",
+        shirt=0x3898e8,
+        pants=0x2c4268,
+        arm_pose=pose,
+    )
 
 
 def draw_hud():
     now = t()
     basis = cam_basis(get_cam_tuple())
+
+    if g.state == "verb":
+        ui_verb_flash("MOVE IT!", "PUSH THE KEY TO THE DOOR!", g.verb_t / 0.9, 0xffe058)
+        return
 
     if g.state == "play":
         # Floating 2D Key marker so the golden key is always easy to spot

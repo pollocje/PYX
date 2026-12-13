@@ -10,6 +10,8 @@
 # The pitch follows a scripted path (so timing your swing is fair). Once it's hit,
 # the ball is a real physics body: it bounces, spins, rolls and hits the walls.
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 FENCE = 75.0         # distance from home plate to the outfield wall
 FENCE_H = 4.0        # wall height
@@ -45,6 +47,9 @@ g = Game()
 def _init():
     g.state = "title"
     g.timer = 0.0
+    g.verb_t = 0.0
+    g.over_t = 0.0
+    g.submitted = False
     g.outs = 0
     g.homers = 0
     g.best = 0
@@ -67,6 +72,10 @@ def _init():
     music("crowd", 0.35)
     if AUTO_SWING:
         start_pitch()
+    elif challenge_mode():
+        seed_rnd(challenge_seed())
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def say(msg, sub="", col=0xffffff):
@@ -180,9 +189,9 @@ def track_ball():
     g.ball = [b.x, b.y, b.z]
 
 
-def update_flight():
+def update_flight(d):
     track_ball()
-    g.fly_t += dt()
+    g.fly_t += d
     b = g.ball
     dist = math.sqrt(b[0] * b[0] + b[2] * b[2])
     fair = abs(math.degrees(math.atan2(b[0], -b[2]))) <= 45
@@ -266,16 +275,25 @@ def strike_out(msg):
 # ---------------------------------------------------------------- update
 
 def _update():
-    g.timer += dt()
+    d = min(dt(), 0.05)
+    g.timer += d
 
-    if g.state == "title" or g.state == "over":
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            start_pitch()
+        return
+
+    if g.state == "title":
         if btnp(4):
-            if g.state == "over":
-                if challenge_mode():
-                    return
-                _init()
             if challenge_mode():
                 seed_rnd(challenge_seed())
+            start_pitch()
+        return
+
+    if g.state == "over":
+        if not challenge_mode() and (t() - g.over_t) > 0.55 and btnp(4):
+            _init()
             start_pitch()
         return
 
@@ -304,7 +322,7 @@ def _update():
                 g.timer = 0.0
 
     elif g.state == "flight":
-        update_flight()
+        update_flight(d)
 
     elif g.state == "result":
         if g.body is not None:
@@ -313,10 +331,12 @@ def _update():
         if g.timer > wait or (g.timer > 0.6 and btnp(4)):
             if g.outs >= max_outs():
                 g.state = "over"
+                g.over_t = t()
                 say("GAME OVER", str(g.homers) + " HOME RUNS", 0xffd040)
-                if challenge_mode():
-                    sc = min(6000, g.homers * 320 + int(g.best * 1.4)) if g.homers > 0 else int(g.best * 0.5)
-                    detail = str(g.homers) + " HR" + (" " + str(g.best) + "FT" if g.best > 0 else "")
+                if challenge_mode() and not g.submitted:
+                    g.submitted = True
+                    sc = max(0, min(6000, g.homers * 320 + int(g.best * 1.4))) if g.homers > 0 else max(0, min(6000, int(g.best * 0.5)))
+                    detail = fmt_detail(str(g.homers) + " HR" + (" " + str(g.best) + "FT" if g.best > 0 else ""))
                     challenge_submit(sc, detail)
             else:
                 start_pitch()
@@ -355,7 +375,7 @@ def _draw():
             want[0] *= (FENCE - 14) / wd
             want[2] *= (FENCE - 14) / wd
             want[1] = max(want[1], FENCE_H + 5)  # ...look over it instead
-        k = min(1.0, 4.0 * dt())
+        k = min(1.0, 4.0 * min(dt(), 0.05))
         for i in range(3):
             g.cam_pos[i] += (want[i] - g.cam_pos[i]) * k
         c = g.cam_pos
@@ -423,10 +443,14 @@ def _draw():
         banner(g.msg, 84, g.msg_col)
     if g.sub:
         ctext(g.sub, 100, 0xffffff)
+    if g.state == "verb":
+        ui_verb_flash("SWING!", "TIME THE PITCH TO HIT HOME RUNS", g.verb_t / 0.9, 0xffd040)
+        return
+
     if g.state == "over":
         if g.best > 0:
             ctext("longest: " + str(g.best) + " FT", 116, 0xc0cbdc)
-        if int(t() * 2) % 2 == 0:
+        if not challenge_mode() and int(t() * 2) % 2 == 0:
             ctext("SPACE to play again", 170, 0xffd040)
     elif g.state in ("windup", "pitch"):
         text("SPACE: SWING", 9, 226, 0x8b9bb4)

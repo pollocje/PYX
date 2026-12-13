@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-08
+verb FLY IT!
+tagline Keep the pedal fan spinning and kite aloft
+archetype side

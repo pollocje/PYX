@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-08
+verb COAST IT!
+tagline Slide coasters under drinks and wipe spills.
+archetype tabletop

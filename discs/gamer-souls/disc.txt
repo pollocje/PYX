@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-06
+verb FIGHT!
+tagline Backyard pool-noodle boss rush action.
+archetype 3p

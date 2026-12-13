@@ -5,6 +5,8 @@
 #   E / Right-Click : Fire RIGHT package cannon
 #   F / Space       : Exit / Enter van, pick up missed packages
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 SCR_W = 320
 SCR_H = 240
@@ -296,9 +298,15 @@ def reset_world():
 def _init():
     stop_sounds()
     g.state = "title"
+    g.verb_t = 0.0
     g.title_ang = -math.pi * 0.5
-    reset_world()
-    music("bgm", 0.35)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        reset_world()
+        music("bgm", 0.35)
 
 
 def start_game():
@@ -316,20 +324,20 @@ def finish_run(won):
     g.over_t = t()
     music(None)
     if won:
-        g.time_bonus = int(g.time_left * 30.0)
-        g.acc_bonus = g.cannon_deliveries * 250 + (500 if g.foot_deliveries == 0 else 0)
-        g.score = 1000 + g.time_bonus + g.acc_bonus
+        g.time_bonus = int(g.time_left * 42.0)
+        g.acc_bonus = g.cannon_deliveries * 260 + (600 if g.foot_deliveries == 0 else 0)
+        g.score = int(clamp(2000 + g.time_bonus + g.acc_bonus, 0, 6000))
         sfx("win", 0.85)
     else:
         g.time_bonus = 0
-        g.acc_bonus = g.cannon_deliveries * 100
-        g.score = g.delivered_count * 150 + g.acc_bonus
+        g.acc_bonus = g.cannon_deliveries * 150
+        g.score = int(clamp(g.delivered_count * 250 + g.acc_bonus, 0, 6000))
         sfx("lose", 0.80)
     if g.score > g.best_score:
         g.best_score = g.score
     if challenge_mode():
-        tag = "PERFECT" if (won and g.foot_deliveries == 0) else (str(g.delivered_count) + "/5")
-        challenge_submit(g.score, tag + " " + fmt_time(GAME_TIME - g.time_left) + "S")
+        tag = "PERF" if (won and g.foot_deliveries == 0) else (str(g.delivered_count) + "/5")
+        challenge_submit(g.score, fmt_detail(tag + " " + fmt_time(GAME_TIME - g.time_left) + "S"))
 
 
 # ============================================================================
@@ -726,6 +734,12 @@ def _update():
             nsk.append(sk)
     g.skids = nsk
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         # Demo van cruising around the cul-de-sac behind title!
         g.title_ang += d * 0.95
@@ -951,6 +965,10 @@ def draw_player_foot(ox, oy):
 
 def draw_hud():
     now = t()
+
+    if g.state == "verb":
+        ui_verb_flash("DELIVER!", "BLAST BAGS ONTO PORCHES!", g.verb_t / 0.9)
+        return
 
     if g.state == "title":
         rect(0, 0, 320, 240, 0x580a101a)

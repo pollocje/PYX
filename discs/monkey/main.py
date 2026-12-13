@@ -8,6 +8,8 @@
 #   map.txt   the clearing (MAP tab) - move the "monkey" things to change where they start
 #   models/   kid, monkey, tree (MODEL tab)      sounds/   (SOUND tab)
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 TIME_LIMIT = 120     # seconds
 RUN = 6.5            # your speed
@@ -33,7 +35,10 @@ g = Obj()
 
 
 def _init():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     g.state = "title"
+    g.verb_t = 0.0
     g.trees = [(th.x, th.z) for th in map_things("tree")]
     start = map_thing("player_start")
     g.px, g.pz, g.face = start.x, start.z, start.yaw
@@ -64,6 +69,9 @@ def _init():
     music("jungle", 0.45)
     if AUTO:
         g.state = "play"
+    elif challenge_mode():
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 # ---------------------------------------------------------------- helpers
@@ -125,7 +133,7 @@ class P:
     pass
 
 
-def update_player():
+def update_player(d):
     mx = (1 if btn(1) else 0) - (1 if btn(0) else 0)
     mz = (1 if btn(3) else 0) - (1 if btn(2) else 0)
     want_swing = btnp(4)
@@ -136,12 +144,12 @@ def update_player():
     g.moving = mx != 0 or mz != 0
     if g.moving:
         n = math.sqrt(mx * mx + mz * mz)
-        spd = RUN * (0.35 if swinging else 1.0) * dt()
+        spd = RUN * (0.35 if swinging else 1.0) * d
         p = P()
         p.x, p.z = g.px, g.pz
         move(p, mx / n * spd, mz / n * spd)
         g.px, g.pz = p.x, p.z
-        g.face = turn(g.face, yaw_to(mx, mz), 14 * dt() if not swinging else 3 * dt())
+        g.face = turn(g.face, yaw_to(mx, mz), 14 * d if not swinging else 3 * d)
 
     if want_swing and not swinging:
         g.swing_t = t()
@@ -156,7 +164,7 @@ def update_player():
             if m.state in ("calm", "flee", "rest") and m.y < 1.0:
                 if (m.x - nx) ** 2 + (m.z - nz) ** 2 < CATCH_R ** 2:
                     catch(m, nx, nz)
-    if s > NET_HIT[1] and s - dt() <= NET_HIT[1]:
+    if s > NET_HIT[1] and s - d <= NET_HIT[1]:
         if g.swing_got == 0:
             sfx("thud", 0.6)
 
@@ -199,12 +207,11 @@ def auto_input():
 
 # ---------------------------------------------------------------- monkeys
 
-def update_monkey(m):
+def update_monkey(m, d_t):
     if m.state == "caught":
         return
     dx, dz = m.x - g.px, m.z - g.pz
     d = math.sqrt(dx * dx + dz * dz) + 0.001
-    d_t = dt()
 
     if m.state == "calm":
         if d < NOTICE:
@@ -298,28 +305,40 @@ def wander(m, d_t, d):
 # ---------------------------------------------------------------- update
 
 def _update():
-    if g.state in ("title", "win", "lose"):
-        if btnp(4) and t() - g.msg_t > 1.0:
-            if g.state != "title":
-                if challenge_mode():
-                    return
-                _init()
+    d = min(dt(), 0.05)
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+            g.msg_t = t()
+        return
+
+    if g.state == "title":
+        if (btnp(4) or keyp("space") or keyp("enter") or mouse_btnp(0)) and t() - g.msg_t > 0.55:
             if challenge_mode():
                 seed_rnd(challenge_seed())
             g.state = "play"
             g.msg_t = t()
         return
 
-    g.time -= dt()
-    update_player()
+    if g.state in ("win", "lose"):
+        if not challenge_mode() and t() - g.msg_t > 0.55:
+            if btnp(4) or keyp("space") or keyp("enter") or keyp("r") or mouse_btnp(0):
+                _init()
+                g.state = "play"
+                g.msg_t = t()
+        return
+
+    g.time -= d
+    update_player(d)
     for m in g.monkeys:
-        update_monkey(m)
+        update_monkey(m, d)
 
     for p in g.pops:
-        p[0] += p[3] * dt()
-        p[1] += p[4] * dt()
-        p[2] += p[5] * dt()
-        p[4] -= 12 * dt()
+        p[0] += p[3] * d
+        p[1] += p[4] * d
+        p[2] += p[5] * d
+        p[4] -= 12 * d
     g.pops = [p for p in g.pops if t() - p[6] < 0.8]
 
     if g.caught == g.total:
@@ -328,15 +347,16 @@ def _update():
         g.msg_t = t()
         sfx("win")
         if challenge_mode():
-            sc = int(round(min(6000.0, 1800.0 + g.time * 32.0)))
-            challenge_submit(sc, str(int(g.clear_time)) + "S CLEAR")
+            sc = int(max(0, min(6000, round(1800.0 + g.time * 32.0))))
+            challenge_submit(sc, fmt_detail(str(int(g.clear_time)) + "S CLEAR"))
     elif g.time <= 0:
         g.time = 0
         g.state = "lose"
         g.msg_t = t()
         sfx("lose")
         if challenge_mode():
-            challenge_submit(g.caught * 260, str(g.caught) + "/" + str(g.total) + " CAUGHT")
+            sc = int(max(0, min(6000, g.caught * 260)))
+            challenge_submit(sc, fmt_detail(str(g.caught) + "/" + str(g.total) + " CAUGHT"))
 
 
 # ---------------------------------------------------------------- draw
@@ -366,7 +386,7 @@ def _draw():
         cam(math.sin(a) * 26, 14, math.cos(a) * 26, 0, 0, 0, 60)
     else:
         want = [g.px, 8.0, g.pz + 9.0]
-        k = min(1.0, 5 * dt())
+        k = min(1.0, 5 * min(dt(), 0.05))
         for i in range(3):
             g.cam[i] += (want[i] - g.cam[i]) * k
         cam(g.cam[0], g.cam[1], g.cam[2], g.cam[0], 0.6, g.cam[2] - 10.5, 60)
@@ -401,6 +421,10 @@ def _draw():
 
 
 def hud():
+    if g.state == "verb":
+        ui_verb_flash("RUN!", "CATCH THE MONKEYS!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         banner("MONKEY NET", 60, 0xffd040)
         ctext(str(g.total) + " monkeys got loose in the jungle!", 92, 0xffffff)
@@ -436,12 +460,12 @@ def hud():
     if g.state == "win":
         banner("ALL MONKEYS CAUGHT!", 70, 0xffd040)
         ctext("time: " + str(int(g.clear_time)) + " seconds", 98, 0xffffff)
-        if int(t() * 2) % 2 == 0:
+        if not challenge_mode() and int(t() * 2) % 2 == 0:
             ctext("SPACE to play again", 170, 0xffd040)
     elif g.state == "lose":
         banner("TIME UP!", 70, 0xc84a3a)
         ctext("you caught " + str(g.caught) + " of " + str(g.total), 98, 0xffffff)
-        if int(t() * 2) % 2 == 0:
+        if not challenge_mode() and int(t() * 2) % 2 == 0:
             ctext("SPACE to try again", 170, 0xffd040)
     else:
         text("SPACE: NET", 9, 226, 0x8b9bb4)

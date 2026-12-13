@@ -24,7 +24,8 @@ constexpr int FONT_Y_OFFSET = -2;  // lines up capitals with where the old font 
 
 void initFont();     // call after the window exists
 void unloadFont();
-const Font& font();  // ProggyClean, also used by the game's text()
+const Font& font();       // ProggyClean, also used by the game's text()
+const Font& crispFont();  // High-res readable system font (Segoe UI / Arial Bold)
 
 inline Color hex(unsigned v, unsigned char a = 255) {
     return Color{(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, a};
@@ -59,6 +60,7 @@ inline int monoWidth(const std::string& s) { return (int)s.size() * CW; }
 struct Layout { int x, y; float scale; };
 Layout layout(int w, int h);
 void queueCrispText(const std::string& s, float x, float y, float size, Color c, bool center = false);
+void clearCrispText();
 void present(const Texture2D& tex, int w, int h);
 Vector2 mouse(int w, int h);
 

@@ -3,6 +3,8 @@
 # Arrows/WASD: Move | Hold X/K: Crouch | Z/Space: Jack In / CQC / Knock / Extract
 # Tab: Cardboard Box | E/C/RMB: Chaff EMP | In Terminal: Real Linux commands in real time!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 TILE = 2.0
 GRID_W = 15
@@ -89,6 +91,10 @@ g.best_score = 0
 
 
 # ------------------------------------------------------------------ math / rng
+
+def clamp_dt():
+    return min(dt(), 0.05)
+
 
 def clamp(v, lo, hi):
     if v < lo:
@@ -1457,7 +1463,7 @@ def update_terminal():
 
     # Real-time trace progression (slower if alarm_d killed)
     trace_mul = 0.62 if not g.alarm_active else (1.35 if g.phase != "normal" else 1.0)
-    g.trace += dt() * trace_mul
+    g.trace += clamp_dt() * trace_mul
     if g.cur_term:
         emit("hack_bits", g.cur_term["x"], 1.35, g.cur_term["z"], 0.8, 0)
     if g.trace >= TRACE_LIMIT:
@@ -1531,7 +1537,7 @@ def move_guard_toward(gd, tx, tz, spd):
     if has_los(gd["x"], gd["z"], tx, tz, True):
         wx, wz = tx, tz
     else:
-        gd["path_t"] -= dt()
+        gd["path_t"] -= clamp_dt()
         if not gd["path"] or gd["path_t"] <= 0:
             locked_set = set([(dr["gx"], dr["gz"]) for dr in g.doors if dr["locked"]])
             sc = world_to_grid(gd["x"], gd["z"])
@@ -1552,7 +1558,8 @@ def move_guard_toward(gd, tx, tz, spd):
     dz = wz - gd["z"]
     dd = math.sqrt(dx * dx + dz * dz)
     if dd > 0.01:
-        step = min(dd, spd * dt())
+        d_now = clamp_dt()
+        step = min(dd, spd * d_now)
         nx = gd["x"] + dx / dd * step
         nz = gd["z"] + dz / dd * step
         if not point_blocked(nx, gd["z"], 0.30):
@@ -1560,7 +1567,7 @@ def move_guard_toward(gd, tx, tz, spd):
         if not point_blocked(gd["x"], nz, 0.30):
             gd["z"] = nz
         target_yaw = yaw_to(dx, dz)
-        gd["yaw"] += ang_diff(target_yaw, gd["yaw"]) * min(1.0, dt() * 9.0)
+        gd["yaw"] += ang_diff(target_yaw, gd["yaw"]) * min(1.0, d_now * 9.0)
         gd["moving"] = True
     return False
 
@@ -1574,15 +1581,17 @@ def damage_player():
     burst("alert_fx", g.px, 1.1, g.pz, 0.8, 0)
     if g.hp <= 0:
         g.state = "gameover"
+        g.over_t = t()
         set_bgm(None)
         play_sfx("access_err", 0.9)
         if challenge_mode():
-            sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 7200.0))))
-            challenge_submit(sc, "FLOOR " + str(g.floor))
+            sc = endurance_score(g.score, 7200.0)
+            challenge_submit(sc, fmt_detail("FLOOR " + str(g.floor)))
 
 
 def update_cameras():
     now = t()
+    d_cam = clamp_dt()
     for cm in g.cameras:
         if not cm["active"]:
             cm["alert_lvl"] = 0.0
@@ -1594,21 +1603,22 @@ def update_cameras():
             continue
         cm["yaw"] = cm["base_yaw"] + math.sin(now * cm["speed"] + cm["phase"]) * cm["sweep"]
         if can_spot_player(cm["x"], cm["z"], cm["yaw"], 7.4, 52.0, ignore_box=False):
-            cm["alert_lvl"] = min(1.0, cm["alert_lvl"] + dt() * 1.45)
+            cm["alert_lvl"] = min(1.0, cm["alert_lvl"] + d_cam * 1.45)
             if cm["alert_lvl"] >= 1.0:
                 cm["alert_lvl"] = 0.0
                 trigger_alert(cm["x"], cm["z"], cm["id"].upper())
         else:
-            cm["alert_lvl"] = max(0.0, cm["alert_lvl"] - dt() * 0.9)
+            cm["alert_lvl"] = max(0.0, cm["alert_lvl"] - d_cam * 0.9)
 
 
 def update_guards():
     any_sees = False
+    d_gd = clamp_dt()
     for gd in g.guards:
-        gd["anim_t"] += dt()
+        gd["anim_t"] += d_gd
         if gd["state"] == "stunned":
             gd["moving"] = False
-            gd["stun_t"] -= dt()
+            gd["stun_t"] -= d_gd
             if gd["stun_t"] <= 0:
                 gd["state"] = "suspicious"
                 gd["investigate"] = (gd["x"], gd["z"])
@@ -1640,7 +1650,7 @@ def update_guards():
                 g.last_seen = (g.px, g.pz)
                 g.phase_t = ALERT_DURATION
             else:
-                gd["suspicion"] = min(1.0, gd["suspicion"] + dt() * rate)
+                gd["suspicion"] = min(1.0, gd["suspicion"] + d_gd * rate)
                 if gd["suspicion"] >= 0.42 and gd["state"] == "patrol":
                     gd["state"] = "suspicious"
                     gd["investigate"] = (g.px, g.pz)
@@ -1649,7 +1659,7 @@ def update_guards():
                 if gd["suspicion"] >= 1.0:
                     trigger_alert(gd["x"], gd["z"], "GENOME")
         else:
-            gd["suspicion"] = max(0.0, gd["suspicion"] - dt() * 0.55)
+            gd["suspicion"] = max(0.0, gd["suspicion"] - d_gd * 0.55)
 
         # Behavior by state
         if gd["state"] == "alert":
@@ -1662,7 +1672,7 @@ def update_guards():
                 else:
                     gd["moving"] = False
                 # Fire shot on cooldown if clear LOS
-                gd["shoot_cd"] -= dt()
+                gd["shoot_cd"] -= d_gd
                 if gd["shoot_cd"] <= 0 and d_pl < 7.0:
                     gd["shoot_cd"] = 1.25
                     g.muzzle_fx.append((gd["x"], gd["z"], t() + 0.14))
@@ -1670,7 +1680,7 @@ def update_guards():
             else:
                 arrived = move_guard_toward(gd, target[0], target[1], 4.1)
                 if arrived:
-                    gd["yaw"] += 95.0 * dt()
+                    gd["yaw"] += 95.0 * d_gd
                     if g.phase != "alert":
                         gd["state"] = "suspicious"
                         gd["wait"] = 1.4
@@ -1684,7 +1694,7 @@ def update_guards():
                     gd["look_base"] = gd["yaw"]
             else:
                 gd["moving"] = False
-                gd["wait"] -= dt()
+                gd["wait"] -= d_gd
                 gd["yaw"] = gd["look_base"] + math.sin(gd["wait"] * 2.8) * 58.0
                 if gd["wait"] <= 0:
                     gd["state"] = "patrol"
@@ -1692,7 +1702,7 @@ def update_guards():
         else:  # patrol
             if gd["wait"] > 0:
                 gd["moving"] = False
-                gd["wait"] -= dt()
+                gd["wait"] -= d_gd
                 gd["yaw"] = gd["look_base"] + math.sin(gd["wait"] * 2.1) * 42.0
             else:
                 wp = gd["waypoints"][gd["wp_idx"]]
@@ -1707,7 +1717,7 @@ def update_guards():
     # Update global MGS phase timers
     if g.phase == "alert":
         if not any_sees:
-            g.phase_t -= dt()
+            g.phase_t -= d_gd
             if g.phase_t <= 0:
                 g.phase = "evasion"
                 g.phase_t = EVASION_DURATION
@@ -1717,7 +1727,7 @@ def update_guards():
             g.phase = "alert"
             g.phase_t = ALERT_DURATION
         else:
-            g.phase_t -= dt()
+            g.phase_t -= d_gd
             if g.phase_t <= 0:
                 g.phase = "caution"
                 g.phase_t = CAUTION_DURATION
@@ -1727,7 +1737,7 @@ def update_guards():
                         gd["state"] = "patrol"
                 codec_msg("COLONEL", "Evasion complete. Guards on CAUTION.", 0xffe060, 2.6)
     elif g.phase == "caution":
-        g.phase_t -= dt()
+        g.phase_t -= d_gd
         if g.phase_t <= 0:
             g.phase = "normal"
             g.phase_t = 0.0
@@ -1776,20 +1786,21 @@ def update_play():
     g.moving = (mx != 0.0 or mz != 0.0)
 
     if g.moving:
+        d_pl = clamp_dt()
         mag = math.sqrt(mx * mx + mz * mz)
         mx /= mag
         mz /= mag
         target_yaw = yaw_to(mx, mz)
-        g.face += ang_diff(target_yaw, g.face) * min(1.0, dt() * 16.0)
+        g.face += ang_diff(target_yaw, g.face) * min(1.0, d_pl * 16.0)
         mul = BOX_MUL if g.in_box else (CROUCH_MUL if g.crouching else 1.0)
-        spd = MOVE_SPEED * mul * dt()
+        spd = MOVE_SPEED * mul * d_pl
         if not point_blocked(g.px + mx * spd, g.pz, PLAYER_R):
             g.px += mx * spd
         if not point_blocked(g.px, g.pz + mz * spd, PLAYER_R):
             g.pz += mz * spd
         # Subtle footstep audio when standing & moving
         if not g.crouching and not g.in_box:
-            g.step_t -= dt()
+            g.step_t -= d_pl
             if g.step_t <= 0:
                 g.step_t = 0.28
                 play_sfx("step", 0.32)
@@ -1871,14 +1882,15 @@ def update_play():
             play_sfx("floor_clear", 0.9)
             if g.floor >= TOTAL_FLOORS:
                 g.state = "victory"
+                g.over_t = t()
                 set_bgm(None)
                 if g.score > g.best_score:
                     g.best_score = g.score
                 if g.floor > g.best_floor:
                     g.best_floor = g.floor
                 if challenge_mode():
-                    sc = int(round(min(6000.0, 5800.0 * (1.0 - math.exp(-g.score / 7200.0)) + 500.0)))
-                    challenge_submit(sc, "CLEAR " + calc_codename())
+                    sc = endurance_score(g.score, 7200.0, clear_bonus=500)
+                    challenge_submit(sc, fmt_detail("CLR " + calc_codename()))
             else:
                 g.floor += 1
                 if g.floor > g.best_floor:
@@ -1911,6 +1923,7 @@ def start_new_run():
     g.cams_disabled = 0
     g.guards_stunned = 0
     g.run_time = 0.0
+    g.over_t = 0.0
     g.state = "play"
     generate_floor(1)
 
@@ -1920,6 +1933,8 @@ def _init():
     stop_sounds()
     g.bgm_mode = None
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.floor = 1
     g.hp = MAX_HP
     g.emp = 1
@@ -1934,19 +1949,32 @@ def _init():
     g.codec_col = 0x68f0a4
     g.codec_t = -10.0
     g.codec_dur = 3.0
-    generate_floor(1)
-    set_bgm("stealth")
+    if challenge_mode():
+        start_new_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+        set_bgm("stealth")
+    else:
+        generate_floor(1)
+        set_bgm("stealth")
 
 
 def _update():
+    d_now = clamp_dt()
+    if g.state == "verb":
+        g.verb_t += d_now
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "title":
         # Live animated diorama on title screen!
         update_cameras()
         for gd in g.guards:
-            gd["anim_t"] += dt()
+            gd["anim_t"] += d_now
             if gd["wait"] > 0:
                 gd["moving"] = False
-                gd["wait"] -= dt()
+                gd["wait"] -= d_now
             else:
                 wp = gd["waypoints"][gd["wp_idx"]]
                 tx, tz = grid_to_world(wp[0], wp[1])
@@ -1958,22 +1986,22 @@ def _update():
         return
 
     if g.state in ("gameover", "victory"):
-        if not challenge_mode() and (btnp(4) or keyp("enter")):
+        if not challenge_mode() and t() - g.over_t > 0.55 and (btnp(4) or keyp("enter") or keyp("space") or mouse_btnp(0)):
             start_new_run()
         return
 
-    g.run_time += dt()
+    g.run_time += d_now
     if g.hit_flash > 0:
-        g.hit_flash = max(0.0, g.hit_flash - dt())
+        g.hit_flash = max(0.0, g.hit_flash - d_now)
     if g.emp_flash > 0:
-        g.emp_flash = max(0.0, g.emp_flash - dt())
+        g.emp_flash = max(0.0, g.emp_flash - d_now)
     if g.decoy_cd > 0:
-        g.decoy_cd = max(0.0, g.decoy_cd - dt())
+        g.decoy_cd = max(0.0, g.decoy_cd - d_now)
 
     # Smooth blast door opening animation
     for d in g.doors:
         if not d["locked"] and d["open_amt"] < 1.0:
-            d["open_amt"] = min(1.0, d["open_amt"] + dt() * 2.4)
+            d["open_amt"] = min(1.0, d["open_amt"] + d_now * 2.4)
 
     # Real-time AI runs BOTH in play mode AND in terminal mode!
     update_cameras()
@@ -1987,8 +2015,8 @@ def _update():
         update_terminal()
 
     # Smooth camera follow
-    g.cam_x += (g.px - g.cam_x) * min(1.0, dt() * 7.5)
-    g.cam_z += (g.pz - g.cam_z) * min(1.0, dt() * 7.5)
+    g.cam_x += (g.px - g.cam_x) * min(1.0, d_now * 7.5)
+    g.cam_z += (g.pz - g.cam_z) * min(1.0, d_now * 7.5)
 
 
 # ------------------------------------------------------------------ 3D Rendering
@@ -2473,33 +2501,35 @@ def calc_codename():
 
 
 def draw_end_screen(won):
-    rect(24, 26, 272, 186, 0x060e12)
+    rect(24, 24, 272, 176, 0x060e12)
     border = 0x58f898 if won else 0xff3838
-    rect(24, 26, 272, 2, border)
-    rect(24, 210, 272, 2, border)
+    rect(24, 24, 272, 2, border)
+    rect(24, 198, 272, 2, border)
 
     if won:
-        ctext("MISSION ACCOMPLISHED!", 40, 0x68ffa8)
-        ctext("CODENAME: " + calc_codename(), 58, 0xffe060)
+        ctext("MISSION ACCOMPLISHED!", 34, 0x68ffa8)
+        ctext("CODENAME: " + calc_codename(), 52, 0xffe060)
     else:
-        ctext("SNAKE? SNAKE?! SNAAAKE!!", 40, 0xff4040)
-        ctext("MISSION FAILED ON FLOOR " + str(g.floor), 58, 0xffb840)
+        ctext("SNAKE? SNAKE?! SNAAAKE!!", 34, 0xff4040)
+        ctext("MISSION FAILED ON FLOOR " + str(g.floor), 52, 0xffb840)
 
-    ctext("SCORE: " + str(g.score), 86, 0xffffff)
-    ctext("DOORS HACKED: " + str(g.doors_opened), 104, 0x88f0b8)
-    ctext("CAMS KILLED:  " + str(g.cams_disabled), 118, 0x58d8ff)
-    ctext("CQC STUNS:    " + str(g.guards_stunned), 132, 0xffe060)
-    ctext("ALERTS:       " + str(g.alerts_triggered), 146, 0xff7060)
-    ctext("TIME: " + str(int(g.run_time)) + "s", 160, 0x90b0a4)
+    ctext("SCORE: " + str(g.score), 76, 0xffffff)
+    ctext("DOORS HACKED: " + str(g.doors_opened), 94, 0x88f0b8)
+    ctext("CAMS KILLED:  " + str(g.cams_disabled), 108, 0x58d8ff)
+    ctext("CQC STUNS:    " + str(g.guards_stunned), 122, 0xffe060)
+    ctext("ALERTS:       " + str(g.alerts_triggered), 136, 0xff7060)
+    ctext("TIME: " + str(int(g.run_time)) + "s", 150, 0x90b0a4)
 
-    if int(t() * 2.4) % 2 == 0:
-        ctext("PRESS Z / ENTER FOR NEW RUN", 186, 0x70ffa8)
+    if not challenge_mode() and int(t() * 2.4) % 2 == 0:
+        ctext("PRESS Z / ENTER FOR NEW RUN", 174, 0x70ffa8)
 
 
 def _draw():
     draw_world_3d()
     if g.state == "title":
         draw_title_screen()
+    elif g.state == "verb":
+        ui_verb_flash("HACK IT!", "INFILTRATE & UNLOCK DOORS!", g.verb_t / 0.9)
     elif g.state == "play":
         draw_play_hud()
     elif g.state == "terminal":

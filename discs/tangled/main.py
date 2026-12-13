@@ -9,6 +9,8 @@
 #   Keyboard/Pad: Left/Right select cable, Z/Space/Enter unplug,
 #                 Hold X/K or Up/Down to tilt low-angle peek view
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 # ---------- constants ----------
 MAX_SNAGS = 3
@@ -851,6 +853,7 @@ def try_pull_cable(c):
         if g.rack.snags >= MAX_SNAGS:
             # RAT'S NEST FAILURE!
             g.state = "failed"
+            g.state_t = 0.0
             g.fail_t = 0.0
             g.shake = 0.45
             sfx("tangle_fail", 0.90)
@@ -858,8 +861,8 @@ def try_pull_cable(c):
             burst("snag_spark", g.slide_x - 0.8, 0.45, 0.0, 1.2)
             burst("snag_spark", g.slide_x + 0.8, 0.45, 0.0, 1.2)
             if challenge_mode():
-                sc = int(round(5800.0 * (1.0 - math.exp(-g.score / 14000.0))))
-                challenge_submit(sc, str(g.racks_cleared) + " RACKS")
+                sc = endurance_score(g.score, 14000.0)
+                challenge_submit(sc, fmt_detail(str(g.racks_cleared) + " RACKS"))
 
 
 # ---------- lifecycle ----------
@@ -898,8 +901,13 @@ def _init():
     g.cam_tgt = (0.0, 0.15, 0.0)
     g.cam_fov = 52.0
     g.peek_btn_rect = (256, 222, 60, 15)
+    g.verb_t = 0.0
 
     music("bgm", 0.38)
+    if challenge_mode():
+        start_new_game()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def update_camera(d):
@@ -1064,6 +1072,13 @@ def _update():
     confirm_press = btnp(4) or (HAS_KEY and (keyp("enter") or keyp("space")))
     click_press = HAS_MOUSE and mouse_btnp(0)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+            g.state_t = 0.0
+        return
+
     if g.state == "title":
         if confirm_press or click_press:
             sfx("pull_3", 0.7)
@@ -1082,7 +1097,7 @@ def _update():
         g.fail_t = min(1.0, g.fail_t + d * 2.2)
         if g.fail_t < 0.95 and rnd(1.0) < d * 6.0:
             burst("smoke_puff", g.slide_x + rand_range(-1.4, 1.4), 0.45, ROUTER_Z + 0.4, 0.85)
-        if not challenge_mode() and g.state_t > 0.35:
+        if not challenge_mode() and g.state_t > 0.55:
             if btnp(5):
                 g.state = "title"
                 g.rack = build_rack(3)
@@ -1389,7 +1404,7 @@ def draw_environment_props():
 
 # ---------- 2D HUD & overlays ----------
 def text_center(s, y, col, shadow=True):
-    x = 160 - len(s) * 3
+    x = 160 - (len(s) * 7) // 2
     if shadow:
         text(s, x + 1, y + 1, 0x0a0d14)
     text(s, x, y, col)
@@ -1406,6 +1421,10 @@ def draw_box(x, y, w, h, bg, border):
 
 
 def draw_hud():
+    if g.state == "verb":
+        ui_verb_flash("UNTANGLE!", "UNPLUG TOP WIRES FIRST!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         # Retro PSX Title Banner
         draw_box(54, 18, 212, 54, 0x101826, 0x38d8c0)
@@ -1447,7 +1466,7 @@ def draw_hud():
 
     # Score pill just beneath top-right
     sc_txt = "PTS " + str(g.score)
-    text_shadow(sc_txt, 314 - len(sc_txt) * 6, 24, 0xfacc15)
+    text_shadow(sc_txt, 314 - len(sc_txt) * 7, 24, 0xfacc15)
     if g.combo >= 2 and g.state == "play":
         cb_txt = "CLEAN x" + str(g.combo)
         text_shadow(cb_txt, 6, 24, 0x68ff98)
@@ -1458,7 +1477,7 @@ def draw_hud():
         sp = world_to_screen(hc.pa.x + g.slide_x, hc.pa.y + 0.28, hc.pa.z)
         if sp is not None:
             tag = hc.pa.label + " " + hc.name
-            tw = len(tag) * 6 + 8
+            tw = len(tag) * 7 + 8
             tx = clamp(int(sp[0] - tw * 0.5), 4, 316 - tw)
             ty = clamp(int(sp[1] - 18), 24, 200)
             draw_box(tx, ty, tw, 13, 0x101824, hc.hi_col)
@@ -1468,7 +1487,7 @@ def draw_hud():
     for p in g.popups:
         sp = world_to_screen(p.x, p.y, p.z)
         if sp is not None:
-            px = clamp(int(sp[0] - len(p.txt) * 3), 4, 314 - len(p.txt) * 6)
+            px = clamp(int(sp[0] - len(p.txt) * 7 // 2), 4, 314 - len(p.txt) * 7)
             py = clamp(int(sp[1]), 24, 212)
             text_shadow(p.txt, px, py, p.col)
 
@@ -1514,9 +1533,10 @@ def draw_hud():
         text_center("TANGLED UP!", 80, 0xff5848)
         text_center("3 SNAGS - RAT'S NEST LOCKED!", 96, 0xffb8a8)
         text_center("SCORE: " + str(g.score) + "   BEST: " + str(g.best_score), 112, 0xfacc15)
-        if int(t() * 3.0) % 2 == 0:
-            text_center("[ CLICK / SPACE: RETRY RACK ]", 128, 0x68ff98)
-        text_center("PRESS X FOR TITLE", 140, 0x98a8b8)
+        if not challenge_mode():
+            if int(t() * 3.0) % 2 == 0:
+                text_center("[ CLICK / SPACE: RETRY RACK ]", 128, 0x68ff98)
+            text_center("PRESS X FOR TITLE", 140, 0x98a8b8)
 
 
 def _draw():

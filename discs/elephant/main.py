@@ -1,5 +1,7 @@
 # ELEPHANT
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -184,6 +186,7 @@ def start_run():
     g.phase = "fly"
     g.submitted = False
     g.score = 0
+    g.raw_dmg = 0
     g.drops_left = 3
     g.drop_num = 1
     g.drop_score = 0
@@ -212,12 +215,14 @@ def start_run():
 
 def end_run():
     g.state = "over"
-    g.score = int(g.score)
+    g.over_t = t()
+    g.raw_dmg = int(g.score)
+    g.score = quick_score(clamp(g.raw_dmg / 12000.0, 0.0, 1.0))
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, f"${g.score}K DMG, {g.buildings_toppled} TOPPLED")
+        challenge_submit(g.score, fmt_detail(f"${g.raw_dmg}K {g.buildings_toppled}T"))
     sfx("ui", 0.8)
 
 def add_popup(txt, x, y, z, col=0xffe04a):
@@ -922,34 +927,41 @@ def update_fx(d):
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.phase = "fly"
-    g.submitted = False
-    g.score = 0
-    g.best = 0
-    g.drops_left = 3
-    g.drop_num = 1
-    g.drop_score = 0
-    g.combo = 0
-    g.max_combo = 0
-    g.combo_timer = 0.0
-    g.combo_label = ""
-    g.shake = 0.0
-    g.flash = 0.0
-    g.floors_smashed = 0
-    g.buildings_toppled = 0
-    g.chain_reactions = 0
-    g.cars_crushed = 0
-    g.peds_splatted = 0
-    build_city()
-    reset_plane()
-    g.cam_x = -14.0
-    g.cam_y = 26.5
-    g.cam_z = 22.0
-    g.cam_tx = 0.0
-    g.cam_ty = 4.0
-    g.cam_tz = 0.0
-    g.cam_fov = 60.0
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    g.raw_dmg = 0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.phase = "fly"
+        g.submitted = False
+        g.score = 0
+        g.drops_left = 3
+        g.drop_num = 1
+        g.drop_score = 0
+        g.combo = 0
+        g.max_combo = 0
+        g.combo_timer = 0.0
+        g.combo_label = ""
+        g.shake = 0.0
+        g.flash = 0.0
+        g.floors_smashed = 0
+        g.buildings_toppled = 0
+        g.chain_reactions = 0
+        g.cars_crushed = 0
+        g.peds_splatted = 0
+        build_city()
+        reset_plane()
+        g.cam_x = -14.0
+        g.cam_y = 26.5
+        g.cam_z = 22.0
+        g.cam_tx = 0.0
+        g.cam_ty = 4.0
+        g.cam_tz = 0.0
+        g.cam_fov = 60.0
 
 def _update():
     d = min(dt(), 0.05)
@@ -978,6 +990,12 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "over":
         ang = t() * 0.18
         g.cam_x = math.sin(ang) * 28.0
@@ -987,8 +1005,9 @@ def _update():
         g.cam_ty = 2.0
         g.cam_tz = 0.0
         g.cam_fov = 58.0
-        if btnp(4) or keyp("r") or keyp("space") or mouse_btnp(0):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
         return
 
     if g.phase == "fly":
@@ -1412,7 +1431,7 @@ def _draw():
     draw_city()
 
     target_lbl = ""
-    if g.state == "title":
+    if g.state in ("title", "verb"):
         draw_cargo_plane(g.plane, True)
     elif g.state == "play":
         if g.phase == "fly":
@@ -1453,6 +1472,10 @@ def _draw():
         rect(12, 196, 296, 36, 0xc40b101a)
         ctext("PRESS SPACE OR CLICK TO FLY", 202, 0xffe04a)
         ctext("WASD: STEER  SPACE: DROP / METEOR SLAM!", 219, 0xc8d4e8, small=True)
+        return
+
+    if g.state == "verb":
+        ui_verb_flash("SMASH IT!", "AIRDROP ELEPHANTS ON SKYSCRAPERS!", g.verb_t / 0.9)
         return
 
     if g.state == "play":
@@ -1500,16 +1523,18 @@ def _draw():
         return
 
     if g.state == "over":
-        rect(30, 28, 260, 180, 0xd80a0e18)
-        rect(30, 28, 260, 3, 0xff4444)
-        rect(30, 205, 260, 3, 0xff4444)
-        ctext("CARNAGE REPORT", 38, 0xff5a5a)
-        ctext(f"TOTAL: ${g.score}K DMG", 60, 0xffe04a)
-        ctext(f"BEST:  ${g.best}K DMG", 77, 0x80ff9e, small=True)
-        ctext(f"TOWERS TOPPLED:  {g.buildings_toppled}", 96, 0xffb347, small=True)
-        ctext(f"DOMINO CHAINS:   {g.chain_reactions}", 109, 0xff806b, small=True)
-        ctext(f"FLOORS SMASHED:  {g.floors_smashed}", 122, 0xe4ebf5, small=True)
-        ctext(f"CARS CRUSHED:    {g.cars_crushed}", 135, 0xe4ebf5, small=True)
-        ctext(f"PEDS SPLATTED:   {g.peds_splatted}", 148, 0xe4ebf5, small=True)
-        ctext(f"MAX COMBO:       x{max(1, g.max_combo)}", 161, 0xffe04a, small=True)
-        ctext("SPACE / R / CLICK : FLY AGAIN", 184, 0xffe04a, small=True)
+        rect(30, 22, 260, 176, 0xd80a0e18)
+        rect(30, 22, 260, 3, 0xff4444)
+        rect(30, 195, 260, 3, 0xff4444)
+        ctext("CARNAGE REPORT", 31, 0xff5a5a)
+        ctext(f"SCORE: {g.score}  (${g.raw_dmg}K)", 50, 0xffe04a)
+        if not challenge_mode():
+            ctext(f"BEST:  {g.best}", 67, 0x80ff9e, small=True)
+        ctext(f"TOWERS TOPPLED:  {g.buildings_toppled}", 85, 0xffb347, small=True)
+        ctext(f"DOMINO CHAINS:   {g.chain_reactions}", 97, 0xff806b, small=True)
+        ctext(f"FLOORS SMASHED:  {g.floors_smashed}", 109, 0xe4ebf5, small=True)
+        ctext(f"CARS CRUSHED:    {g.cars_crushed}", 121, 0xe4ebf5, small=True)
+        ctext(f"PEDS SPLATTED:   {g.peds_splatted}", 133, 0xe4ebf5, small=True)
+        ctext(f"MAX COMBO:       x{max(1, g.max_combo)}", 145, 0xffe04a, small=True)
+        if not challenge_mode():
+            ctext("SPACE / R / CLICK : FLY AGAIN", 171, 0xffe04a, small=True)

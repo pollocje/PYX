@@ -4,6 +4,8 @@
 #   Keys:    Arrows / WASD to pick, SPACE / Z / ENTER to select
 # Time Attack: 15 seconds! Fast streaks build big combos; wrong picks cost 1.5s.
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 GAME_TIME = 15.0
 WRONG_PENALTY = 1.5
@@ -854,15 +856,21 @@ def _init():
     g.clear_timer = 0.0
     g.clear_pos = None
     g.over_t = 0.0
+    g.verb_t = 0.0
     g.title_cycle_t = t()
     g.use_keyboard = False
     g.last_mx = mouse_x()
     g.last_my = mouse_y()
     g.popups = []  # [text, sx, sy, color, age, life]
 
-    # Start with a lively preview scene behind the title!
-    spawn_scene(0, "giraffe")
-    music("bgm", 0.45)
+    if challenge_mode():
+        start_game()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        # Start with a lively preview scene behind the title!
+        spawn_scene(0, "giraffe")
+        music("bgm", 0.45)
 
 
 def start_game():
@@ -1006,6 +1014,7 @@ def select_item(idx):
 def finish_run():
     g.state = "over"
     g.over_t = t()
+    g.score = int(clamp(g.score, 0, 6000))
     if g.score > g.best_score:
         g.best_score = g.score
     if g.cleared > g.best_cleared:
@@ -1013,7 +1022,7 @@ def finish_run():
     music(None)
     sfx("timeup", 0.88)
     if challenge_mode():
-        challenge_submit(g.score, str(g.cleared) + " SCENES")
+        challenge_submit(g.score, fmt_detail(str(g.cleared) + " SCENES"))
 
 
 def _update():
@@ -1033,6 +1042,12 @@ def _update():
     # Update items in the current scene
     update_items(d)
     update_projections()
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
 
     if g.state == "title":
         # Rotate background preview scenes every 2.8 seconds so all 10 scenes shine on title!
@@ -1438,6 +1453,10 @@ def draw_cursor(mx, my, hovering):
 
 def draw_hud():
     now = t()
+
+    if g.state == "verb":
+        ui_verb_flash("SPOT IT!", "CLICK WHAT DOESN'T BELONG!", g.verb_t / 0.9)
+        return
 
     if g.state == "title":
         # Top badge & bold title panel over live cycling 3D scenes

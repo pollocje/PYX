@@ -1,4 +1,4 @@
-# OUTBREAK - a zombie survival game set around Bloor St W & Kipling Ave, Etobicoke.
+# OUTBREAK
 # Map data (c) OpenStreetMap contributors, ODbL. The map is built by tools/outbreak/build_map.py.
 #
 # Click to grab the mouse, WASD to move, Shift to run, left mouse to swing / shoot, right mouse to aim (or square

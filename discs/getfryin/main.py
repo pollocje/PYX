@@ -4,6 +4,8 @@
 #   ARROWS / WASD:     Tilt the frying pan with real physics to coat it fully
 #   X / K (btn 5) x2:  Press TWICE to crack an egg in & slide pan to the Chef!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 MAX_STRIKES = 3
 PAN_HOME_X = 0.0
@@ -381,6 +383,7 @@ def _init():
     g.cov_sum = 0.0
     g.order_num = 1
     g.over_t = 0.0
+    g.verb_t = 0.0
 
     g.shake = 0.0
     g.kick = 0.0
@@ -421,6 +424,10 @@ def _init():
     g.pan.pats[0].vz = 0.6
 
     music("kitchen_bgm", 0.42)
+    if challenge_mode():
+        start_shift()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 
 def start_shift():
@@ -759,6 +766,13 @@ def _update():
             if rnd(1) < 0.45:
                 emit("steam", pan.x, pan.y + 0.10, pan.z, s=0.65)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "slide_in"
+            g.phase_t = 0.0
+        return
+
     if g.state == "title":
         step_pan_physics(pan, d, demo=True)
         g.cam_focus_x = lerp(g.cam_focus_x, math.sin(t() * 0.55) * 0.22, d * 3.0)
@@ -899,8 +913,8 @@ def _update():
                 music(None)
                 sfx("gameover", 0.88)
                 if challenge_mode():
-                    sc = int(round(min(6000.0, 5500.0 * (1.0 - math.exp(-g.score / 6500.0)))))
-                    challenge_submit(sc, str(g.pans_served) + " PANS")
+                    sc = endurance_score(g.score, 6500)
+                    challenge_submit(sc, fmt_detail(str(g.pans_served) + " PANS"))
             else:
                 next_order()
         return
@@ -1403,6 +1417,10 @@ def _draw():
             ctext("PRESS SPACE OR Z TO CLOCK IN", 214, 0xffd040)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("FRY IT!", "GREASE THE PAN & SERVE THE CHEF!", g.verb_t / 0.9, 0xffe058)
+        return
+
     draw_hud()
 
     # Game Over Overlay
@@ -1415,6 +1433,7 @@ def _draw():
         ctext("SCORE: " + str(g.score), 78, 0xffd040)
         ctext("PANS SERVED: " + str(g.pans_served) + "   PERFECTS: " + str(g.perfect_pans), 96, 0xffffff)
         ctext("AVG COVERAGE: " + str(avg) + "%   BEST STREAK: " + str(g.best_streak), 114, 0x76e896)
-        ctext("HIGH SCORE: " + str(g.best_score), 134, 0x70f0ff)
-        if t() - g.over_t > 0.6 and int(t() * 2.4) % 2 == 0:
-            ctext("PRESS SPACE OR Z FOR NEXT SHIFT", 162, 0xffd040)
+        if not challenge_mode():
+            ctext("HIGH SCORE: " + str(g.best_score), 134, 0x70f0ff)
+            if t() - g.over_t > 0.6 and int(t() * 2.4) % 2 == 0:
+                ctext("PRESS SPACE OR Z FOR NEXT SHIFT", 162, 0xffd040)

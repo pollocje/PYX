@@ -1,5 +1,7 @@
 # CANDLE RACE
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -245,16 +247,13 @@ def start_run():
 
 def end_run():
     g.state = "over"
-    g.score = int(g.score)
+    g.over_t = t()
+    g.score = quick_score(g.score / 1500.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        detail = ""
-        for idx, res in enumerate(g.round_results):
-            if idx > 0:
-                detail = detail + " "
-            detail = detail + "R" + str(idx + 1) + ":" + PLACE_NAMES[res - 1]
+        detail = fmt_detail(" ".join([PLACE_NAMES[res - 1] for res in g.round_results]))
         challenge_submit(g.score, detail)
 
 def lock_pick(idx):
@@ -310,7 +309,7 @@ def resolve_round():
 def get_cam():
     if g.state == "title":
         return 0.0, 2.85, 8.7, 0.0, 1.05, 0.0, 52.0
-    if g.state == "pick":
+    if g.state in ("pick", "verb"):
         return 0.0, 2.80, 8.9, 0.0, 1.12, 0.0, 52.0
     sx = (rnd(2.0) - 1.0) * g.shake
     sy = (rnd(2.0) - 1.0) * g.shake
@@ -318,17 +317,24 @@ def get_cam():
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    g.last_mx = mouse_x()
-    g.last_my = mouse_y()
-    g.round = 1
-    g.score = 0
-    g.round_results = []
-    g.rare_spawned = False
-    make_round()
-    for c in g.candles:
-        c.lit = True
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.last_mx = mouse_x()
+        g.last_my = mouse_y()
+        g.round = 1
+        g.score = 0
+        g.round_results = []
+        g.rare_spawned = False
+        make_round()
+        for c in g.candles:
+            c.lit = True
 
 def update_fx(d):
     kept = []
@@ -376,6 +382,12 @@ def _update():
                 )
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
             start_run()
+        return
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "pick"
         return
 
     if g.state == "pick":
@@ -538,8 +550,9 @@ def _update():
         return
 
     if g.state == "over":
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                start_run()
         return
 
 def draw_flame(wx, wy, wz, phase, scale=1.0, blue=False):
@@ -750,6 +763,10 @@ def _draw():
             ctext("BEST SCORE: " + str(g.best), 217, 0x88ee99, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("LIGHT IT!", "INSPECT & PICK THE FASTEST CANDLE!", g.verb_t / 0.9)
+        return
+
     # Top bar during play
     rect(0, 0, 320, 22, 0xc0100a16)
     btext("RND " + str(g.round) + "/3", 6, 5, 0xf2e4cf, small=False)
@@ -787,8 +804,9 @@ def _draw():
     elif g.state == "over":
         rect(28, 46, 264, 148, 0xdc120c1a)
         ctext("RACE COMPLETE!", 58, 0xffe066, small=False)
-        ctext("FINAL SCORE: " + str(g.score) + " / 1500", 80, 0x88ee99, small=False)
-        ctext("BEST: " + str(g.best), 98, 0x99ddff, small=True)
+        ctext("FINAL SCORE: " + str(g.score), 80, 0x88ee99, small=False)
+        if not challenge_mode():
+            ctext("BEST: " + str(g.best), 98, 0x99ddff, small=True)
         summary = ""
         for idx, pl in enumerate(g.round_results):
             if idx > 0:
@@ -796,4 +814,5 @@ def _draw():
             summary = summary + "R" + str(idx + 1) + ":" + PLACE_NAMES[pl - 1]
         ctext(summary, 120, 0xf2e4cf, small=True)
         ctext("SCORE SUBMITTED!", 142, 0xffaa44, small=True)
-        ctext("CLICK / SPACE / R: PLAY AGAIN", 168, 0xffe066, small=True)
+        if not challenge_mode():
+            ctext("CLICK / SPACE / R: PLAY AGAIN", 168, 0xffe066, small=True)

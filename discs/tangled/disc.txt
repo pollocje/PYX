@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-04
+verb UNTANGLE!
+tagline Unplug top wires without snagging
+archetype tabletop

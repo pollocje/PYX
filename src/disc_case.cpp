@@ -385,6 +385,7 @@ void DiscCase::makeSpine(Disc& d) {
 
 void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur, std::function<void()> bd) {
     R = r;
+    if (R) R->resetFrameState();
     backdrop = std::move(bd);
     makeAssets();
     for (Disc& d : discs) { UnloadTexture(d.tex); UnloadTexture(d.spine); }

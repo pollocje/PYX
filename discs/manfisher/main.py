@@ -11,6 +11,8 @@
 #          RELEASE SPACE when human pulls back hard (RED LINE!)
 #          LEFT/RIGHT steer opposite the human to tire them out faster!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 MAX_HOTDOGS = 3
 BANK_Y = 0.45
@@ -212,7 +214,11 @@ def show_toast(msg, col, dur=1.2):
 
 
 def start_run():
+    if challenge_mode():
+        seed_rnd(challenge_seed())
     g.mode = "cast"
+    g.submitted = False
+    g.over_t = 0.0
     g.hotdogs = MAX_HOTDOGS
     g.score = 0
     g.caught = 0
@@ -240,6 +246,10 @@ def start_run():
     g.scenery_benches = map_things("bench")
     g.scenery_trees = map_things("tree")
     g.scenery_signs = map_things("sign")
+    if challenge_mode():
+        start_run()
+        g.mode = "verb"
+        g.verb_t = 0.0
     clear_fx()
     music("ocean_bgm", 0.34)
 
@@ -251,6 +261,9 @@ def _init():
         g.now_keys[k] = False
         g.prev_keys[k] = False
     g.mode = "title"
+    g.verb_t = 0.0
+    g.submitted = False
+    g.over_t = 0.0
     g.time = 0.0
     g.cam_x = 0.0
     g.cam_y = 3.5
@@ -285,6 +298,10 @@ def _init():
     g.scenery_benches = map_things("bench")
     g.scenery_trees = map_things("tree")
     g.scenery_signs = map_things("sign")
+    if challenge_mode():
+        start_run()
+        g.mode = "verb"
+        g.verb_t = 0.0
     music("ocean_bgm", 0.28)
 
 
@@ -472,10 +489,15 @@ def lose_hotdog(reason, quote):
     g.banner_t = 1.9
     if g.hotdogs <= 0:
         g.mode = "gameover"
+        g.over_t = t()
+        g.score = endurance_score(g.score, 2600.0)
         if g.score > g.best_score:
             g.best_score = g.score
         if g.biggest_lb > g.best_lb:
             g.best_lb = g.biggest_lb
+        if not g.submitted:
+            g.submitted = True
+            challenge_submit(g.score, fmt_detail(str(g.caught) + " CAUGHT"))
         music(None)
         sfx("gameover", 0.90)
     else:
@@ -821,7 +843,12 @@ def _update():
     g.flash = max(0.0, g.flash - d * 2.2)
     g.toast_t = max(0.0, g.toast_t - d)
 
-    if g.mode == "title":
+    if g.mode == "verb":
+        g.verb_t += d
+        update_humans(d)
+        if g.verb_t >= 0.9:
+            g.mode = "cast"
+    elif g.mode == "title":
         g.fx = math.sin(g.time * 0.9) * 2.0
         g.fy = -0.18 + math.sin(g.time * 2.4) * 0.08
         g.fz = 2.3 + math.cos(g.time * 0.7) * 0.3
@@ -863,8 +890,9 @@ def _update():
             g.mode = "cast"
     elif g.mode == "gameover":
         update_humans(d)
-        if kp("space") or kp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if kp("space") or kp("enter"):
+                start_run()
 
     update_camera(d)
 
@@ -1105,6 +1133,10 @@ def draw_hud():
         a = int(clamp(g.flash, 0.0, 0.30) * 255)
         rect(0, 0, 320, 240, (a << 24) | (g.flash_col & 0xffffff))
 
+    if g.mode == "verb":
+        ui_verb_flash("FISH HIM!", "CAST HOTDOGS & REEL!", g.verb_t / 0.9, 0xffe44c)
+        return
+
     if g.mode == "title":
         rect(28, 22, 264, 68, 0xd8101c30)
         rect(28, 22, 264, 2, 0xffd040)
@@ -1170,7 +1202,7 @@ def draw_hud():
         ctext("TOTAL WEIGHT:  " + str(g.total_lb) + " LBS", 160, 98, 0x98ecff)
         ctext("BIGGEST: " + g.biggest_name + " (" + str(g.biggest_lb) + "LB)", 160, 116, 0xffe44c)
         ctext("SCORE: " + str(g.score) + "   BEST: " + str(g.best_score), 160, 138, 0x98ffba)
-        if int(g.time * 2.5) % 2 == 0:
+        if not challenge_mode() and int(g.time * 2.5) % 2 == 0:
             rect(74, 162, 172, 20, 0xe8ffe44c)
             ctext("PRESS SPACE TO RETRY", 160, 166, 0x101824, shadow=False)
 

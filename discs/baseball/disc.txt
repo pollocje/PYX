@@ -3,3 +3,6 @@ creator venty
 highscore true
 challenge_type quick
 created 2026-12-01
+verb SWING!
+tagline Timed pitch home run derby.
+archetype tabletop

@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb SMASH IT!
+tagline Airdrop elephants to topple city skyscrapers.
+archetype side

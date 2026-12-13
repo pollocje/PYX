@@ -46,12 +46,16 @@ struct Draw2D {
     Rectangle src{};
     float f[6]{};        // Circ: x, y, r  Line: x1, y1, x2, y2, thick  Tri: three corners
     bool small = false;  // Text: the tiny 3x5 capitals instead of ProggyClean  // Image: the part of the texture to draw (w or h < 0 flips it)
+    int scale = 1;       // Text: integer pixel scale (1 = normal, 2 = 2x retro title)
 };
 
 class Renderer {
 public:
     void init();
     void shutdown();
+    void setResolution(int w, int h);
+    int width() const { return target.texture.width ? target.texture.width : SCREEN_W; }
+    int height() const { return target.texture.height ? target.texture.height : SCREEN_H; }
 
     // Frame state set by scripts
     Color clearColor{0, 0, 0, 255};
@@ -86,7 +90,7 @@ public:
     void particle(const Particle3D& p) { qfx.push_back(p); }
     void rect(int x, int y, int w, int h, Color c);
     void image(int tex, Rectangle src, int x, int y, int w, int h, Color c);  // part of a texture, on screen
-    void text(const std::string& s, int x, int y, Color c, bool small = false);
+    void text(const std::string& s, int x, int y, Color c, bool small = false, int scale = 1);
     void circ(float x, float y, float r, Color c);
     void line(float x1, float y1, float x2, float y2, float thick, Color c);
     void tri(float x1, float y1, float x2, float y2, float x3, float y3, Color c);

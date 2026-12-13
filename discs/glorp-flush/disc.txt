@@ -3,3 +3,6 @@ creator dingle
 highscore true
 challenge_type endurance
 created 2026-12-07
+verb FLUSH IT!
+tagline Aim rim jet to blast stubborn glorp.
+archetype tabletop

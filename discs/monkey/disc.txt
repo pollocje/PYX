@@ -3,3 +3,6 @@ creator venty
 highscore true
 challenge_type quick
 created 2026-12-01
+verb RUN!
+tagline Catch escaped monkeys in the jungle
+archetype 3p

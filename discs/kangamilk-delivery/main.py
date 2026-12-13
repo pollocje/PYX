@@ -6,6 +6,8 @@
 # Reach the Moon House with milk left before time runs out.
 # Score = Remaining Milk x Time Left.
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
 
 TIME_LIMIT = 46.0
 HOUSE_Z = -84.0
@@ -70,8 +72,14 @@ def _init():
     g.fail_reason = ""
     g.timer = 0.0
     g.over_t = 0.0
+    g.verb_t = 0.0
     g.submitted = False
-    setup_world(False)
+    if challenge_mode():
+        setup_world(True)
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        setup_world(False)
 
 
 def setup_world(use_challenge_seed):
@@ -284,7 +292,7 @@ def finish_run(won, reason=""):
     g.state = "over"
     g.over_t = 0.0
     if won:
-        g.score = max(1, int(round(g.milk * g.time_left)))
+        g.score = int(clamp(round(g.milk * g.time_left), 1, 6000))
         if g.score > g.best_score:
             g.best_score = g.score
         sfx("deliver")
@@ -297,10 +305,10 @@ def finish_run(won, reason=""):
     if challenge_mode() and not g.submitted:
         g.submitted = True
         if won:
-            detail = str(int(round(g.milk))) + "% MILK " + fmt1(g.time_left) + "S"
+            detail = str(int(round(g.milk))) + "% " + fmt1(g.time_left) + "S"
         else:
             detail = "SPILLED" if g.milk <= 0.0 else "TIME UP"
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 
 def update_particles(d):
@@ -556,6 +564,12 @@ def _update():
 
     update_particles(d)
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "ground"
+        return
+
     if g.state == "title":
         if btnp(4):
             setup_world(True)
@@ -565,7 +579,7 @@ def _update():
 
     if g.state == "over":
         g.over_t += d
-        if not challenge_mode() and g.over_t > 0.6 and btnp(4):
+        if not challenge_mode() and g.over_t > 0.55 and (btnp(4) or keyp("space") or keyp("enter") or mouse_btnp(0)):
             setup_world(False)
             g.state = "ground"
             sfx("jump", 0.6)
@@ -951,6 +965,7 @@ def draw_particles():
 
 
 def update_camera():
+    d_cam = min(0.05, dt())
     fx, fz = fwd_vec(g.yaw)
     rx, rz = right_vec(g.yaw)
     shx = (rnd(1.0) - 0.5) * g.shake * 0.45
@@ -980,13 +995,13 @@ def update_camera():
             crate_z + rz * 0.24,
         ]
         want_fov = 44.0
-        k = min(1.0, dt() * 14.0)
+        k = min(1.0, d_cam * 14.0)
     elif g.state == "over" and g.won:
         ang = g.over_t * 0.7
         want_pos = [g.pad_x + math.sin(ang) * 9.0, 4.8, g.pad_z + math.cos(ang) * 9.0]
         want_tgt = [g.pad_x, 2.2, g.pad_z - 2.0]
         want_fov = 58.0
-        k = min(1.0, dt() * 5.0)
+        k = min(1.0, d_cam * 5.0)
     else:
         # Third-person kangaroo camera behind & slightly elevated to read craters ahead
         back = 7.4 + g.charge * 1.8
@@ -994,7 +1009,7 @@ def update_camera():
         want_pos = [g.kx - fx * back, g.ky + up, g.kz - fz * back]
         want_tgt = [g.kx + fx * 7.5, g.ky + 1.2, g.kz + fz * 7.5]
         want_fov = 60.0 + g.charge * 4.0
-        k = min(1.0, dt() * 8.0)
+        k = min(1.0, d_cam * 8.0)
 
     for i in range(3):
         g.cam_pos[i] += (want_pos[i] - g.cam_pos[i]) * k
@@ -1009,6 +1024,10 @@ def update_camera():
 
 
 def draw_hud():
+    if g.state == "verb":
+        ui_verb_flash("DELIVER!", "HOP TO THE MOON HOUSE!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         banner("KANGAMILK DELIVERY", 36, 0xffe066)
         rect(24, 66, 272, 88, 0xb80e1628)

@@ -579,6 +579,7 @@ void HighScoreHub::rebuildLineup(bool animate, int dir) {
 
 void HighScoreHub::open(Renderer* r, const std::vector<std::string>& discFolders, bool openCrt) {
     R = r;
+    if (R) R->resetFrameState();
     makeAssets();
     for (DiscItem& d : allDiscs)
         if (d.tex.id) UnloadTexture(d.tex);

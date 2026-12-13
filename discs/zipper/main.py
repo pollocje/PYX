@@ -1,5 +1,7 @@
 # ZIPPER
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 CAM_X = 0.0
 CAM_Y = 0.2
@@ -189,6 +191,7 @@ def start_run():
     g.intro_t = 1.05
     g.submitted = False
     g.score = 0
+    g.over_t = 0.0
     g.total_time = 0.0
     g.bounces = 0
     g.snags = 0
@@ -198,29 +201,31 @@ def start_run():
     init_garment(0)
 
 def compute_score(completed_all):
-    base = g.garments_done * 1000
     if not completed_all:
-        partial = int(g.zip_prog * 400) if g.phase == "zip" else 0
-        raw = base + partial - g.bounces * 20 - g.snags * 35
-        return max(0, raw)
-    time_bonus = max(0, int((MAX_TIME - g.total_time) * 50))
-    penalties = g.bounces * 25 + g.snags * 40
-    return max(500, base + time_bonus - penalties)
+        partial = (g.zip_prog * 0.08) if g.phase == "zip" else 0.0
+        raw_norm = (g.garments_done * 0.16 + partial) - (g.bounces * 20 + g.snags * 35) / 6000.0
+        return quick_score(clamp(raw_norm, 0.0, 0.49))
+    time_frac = clamp((MAX_TIME - g.total_time) / MAX_TIME, 0.0, 1.0)
+    raw_norm = 0.50 + 0.50 * time_frac - (g.bounces * 25 + g.snags * 40) / 6000.0
+    return max(500, quick_score(raw_norm))
 
 def end_run(completed_all):
     g.state = "over"
+    g.over_t = t()
     g.completed_all = completed_all
     g.score = compute_score(completed_all)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        detail = f"{g.garments_done}/3 {g.total_time:.1f}s ({g.bounces}B/{g.snags}S)"
+        detail = fmt_detail(f"{g.garments_done}/3 {g.total_time:.1f}S")
         challenge_submit(g.score, detail)
 
 def _init():
-    psx(0, 0)
+    psx(1, 1)
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.total_time = 0.0
     g.bounces = 0
@@ -231,6 +236,11 @@ def _init():
     g.sparks = []
     init_garment(0)
     g.drop_y = 0.0
+    if challenge_mode():
+        start_run()
+        g.drop_y = 0.0
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def sample_chain(pts, f_from_bot):
     # f_from_bot=0 at bottom hem (pts[-1]), 1 at top collar (pts[0])
@@ -644,12 +654,22 @@ def _update():
             start_run()
         return
 
-    if g.state == "over":
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
-            start_run()
+    if g.state == "verb":
+        g.verb_t += d
+        cfg = GARMENTS[0]
+        step_cloth_side(g.l_pts, g.l_vels, -1.0, cfg, d * 0.5, None, False)
+        step_cloth_side(g.r_pts, g.r_vels, 1.0, cfg, d * 0.5, None, False)
+        if g.verb_t >= 0.9:
+            g.state = "play"
         return
 
-    if keyp("r"):
+    if g.state == "over":
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
+        return
+
+    if not challenge_mode() and keyp("r"):
         start_run()
         return
 
@@ -919,7 +939,7 @@ def draw_guides_2d():
 def draw_popups_2d():
     for p in g.popups:
         sx, sy = world_to_screen(p[1], p[2], 0.4)
-        stext(p[0], int(sx - len(p[0]) * 2.5), int(sy), p[4], small=True)
+        stext(p[0], int(sx - len(p[0]) * 2.0), int(sy), p[4], small=True)
 
 def draw_hud():
     cfg = GARMENTS[g.stage]
@@ -989,6 +1009,10 @@ def _draw():
             ctext("CONTROLS: LEFT CLICK & DRAG", 210, 0x9aa8be, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("ZIP IT!", "THREAD PIN & ZIP UP WITHOUT SNAGGING", g.verb_t / 0.9)
+        return
+
     if g.state == "intro":
         cfg = GARMENTS[g.stage]
         rect(36, 94, 248, 46, 0xd80b0e16)
@@ -1020,4 +1044,5 @@ def _draw():
         ctext(f"BEST:  {g.best}", 92, 0xd8e2f0, small=True)
         ctext(f"GARMENTS: {g.garments_done}/3   TIME: {g.total_time:.1f}s", 114, 0x9aa8be, small=True)
         ctext(f"BOUNCES: {g.bounces}   SNAGS: {g.snags}", 130, 0x9aa8be, small=True)
-        ctext("CLICK, SPACE, OR R TO PLAY AGAIN", 168, 0x7df9ff, small=True)
+        if not challenge_mode():
+            ctext("CLICK, SPACE, OR R TO PLAY AGAIN", 168, 0x7df9ff, small=True)

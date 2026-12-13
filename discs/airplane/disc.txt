@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-07
+verb TAPE IT!
+tagline Duct tape the unruly airline passenger down.
+archetype tabletop

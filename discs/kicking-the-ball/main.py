@@ -1,5 +1,7 @@
 # KICKING THE BALL
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 PI = 3.14159265
 PITCH_X = 16.0
@@ -166,30 +168,50 @@ def start_cutscene():
 
 def end_run(score, detail):
     g.state = "over"
+    g.over_t = t()
     g.score = int(score)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    g.score = 0
-    g.timer = 0.0
-    g.blue_goals = 0
-    g.red_goals = 0
-    g.winner = -1
-    g.particles = []
-    reset_positions()
-    g.cam_x = 0.0
-    g.cam_y = 11.5
-    g.cam_z = 14.5
-    g.tx = 0.0
-    g.ty = 0.5
-    g.tz = 0.0
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_cutscene()
+        for p in g.players:
+            p.x = p.home_x
+            p.z = p.home_z
+            p.vx = 0.0
+            p.vz = 0.0
+            p.ang = 0.0 if p.team == 0 else PI
+        g.cam_x = 0.0
+        g.cam_y = 11.4
+        g.cam_z = 14.2
+        g.tx = 0.0
+        g.ty = 0.5
+        g.tz = 0.0
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.score = 0
+        g.timer = 0.0
+        g.blue_goals = 0
+        g.red_goals = 0
+        g.winner = -1
+        g.particles = []
+        reset_positions()
+        g.cam_x = 0.0
+        g.cam_y = 11.5
+        g.cam_z = 14.5
+        g.tx = 0.0
+        g.ty = 0.5
+        g.tz = 0.0
 
 def spawn_burst(x, y, z, col, count):
     for _ in range(count):
@@ -775,6 +797,13 @@ def _update():
             start_cutscene()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+            sfx("whistle", 0.5)
+        return
+
     if g.state == "cutscene":
         g.cut_t += d
         f = clamp(g.cut_t / 1.25, 0.0, 1.0)
@@ -798,8 +827,9 @@ def _update():
     if g.state == "over":
         g.cam_x = lerp(g.cam_x, g.bx * 0.6 + math.cos(t() * 0.5) * 6.0, clamp(d * 3.0, 0.0, 1.0))
         g.cam_z = lerp(g.cam_z, g.bz * 0.5 + 11.0, clamp(d * 3.0, 0.0, 1.0))
-        if btnp(4) or keyp("r") or keyp("space") or mouse_btnp(0):
-            start_cutscene()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_cutscene()
         return
 
     if g.state == "goal":
@@ -820,14 +850,14 @@ def _update():
             t_tenths = int(g.timer * 10.0 + 0.5)
             t_str = f"{t_tenths // 10}.{t_tenths % 10}S"
             if g.winner == 0:
-                spd_bonus = int(max(0.0, 60.0 - g.timer) * 25.0)
-                end_run(1000 + spd_bonus, f"WON IN {t_str}")
+                score = quick_score(0.58 + 0.42 * clamp((60.0 - g.timer) / 55.0, 0.0, 1.0))
+                end_run(score, f"WON {t_str}")
             else:
-                end_run(0, f"CONCEDED AT {t_str}")
+                end_run(quick_score(0.0), f"LOST {t_str}")
         return
 
     # Play state
-    if keyp("r"):
+    if not challenge_mode() and keyp("r"):
         start_cutscene()
         return
 
@@ -1153,6 +1183,10 @@ def draw_hud():
             ctext("PRESS SPACE OR CLICK TO KICK OFF", 207, 0xffffff, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("KICK IT!", "3V3 SOCCER - FIRST GOAL WINS!", g.verb_t / 0.9)
+        return
+
     if g.state == "cutscene":
         rect(70, 96, 180, 34, 0xc40b1220)
         ctext("KICK OFF!", 106, 0xffe44d, small=False)
@@ -1213,10 +1247,14 @@ def draw_hud():
         rect(48, 170, 224, 2, bcol)
         title_s = "BLUE WINS!" if g.winner == 0 else "RED WINS!"
         ctext(title_s, 72, bcol, small=False)
-        ctext(f"SCORE: {g.score}   BEST: {g.best}", 98, 0xffe44d, small=True)
+        if not challenge_mode():
+            ctext(f"SCORE: {g.score}   BEST: {g.best}", 98, 0xffe44d, small=True)
+        else:
+            ctext(f"SCORE: {g.score}", 98, 0xffe44d, small=True)
         t_tenths = int(g.timer * 10.0 + 0.5)
         ctext(f"MATCH TIME: {t_tenths // 10}.{t_tenths % 10}S", 114, 0xdceeff, small=True)
-        ctext("PRESS SPACE, CLICK OR R TO PLAY AGAIN", 142, 0xffffff, small=True)
+        if not challenge_mode():
+            ctext("PRESS SPACE, CLICK OR R TO PLAY AGAIN", 142, 0xffffff, small=True)
         return
 
     # Bottom control hint strip

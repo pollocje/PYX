@@ -6,6 +6,9 @@
 # Pile snow against his front door to barricade him inside! When he reaches the door,
 # he tries to force his way through the snow while you can KEEP SHOVELING!
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import fmt_detail
+from pyx_char import draw_person
 
 FRENZY_TIME = 16.0
 GLARE_DUR = 1.9
@@ -80,9 +83,15 @@ def banner(s, y, col):
 
 def _init():
     g.state = "title"
+    g.verb_t = 0.0
     g.best_score = getattr(g, "best_score", 0)
     g.submitted = False
-    setup_round(False)
+    if challenge_mode():
+        setup_round(True)
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        setup_round(False)
 
 
 def setup_round(use_challenge_seed):
@@ -106,6 +115,7 @@ def setup_round(use_challenge_seed):
     g.pz = 1.6
     g.pyaw = 90.0
     g.walk_t = 0.0
+    g.moving = False
     g.has_snow = False
     g.snow_lbs = 0
     g.scoop_anim = 0.0
@@ -507,6 +517,7 @@ def update_player(d):
         return
 
     # Move around YOUR side of the property
+    g.moving = False
     if mx != 0.0 or mz != 0.0:
         ln = math.sqrt(mx * mx + mz * mz)
         mx /= ln
@@ -528,6 +539,7 @@ def update_player(d):
         g.px = nx
         g.pz = nz
         g.walk_t += d * 9.0
+        g.moving = True
         g.pyaw = math.degrees(math.atan2(mx, -mz)) % 360.0
     elif g.has_snow:
         # Gently turn toward neighbor's door/driveway when stopped with a full shovel
@@ -555,6 +567,13 @@ def _update():
         g.stomp_word_t = max(0.0, g.stomp_word_t - d)
 
     update_ambient(d)
+
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "pre"
+            g.phase_t = 0.0
+        return
 
     if g.state == "title":
         if btnp(4):
@@ -672,16 +691,17 @@ def _update():
         if g.phase_t >= CAUGHT_DUR:
             g.state = "over"
             g.phase_t = 0.0
+            g.score = int(clamp(g.score, 0, 6000))
             if g.score > g.best_score:
                 g.best_score = g.score
             if challenge_mode() and not g.submitted:
                 g.submitted = True
-                challenge_submit(g.score, str(g.score) + " LBS")
+                challenge_submit(g.score, fmt_detail(str(g.score) + " LBS"))
         return
 
     if g.state == "over":
         update_door_piles(d)
-        if not challenge_mode() and g.phase_t > 0.6 and btnp(4):
+        if not challenge_mode() and g.phase_t > 0.55 and (btnp(4) or keyp("space") or keyp("enter") or mouse_btnp(0)):
             setup_round(False)
             g.state = "pre"
             sfx("scoop", 0.6)
@@ -962,29 +982,39 @@ def draw_player():
     def pt(lr, lu, lf):
         return (g.px + lr * rx + lf * fx, lu, g.pz + lr * rz + lf * fz)
 
-    bob = abs(math.sin(g.walk_t)) * 0.12
-    lean = -16.0 if g.scoop_anim > 0.0 else (18.0 if g.throw_anim > 0.0 else (10.0 * g.power if g.charging else 0.0))
+    bob = abs(math.sin(g.walk_t)) * 0.06 if g.moving else 0.0
 
     # Shadow
     cyl(g.px, 0.04, g.pz, 0.55, 0.02, 0x8ea4bc)
 
-    # Boots & legs
-    step = math.sin(g.walk_t) * 0.22
-    for side, sdir in ((-0.20, 1.0), (0.20, -1.0)):
-        x, y, z = pt(side, 0.34, step * sdir)
-        cube(x, y, z, 0.24, 0.68, 0.26, 0x26344a, ry=g.pyaw)
+    # Tier-2 articulated player rig facing g.pyaw (pyx_char uses yaw=180-g.pyaw)
+    if g.scoop_anim > 0.0:
+        arms = (-0.20, 0.72, 0.44, 0.22, 0.60, 0.62)
+    elif g.throw_anim > 0.0:
+        arms = (-0.20, 1.16, 0.52, 0.22, 1.24, 0.70)
+    elif g.charging:
+        drop = g.power * 0.18
+        arms = (-0.20, 0.92 - drop, 0.36, 0.22, 0.78 - drop, 0.50)
+    else:
+        arms = (-0.20, 0.92, 0.42, 0.22, 0.82, 0.56)
 
-    # Bright winter parka (orange-yellow so super readable on white snow!)
-    x, y, z = pt(0.0, 1.04 + bob, 0.0)
-    cube(x, y, z, 0.72, 0.88, 0.46, 0xf27d24, rx=lean, ry=g.pyaw)
-
-    # Head & knit beanie with pom-pom
-    x, y, z = pt(0.0, 1.72 + bob, 0.02)
-    cube(x, y, z, 0.46, 0.46, 0.46, 0xf2c6a6, ry=g.pyaw)
-    x, y, z = pt(0.0, 1.98 + bob, 0.0)
-    cube(x, y, z, 0.50, 0.22, 0.50, 0x2868c8, ry=g.pyaw)
-    x, y, z = pt(0.0, 2.16 + bob, 0.0)
-    sphere(x, y, z, 0.14, 0xffffff)
+    expr = "strain" if g.charging else ("happy" if g.throw_anim > 0.0 else ("shock" if g.state in ("caught", "over") else ("angry" if g.state in ("frenzy", "pushing") else "neutral")))
+    draw_person(
+        g.px, 0.0, g.pz,
+        yaw=180.0 - g.pyaw,
+        scale=1.16,
+        walk_t=g.walk_t,
+        walk_amp=0.85 if g.moving else 0.0,
+        expr=expr,
+        skin=0xf2c6a6,
+        hair=0x2868c8,
+        hair_style="beanie",
+        shirt=0xf27d24,
+        collar=0xe8eef6,
+        pants=0x26344a,
+        shoes=0x18202c,
+        arm_pose=arms,
+    )
 
     # Snow shovel held in front!
     sh_up = 0.65 if g.scoop_anim > 0.0 else (1.35 if g.throw_anim > 0.0 else 0.92 - g.power * 0.25)
@@ -1048,6 +1078,7 @@ def draw_flying_and_particles():
 
 
 def update_camera():
+    d_cam = min(0.05, dt())
     shx = (rnd(1.0) - 0.5) * g.cam_shake * 0.55
     shy = (rnd(1.0) - 0.5) * g.cam_shake * 0.55
 
@@ -1059,31 +1090,31 @@ def update_camera():
         want_pos = [wx - 0.25, wy + 0.08, wz + 2.55]
         want_tgt = [wx, wy + 0.05, wz]
         want_fov = 40.0
-        k = min(1.0, dt() * 14.0)
+        k = min(1.0, d_cam * 14.0)
     elif g.state == "door_cutscene":
         # Close-up angled shot on his front door & snow barricade as he tries to force it open!
         want_pos = [DOOR_X - 2.6, 3.2, DOOR_WALL_Z + 5.5]
         want_tgt = [DOOR_X - 0.1, 1.75, DOOR_WALL_Z + 0.65]
         want_fov = 44.0
-        k = min(1.0, dt() * 9.5)
+        k = min(1.0, d_cam * 9.5)
     elif g.state in ("caught", "over"):
         # Zoom onto the front porch as he storms out the door!
         want_pos = [DOOR_X - 2.2, 3.2, DOOR_WALL_Z + 5.8]
         want_tgt = [DOOR_X, 2.0, DOOR_WALL_Z + 0.7]
         want_fov = 46.0
-        k = min(1.0, dt() * 7.5)
+        k = min(1.0, d_cam * 7.5)
     elif g.state == "pushing":
         # Street view shifted slightly right so you see BOTH your yard AND him pushing through the door!
         want_pos = [0.2 + g.px * 0.12, 11.2, 17.2]
         want_tgt = [1.3 + g.px * 0.10, 1.4, -1.5]
         want_fov = 52.0
-        k = min(1.0, dt() * 7.0)
+        k = min(1.0, d_cam * 7.0)
     else:
         # Zoomed-out third-person suburban street view showing both driveways & neighbor's house!
         want_pos = [-0.4 + g.px * 0.12, 11.4, 17.6]
         want_tgt = [0.6 + g.px * 0.10, 1.3, -1.0]
         want_fov = 52.0
-        k = min(1.0, dt() * 9.0)
+        k = min(1.0, d_cam * 9.0)
 
     for i in range(3):
         g.cam_pos[i] += (want_pos[i] - g.cam_pos[i]) * k
@@ -1098,6 +1129,10 @@ def update_camera():
 
 
 def draw_hud():
+    if g.state == "verb":
+        ui_verb_flash("SCOOP IT!", "BURY THE NEIGHBOR'S DOOR!", g.verb_t / 0.9)
+        return
+
     if g.state == "title":
         banner("NEIGHBOR SUCKS", 26, 0xffe066)
         rect(18, 54, 284, 102, 0xd410182b)

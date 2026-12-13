@@ -2,3 +2,6 @@ creator dingle
 highscore true
 challenge_type quick
 created 2026-12-08
+verb PICK 'EM!
+tagline Inspect five suspects and spot the culprit
+archetype tabletop

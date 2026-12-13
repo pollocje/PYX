@@ -1,5 +1,7 @@
 # BLOW IT
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -130,21 +132,23 @@ def start_win_lick():
 
 def end_run(win, reason=""):
     g.state = "over"
+    g.over_t = t()
     g.win = win
     g.fail_reason = reason
     total_blobs = g.caught_blobs + g.missed_blobs
     clean_pct = 100.0 if total_blobs == 0 else (g.caught_blobs * 100.0 / total_blobs)
     cleared_pct = ((100.0 - g.snot_l) + (100.0 - g.snot_r)) * 0.5
     if win:
-        time_bonus = max(0, int((30.0 - g.timer) * 160.0))
-        clean_bonus = int(clean_pct * 12.0)
-        cool_bonus = int(max(0.0, 100.0 - g.max_heat) * 5.0)
-        g.score = 5000 + time_bonus + clean_bonus + cool_bonus
-        detail = f"CLEAR {g.timer:.1f}s ({int(clean_pct)}% CAUGHT)"
+        time_f = clamp((30.0 - g.timer) / 22.0, 0.0, 1.0)
+        clean_f = clamp(clean_pct / 100.0, 0.0, 1.0)
+        cool_f = clamp((100.0 - g.max_heat) / 100.0, 0.0, 1.0)
+        g.score = quick_score(0.55 + 0.45 * (0.50 * time_f + 0.35 * clean_f + 0.15 * cool_f))
+        detail = fmt_detail(f"CLR {g.timer:.1f}S {int(clean_pct)}%")
         sfx("win", 0.9)
     else:
-        g.score = int(cleared_pct * 15.0 + g.caught_blobs * 8)
-        detail = f"{reason} {int(cleared_pct)}% CLEARED"
+        g.score = quick_score(clamp((cleared_pct / 100.0) * 0.42 + (clean_pct / 100.0) * 0.06, 0.0, 0.48))
+        tag = "POP" if reason == "HEAD POPPED" else "BLEED"
+        detail = fmt_detail(f"{tag} {int(cleared_pct)}%")
         sfx("fail", 0.95)
     if g.score > g.best:
         g.best = g.score
@@ -154,11 +158,18 @@ def end_run(win, reason=""):
 
 def _init():
     psx(1, 1)
-    g.state = "title"
-    g.submitted = False
-    g.score = 0
-    g.timer = 0.0
-    reset_scene_visuals()
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.score = 0
+        g.timer = 0.0
+        reset_scene_visuals()
 
 def spawn_snot(side, power):
     nx = -0.26 if side == 0 else 0.26
@@ -383,6 +394,14 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        g.drip_l = (0.04 + 0.14 * (g.snot_l / 100.0)) * (1.0 + 0.25 * math.sin(t() * 5.0))
+        g.drip_r = (0.04 + 0.14 * (g.snot_r / 100.0)) * (1.0 + 0.25 * math.sin(t() * 5.0 + 2.1))
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "fail_anim":
         g.anim_t -= d
         g.pinch_l = max(0.0, g.pinch_l - d * 3.5)
@@ -484,8 +503,9 @@ def _update():
                 spawn_blood(1, False)
                 g.steam_cd = 0.11
         update_particles(d)
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
         return
 
     # --- PLAY STATE ---
@@ -1049,10 +1069,12 @@ def draw_over_overlay():
 
     ctext(f"TIME: {g.timer:.2f}s   CLEARED: {cleared_pct}%", 100, 0xe8f0ff, small=True)
     ctext(f"PLATE CATCH: {clean_pct}%  ({g.caught_blobs} BLOBS)", 112, 0xbef578, small=True)
-    ctext(f"SCORE: {g.score}   BEST: {g.best}", 130, 0xffe44d, small=False)
-
-    pcol = 0xffffff if int(t() * 3.0) % 2 == 0 else 0xffe44d
-    ctext("PRESS SPACE OR R TO RETRY", 162, pcol, small=True)
+    if not challenge_mode():
+        ctext(f"SCORE: {g.score}   BEST: {g.best}", 130, 0xffe44d, small=False)
+        pcol = 0xffffff if int(t() * 3.0) % 2 == 0 else 0xffe44d
+        ctext("PRESS SPACE OR R TO RETRY", 162, pcol, small=True)
+    else:
+        ctext(f"SCORE: {g.score}", 134, 0xffe44d, small=False)
 
 def _draw():
     cls(0x16222c)
@@ -1079,6 +1101,8 @@ def _draw():
 
     if g.state == "title":
         draw_title_overlay()
+    elif g.state == "verb":
+        ui_verb_flash("BLOW IT!", "A+D+SPACE CHARGE, CATCH ON PLATE!", g.verb_t / 0.9)
     elif g.state == "play":
         draw_hud()
     elif g.state == "win_lick":

@@ -1,5 +1,7 @@
 # SHOE
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -618,20 +620,22 @@ def start_run():
         seed_rnd(challenge_seed())
     g.state = "play"
     g.submitted = False
+    g.over_t = 0.0
     g.round_scores = []
     start_round(0)
 
 def end_run():
     g.state = "over"
-    g.over_lock = 0.35
+    g.over_t = t()
+    g.over_lock = 0.55
     total = sum(g.round_scores)
     avg = int(total / 3.0 + 0.5)
-    g.score = int(total)
+    g.score = quick_score(total / 300.0)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, f"AVG {avg}%")
+        challenge_submit(g.score, fmt_detail(f"AVG {avg}%"))
 
 def in_rect(x, y, rx, ry, rw, rh):
     return rx <= x <= rx + rw and ry <= y <= ry + rh
@@ -648,12 +652,18 @@ def draw_button(label, rx, ry, rw, rh, base_col, hi_col):
     return hov
 
 def _init():
-    psx(0, 0)
+    psx(1, 1)
     build_workbench_bg()
     g.state = "title"
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.submitted = False
     g.title_foot, g.title_label = generate_weird_foot(0)
     g.title_shoe = make_neutral_shoe()
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def _update():
     d = min(dt(), 0.05)
@@ -665,13 +675,19 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "over":
         if g.over_lock > 0.0:
             g.over_lock -= d
-            return
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            sfx("done", 0.7)
-            start_run()
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                sfx("done", 0.7)
+                start_run()
         return
 
     # State: play
@@ -804,28 +820,33 @@ def _draw():
 
         ctext("MOUSE DRAG: MOLD   SPACE/DONE: FIT", 144, 0x8fd6b4, small=True)
         if g.best > 0:
-            ctext(f"BEST: {g.best} / 300", 160, 0xffd23f, small=True)
+            ctext(f"BEST: {g.best}", 160, 0xffd23f, small=True)
 
         if int(t() * 2.5) % 2 == 0:
             ctext("CLICK OR PRESS SPACE TO START", 182, 0x44e068)
         return
 
-    if g.state == "over":
-        rect(26, 32, 268, 178, 0xe8181410)
-        rect(26, 32, 268, 2, 0xffe066)
-        rect(26, 208, 268, 2, 0xffe066)
+    if g.state == "verb":
+        draw_shoe(g.neutral_shoe, show_laces=True)
+        ui_verb_flash("TIE IT!", "MEMORIZE WEIRD FOOT & MOLD SHOE", g.verb_t / 0.9)
+        return
 
-        ctext("SHOP CLOSED!", 42, 0xffe066)
+    if g.state == "over":
+        rect(26, 26, 268, 174, 0xe8181410)
+        rect(26, 26, 268, 2, 0xffe066)
+        rect(26, 198, 268, 2, 0xffe066)
+
+        ctext("SHOP CLOSED!", 36, 0xffe066)
         total = sum(g.round_scores)
         avg = int(total / 3.0 + 0.5)
 
         for i in range(len(g.round_scores)):
             sc = g.round_scores[i]
             col = 0x44e068 if sc >= 80 else (0xffd23f if sc >= 60 else 0xff5a5f)
-            ctext(f"FOOT #{i + 1}: {sc}% FIT", 66 + i * 16, col)
+            ctext(f"FOOT #{i + 1}: {sc}% FIT", 60 + i * 16, col)
 
-        rect(54, 118, 212, 1, 0x5c3c28)
-        ctext(f"TOTAL: {total} / 300   AVG: {avg}%", 128, 0xffffff)
+        rect(54, 112, 212, 1, 0x5c3c28)
+        ctext(f"SCORE: {g.score}   AVG: {avg}%", 122, 0xffffff)
 
         if avg >= 90:
             rank = "RANK S: ROYAL COBBLER!"
@@ -839,16 +860,16 @@ def _draw():
         else:
             rank = "RANK C: TOE CRUSHER!"
             rcol = 0xff5a5f
-        ctext(rank, 146, rcol)
-        ctext(f"BEST: {g.best} / 300", 164, 0xffe066, small=True)
+        ctext(rank, 140, rcol)
+        ctext(f"BEST: {g.best}", 158, 0xffe066, small=True)
 
-        if int(t() * 2.5) % 2 == 0:
-            ctext("SPACE / R / CLICK TO RETRY", 186, 0x44e068, small=True)
+        if not challenge_mode() and int(t() * 2.5) % 2 == 0:
+            ctext("SPACE / R / CLICK TO RETRY", 180, 0x44e068, small=True)
         return
 
     # Play state HUD
     stext(f"FOOT {g.round + 1}/3", 8, 6, 0xffe066)
-    tot_so_far = sum(g.round_scores)
+    tot_so_far = quick_score(sum(g.round_scores) / 300.0)
     stext(f"SCORE:{tot_so_far}", 246, 6, 0xf4ead2, small=True)
 
     # Bottom HUD bar

@@ -1,5 +1,7 @@
 # BOTTOM FEEDER
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -184,13 +186,19 @@ def start_run():
 
 def end_run(score, detail, won):
     g.state = "over"
+    g.over_t = t()
     g.won = won
-    g.score = int(score)
+    if won:
+        norm = 0.50 + 0.50 * clamp((float(score) - 1000.0) / 2400.0, 0.0, 1.0)
+    else:
+        norm = clamp((g.clipped / 5.0) * 0.44, 0.0, 0.48)
+    g.score = quick_score(norm)
+    det = fmt_detail(detail)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, det)
 
 def trigger_popup(msg, col, dur=0.95):
     g.popup_text = msg
@@ -213,7 +221,7 @@ def trigger_ew(reason="EW! TOE SKIN!"):
     sfx("ew", 1.0)
     if g.strikes >= g.max_strikes:
         sfx("fail", 1.0)
-        end_run(g.score, f"{g.clipped}/5 TOES - GROSS OUT", False)
+        end_run(g.score, f"{g.clipped}/5 TOES", False)
 
 def get_toe_twitch(toe, now):
     amp = toe.twitch_amp
@@ -228,41 +236,48 @@ def get_toe_twitch(toe, now):
     return tx, ty
 
 def _init():
-    psx(0, 0)
-    g.state = "title"
-    g.submitted = False
-    g.won = False
-    g.score = 0
-    g.timer = 0.0
-    g.toe_timer = 0.0
-    g.strikes = 0
-    g.max_strikes = 3
-    g.toes = make_toes()
-    g.toe_idx = 0
-    g.clipped = 0
-    g.bite_x = -0.32
-    g.bite_y = -0.17
-    g.vx = 0.0
-    g.vy = 0.0
-    g.head_z = g.toes[0].tz
-    g.wobble = 0.0
-    g.wobble_x = 0.0
-    g.wobble_y = 0.0
-    g.shake = 0.0
-    g.chomp_t = 0.0
-    g.ew_t = 0.0
-    g.flash_t = 0.0
-    g.flash_col = 0x60ffffff
-    g.popup_text = ""
-    g.popup_col = 0xffffff
-    g.popup_t = 0.0
-    g.locked = False
-    g.skin_warn = False
-    g.shards = []
-    g.last_mx = mouse_x()
-    g.last_my = mouse_y()
-    g.mouse_active_t = 0.0
-    seed_wisps()
+    psx(1, 1)
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.won = False
+        g.score = 0
+        g.timer = 0.0
+        g.toe_timer = 0.0
+        g.strikes = 0
+        g.max_strikes = 3
+        g.toes = make_toes()
+        g.toe_idx = 0
+        g.clipped = 0
+        g.bite_x = -0.32
+        g.bite_y = -0.17
+        g.vx = 0.0
+        g.vy = 0.0
+        g.head_z = g.toes[0].tz
+        g.wobble = 0.0
+        g.wobble_x = 0.0
+        g.wobble_y = 0.0
+        g.shake = 0.0
+        g.chomp_t = 0.0
+        g.ew_t = 0.0
+        g.flash_t = 0.0
+        g.flash_col = 0x60ffffff
+        g.popup_text = ""
+        g.popup_col = 0xffffff
+        g.popup_t = 0.0
+        g.locked = False
+        g.skin_warn = False
+        g.shards = []
+        g.last_mx = mouse_x()
+        g.last_my = mouse_y()
+        g.mouse_active_t = 0.0
+        seed_wisps()
 
 def update_particles(d, now):
     alive_s = []
@@ -313,10 +328,17 @@ def _update():
             start_run()
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
+
     if g.state == "over":
         g.bite_x = lerp(g.bite_x, -0.78, d * 3.0)
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run()
         return
 
     # Play state
@@ -454,7 +476,7 @@ def _update():
                 time_bonus = max(0, int((40.0 - g.timer) * 15))
                 g.score += clean_bonus + time_bonus
                 sfx("win", 1.0)
-                end_run(g.score, f"5/5 CLEAN {g.timer:.1f}s", True)
+                end_run(g.score, f"5/5 {g.timer:.1f}S", True)
                 return
             else:
                 g.toe_idx += 1
@@ -803,8 +825,9 @@ def draw_hud():
         ctext(g.popup_text, 48, g.popup_col, small=False)
 
     # Bottom control hint bar
-    rect(0, 229, 320, 11, 0xb8100810)
-    ctext("MOUSE/WASD:AIM & LEAN   SPACE/CLICK:CHOMP", 231, 0xdcd4e0, small=True)
+    if g.state == "play":
+        rect(0, 229, 320, 11, 0xb8100810)
+        ctext("MOUSE/WASD:AIM & LEAN   SPACE/CLICK:CHOMP", 231, 0xdcd4e0, small=True)
 
 def draw_title_overlay():
     # Compact top & bottom strips so the entire side-view face & foot scene stays unobstructed!
@@ -830,11 +853,15 @@ def draw_over_overlay():
     else:
         ctext("GROSS OUT!", 64, 0xff6b78, small=False)
         ctext("TOO MUCH TOE SKIN ON YOUR LIPS!", 84, 0x9ef784, small=True)
-    ctext(f"SCORE: {g.score}   BEST: {g.best}", 106, 0xffffff, small=False)
+    if not challenge_mode():
+        ctext(f"SCORE: {g.score}   BEST: {g.best}", 106, 0xffffff, small=False)
+    else:
+        ctext(f"SCORE: {g.score}", 106, 0xffffff, small=False)
     ctext(f"TOES CLIPPED: {g.clipped}/5   TIME: {g.timer:.1f}s", 126, 0xd6d2e0, small=True)
     ctext(f"SKIN STRIKES: {g.strikes}/{g.max_strikes}", 138, 0xffb3b3, small=True)
-    pulse_col = 0xffe47a if (int(t() * 4.0) % 2 == 0) else 0x9ef7b0
-    ctext("PRESS SPACE OR R TO PLAY AGAIN", 162, pulse_col, small=True)
+    if not challenge_mode():
+        pulse_col = 0xffe47a if (int(t() * 4.0) % 2 == 0) else 0x9ef7b0
+        ctext("PRESS SPACE OR R TO PLAY AGAIN", 162, pulse_col, small=True)
 
 def _draw():
     cls(0x1b171f)
@@ -854,6 +881,8 @@ def _draw():
 
     if g.state == "title":
         draw_title_overlay()
+    elif g.state == "verb":
+        ui_verb_flash("EAT IT!", "CHOMP THE TOENAILS, AVOID SKIN!", g.verb_t / 0.9)
     elif g.state == "play":
         draw_hud()
     elif g.state == "over":

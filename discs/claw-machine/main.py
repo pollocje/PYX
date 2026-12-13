@@ -1,5 +1,7 @@
 # CLAW MACHINE
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import quick_score, fmt_detail
 
 class Obj:
     pass
@@ -250,31 +252,39 @@ def start_run():
 
 def end_run(score, detail):
     g.state = "over"
+    g.over_t = t()
     g.score = int(score)
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def _init():
-    psx(0, 0)
-    g.state = "title"
-    g.submitted = False
-    g.movie_idx = 0
-    init_movie_actors()
-    build_seats()
-    g.ceiling_haul = []
-    g.hauled = []
-    g.claw_state = "idle"
-    g.claw_x = 0.0
-    g.claw_y = 6.8
-    g.claw_z = -2.0
-    g.grabbed_seat = None
-    g.hover_seat = -1
-    g.floats = []
-    g.flash_timer = 0.0
-    g.title_t = 0.0
+    psx(1, 1)
+    g.over_t = 0.0
+    g.verb_t = 0.0
+    if challenge_mode():
+        start_run()
+        g.state = "verb"
+        g.verb_t = 0.0
+    else:
+        g.state = "title"
+        g.submitted = False
+        g.movie_idx = 0
+        init_movie_actors()
+        build_seats()
+        g.ceiling_haul = []
+        g.hauled = []
+        g.claw_state = "idle"
+        g.claw_x = 0.0
+        g.claw_y = 6.8
+        g.claw_z = -2.0
+        g.grabbed_seat = None
+        g.hover_seat = -1
+        g.floats = []
+        g.flash_timer = 0.0
+        g.title_t = 0.0
 
 def count_states():
     calm = 0
@@ -501,8 +511,8 @@ def update_finale(d):
         g.sip_sfx_done = True
         sfx("sip")
     if g.finale_t >= 7.8:
-        score = int(clamp(g.happiness, 0.0, 100.0) * 10 + 0.5)
-        detail = f"{g.flavor} | {g.rating_pct}% | Clawed:{g.good_grabs} Oops:{g.bad_grabs}"
+        score = quick_score(clamp(g.happiness / 100.0, 0.0, 1.0))
+        detail = fmt_detail(f"{g.rating_pct}% {g.good_grabs}OK {g.bad_grabs}X")
         end_run(score, detail)
 
 def _update():
@@ -513,6 +523,12 @@ def _update():
         if btnp(4) or mouse_btnp(0) or keyp("space") or keyp("enter"):
             start_run()
         return
+    if g.state == "verb":
+        g.verb_t += d
+        update_movie(d, g.verb_t)
+        if g.verb_t >= 0.9:
+            g.state = "play"
+        return
     if g.state == "play":
         update_play(d)
         return
@@ -521,8 +537,9 @@ def _update():
         return
     if g.state == "over":
         g.finale_t += d
-        if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
-            start_run()
+        if not challenge_mode() and (t() - g.over_t > 0.55):
+            if btnp(4) or mouse_btnp(0) or keyp("r") or keyp("space") or keyp("enter"):
+                start_run()
         return
 
 # ---------------- 3D MOVIE SCREEN ----------------
@@ -1318,25 +1335,27 @@ def draw_title_overlay():
         ctext(f"BEST SCORE: {g.best}", 178, 0x94a3b8, small=True)
 
 def draw_over_overlay():
-    rect(24, 24, 272, 188, 0xd80b0e18)
-    rect(24, 24, 272, 2, 0x4ade80)
-    rect(24, 210, 272, 2, 0x4ade80)
+    rect(24, 20, 272, 178, 0xd80b0e18)
+    rect(24, 20, 272, 2, 0x4ade80)
+    rect(24, 196, 272, 2, 0x4ade80)
 
-    ctext("SMOOTHIE TASTE RATING", 34, 0xfde047, small=False)
-    ctext(g.flavor, 54, 0x38bdf8, small=True)
+    ctext("SMOOTHIE TASTE RATING", 29, 0xfde047, small=False)
+    ctext(g.flavor, 47, 0x38bdf8, small=True)
 
-    rect(136, 68, 48, 16, 0xffffff)
-    rect(138, 70, 44, 12, g.smoothie_col)
+    rect(136, 61, 48, 16, 0xffffff)
+    rect(138, 63, 44, 12, g.smoothie_col)
 
     sc_col = 0x4ade80 if g.rating_pct >= 70 else (0xfacc15 if g.rating_pct >= 40 else 0xf87171)
-    ctext(f"TASTE: {g.rating_pct}%   SCORE: {g.score}", 94, sc_col, small=False)
-    ctext(f"BEST SCORE: {g.best}", 112, 0xcbd5e1, small=True)
+    ctext(f"TASTE: {g.rating_pct}%   SCORE: {g.score}", 86, sc_col, small=False)
+    if not challenge_mode():
+        ctext(f"BEST SCORE: {g.best}", 104, 0xcbd5e1, small=True)
 
-    ctext(f"RUDE VIEWERS CLAWED: {g.good_grabs}", 134, 0x86efac, small=True)
-    ctext(f"QUIET VIEWERS ACCIDENTALLY CLAWED: {g.bad_grabs}", 146, 0xfca5a5, small=True)
-    ctext(f"SMOOTHIE INGREDIENTS: {len(g.hauled)} PATRONS", 158, 0xfde68a, small=True)
+    ctext(f"RUDE VIEWERS CLAWED: {g.good_grabs}", 124, 0x86efac, small=True)
+    ctext(f"QUIET VIEWERS ACCIDENTALLY CLAWED: {g.bad_grabs}", 136, 0xfca5a5, small=True)
+    ctext(f"SMOOTHIE INGREDIENTS: {len(g.hauled)} PATRONS", 148, 0xfde68a, small=True)
 
-    ctext("PRESS SPACE, R, OR CLICK TO PLAY AGAIN", 186, 0xffffff, small=True)
+    if not challenge_mode():
+        ctext("PRESS SPACE, R, OR CLICK TO PLAY AGAIN", 174, 0xffffff, small=True)
 
 def _draw():
     if g.state == "finale" or g.state == "over":
@@ -1363,5 +1382,7 @@ def _draw():
     draw_seat_overlays()
     if g.state == "title":
         draw_title_overlay()
+    elif g.state == "verb":
+        ui_verb_flash("GRAB IT!", "CLAW RUDE VIEWERS, SPARE QUIET ONES!", g.verb_t / 0.9)
     elif g.state == "play":
         draw_play_hud()

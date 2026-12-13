@@ -1,5 +1,7 @@
 # KITE
 import math
+from pyx_ui import ui_verb_flash
+from pyx_score import endurance_score, fmt_detail
 
 class Obj:
     pass
@@ -160,28 +162,39 @@ def start_run(skip_cutscene=False):
         seed_rnd(challenge_seed())
     reset_world()
     g.submitted = False
+    g.raw_score = 0.0
+    g.score = 0
+    g.over_t = 0.0
     g.cut_t = 0.0
     g.state = "play" if skip_cutscene else "cutscene"
     sfx("start", 0.7)
 
-def end_run(score, detail, reason):
+def end_run(raw_score, detail, reason):
     g.state = "over"
-    g.score = int(score)
+    g.over_t = t()
+    g.score = endurance_score(raw_score, 900.0)
     g.fail_reason = reason
     if g.score > g.best:
         g.best = g.score
     if not g.submitted:
         g.submitted = True
-        challenge_submit(g.score, detail)
+        challenge_submit(g.score, fmt_detail(detail))
 
 def _init():
     psx(1, 1)
     reset_world()
     g.state = "title"
     g.submitted = False
+    g.raw_score = 0.0
+    g.verb_t = 0.0
+    g.over_t = 0.0
     g.cut_t = 0.0
     g.prev_mx = mouse_x()
     g.prev_my = mouse_y()
+    if challenge_mode():
+        start_run(True)
+        g.state = "verb"
+        g.verb_t = 0.0
 
 def update_streaks(d, wind):
     spd = 5.0 + wind * 18.0
@@ -379,6 +392,18 @@ def _update():
             start_run(False)
         return
 
+    if g.state == "verb":
+        g.verb_t += d
+        g.fan_angle += 10.0 * d
+        for w in g.workers:
+            w.pedal_phase += 9.0 * d
+        update_streaks(d, 0.85)
+        update_clouds(d)
+        if g.verb_t >= 0.9:
+            g.state = "play"
+            g.yaw = 0.0
+        return
+
     if g.state == "cutscene":
         g.cut_t += d
         g.fan_angle += 11.0 * d
@@ -396,8 +421,9 @@ def _update():
         update_clouds(d)
         if g.shake > 0.0:
             g.shake = max(0.0, g.shake - d)
-        if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
-            start_run(True)
+        if not challenge_mode() and (t() - g.over_t) > 0.55:
+            if btnp(4) or keyp("r") or keyp("space") or keyp("enter") or mouse_btnp(0):
+                start_run(True)
         return
 
     # PLAY STATE
@@ -495,7 +521,8 @@ def _update():
     # Score accumulates from survival time + high altitude bonus
     if g.ky > 6.5:
         g.alt_bonus += (g.ky - 6.5) * 2.2 * d
-    g.score = int(g.timer * 10.0 + g.alt_bonus)
+    g.raw_score = g.timer * 10.0 + g.alt_bonus
+    g.score = endurance_score(g.raw_score, 900.0)
 
     # Loss conditions
     if escaped_count >= 3:
@@ -503,14 +530,14 @@ def _update():
         g.ky = min(g.ky, 1.1)
         g.shake = 0.35
         sfx("crash", 0.9)
-        end_run(g.score, f"{g.timer:.1f}S ALOFT", "ALL PEDALERS ESCAPED!")
+        end_run(g.raw_score, f"{g.timer:.1f}S ALOFT", "ALL PEDALERS ESCAPED!")
         return
 
     if g.ky <= 1.15:
         g.ky = 1.15
         g.shake = 0.35
         sfx("crash", 0.9)
-        end_run(g.score, f"{g.timer:.1f}S ALOFT", "KITE CRASHED!")
+        end_run(g.raw_score, f"{g.timer:.1f}S ALOFT", "KITE CRASHED!")
         return
 
 def draw_scene_env():
@@ -859,6 +886,10 @@ def _draw():
         ctext("PRESS SPACE OR CLICK TO FLY", 202, p_col, small=True)
         return
 
+    if g.state == "verb":
+        ui_verb_flash("FLY IT!", "KEEP FAN SPINNING & KITE ALOFT", g.verb_t / 0.9)
+        return
+
     if g.state == "cutscene":
         rect(60, 198, 200, 22, 0x990c1626)
         ctext("KEEP THE FAN SPINNING!", 202, 0xffe066, small=True)
@@ -873,5 +904,6 @@ def _draw():
         ctext(f"SCORE: {g.score}", 92, 0xffe066)
         ctext(f"TIME ALOFT: {g.timer:.1f}S", 110, 0xffffff, small=True)
         ctext(f"BEST: {g.best}", 124, 0x7ae5ff, small=True)
-        r_col = 0x6ef28d if (int(t() * 3) % 2 == 0) else 0xffe066
-        ctext("PRESS SPACE / R / CLICK TO RETRY", 154, r_col, small=True)
+        if not challenge_mode():
+            r_col = 0x6ef28d if (int(t() * 3) % 2 == 0) else 0xffe066
+            ctext("PRESS SPACE / R / CLICK TO RETRY", 154, r_col, small=True)
