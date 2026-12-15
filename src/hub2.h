@@ -13,9 +13,6 @@ public:
     enum Result {
         NONE,
         PLAY_DISC,      // Seamless handoff to Mode::Game (already loaded & previewing on CRT)
-        OPEN_PC,        // User pressed F7
-        OPEN_CLASSIC,   // User clicked CD CASE button or pressed F8
-        OPEN_EDITOR,    // User pressed Esc (when search is empty)
     };
 
     void open(Renderer* r, const std::vector<std::string>& discFolders, bool zoomOutFromCrt = false);

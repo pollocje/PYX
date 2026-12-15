@@ -500,8 +500,8 @@ void HighScorePC::drawSetupUI(Vector2 m) {
     R->rect(SCR_X + 36, y3, 144, 2, hex(0xffe058));
     queueCrispText("START RUN  [ENTER]", (float)(SCR_X + 108), (float)(y3 + 6), 10.5f, WHITE, true);
 
-    // Subtle ESC hint at bottom of terminal
-    queueCrispText("ESC: STAND UP", 160.0f, 154.0f, 7.5f, hex(0x4b7a60), true);
+    // Bottom terminal hint
+    queueCrispText("F11: FULLSCREEN", 160.0f, 154.0f, 7.5f, hex(0x4b7a60), true);
 }
 
 void HighScorePC::drawBoardUI(Vector2 m) {
@@ -616,7 +616,6 @@ void HighScorePC::drawResultsUI(Vector2 m) {
 }
 
 HighScorePC::Result HighScorePC::handleSetupInput(Vector2 m) {
-    if (IsKeyPressed(KEY_ESCAPE)) return EXIT_PC;
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 
     if (click && hitRect(m, SCR_X + SCR_W - 56, SCR_Y + 2, 52, 13)) {

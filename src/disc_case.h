@@ -10,22 +10,14 @@ class Renderer;
 
 class DiscCase {
 public:
-    enum Result { NONE, CLOSE, PLAY, EDIT };
+    enum Result { NONE, CLOSE, PLAY };
 
     // Discs are the folders next to the current one; opens at `current`.
-    // With a backdrop (the hub's desk, drawn in the case's coordinates) the case opens straight away,
-    // with no fade: the hub has already moved its camera to where this one starts.
-    void open(Renderer* r, const std::vector<std::string>& names, const std::string& current,
-              std::function<void()> backdrop = nullptr);
+    void open(Renderer* r, const std::vector<std::string>& names, const std::string& current);
     Result frame();  // input + queues and renders the whole screen into the renderer's output
     const std::string& chosen() const { return picked; }
     void unload();
     void debugState(const std::string& s);  // "open", "browse", "flip", "held", "play" for --discs screenshots
-
-    // The closed case, for the hub to line its zoom up with: the camera the case opens from,
-    // and the height of the closed lid's top for that many discs.
-    static Camera3D closedCamera();
-    static float closedTop(int discCount);
 
 private:
     enum State { OPENING, BROWSE, LIFT, HELD, BACK, INSERT, CLOSING, MOVE };
@@ -38,7 +30,6 @@ private:
     };
 
     Renderer* R = nullptr;
-    std::function<void()> backdrop;  // set: drawn instead of the case's own table
     std::vector<Disc> discs;
     std::string current, picked;
     Mesh discMesh{}, leafMesh{}, shellMesh{}, stitchMesh{};

@@ -1,0 +1,550 @@
+// PYX Editor - Standalone 6-tab fantasy console editor + disc runner.
+#include "audio.h"
+#include "code_editor.h"
+#include "discfile.h"
+#include "fx_editor.h"
+#include "launcher_common.h"
+#include "map_editor.h"
+#include "model_editor.h"
+#include "paint_editor.h"
+#include "raylib.h"
+#include "renderer.h"
+#include "script.h"
+#include "sound.h"
+#include "sound_editor.h"
+#include "ui.h"
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+using namespace ui;
+
+namespace {
+
+enum class Mode { Editor, Game };
+enum Tab { TAB_CODE, TAB_MAP, TAB_MODEL, TAB_SOUND, TAB_PAINT, TAB_FX, TAB_COUNT };
+const char* TAB_NAMES[TAB_COUNT] = {"CODE", "MAP", "MODEL", "SOUND", "PAINT", "FX"};
+
+constexpr int SIDEBAR_W = 64;
+const char* MAP_FILE = "map.txt";
+
+std::filesystem::path settingsPath() {
+    const char* home = std::getenv("HOME");
+    if (!home) home = std::getenv("USERPROFILE");
+    if (!home) return {};
+    return std::filesystem::path(home) / "Documents" / "PYX" / "settings.txt";
+}
+
+int loadResSetting() {
+    std::ifstream in(settingsPath());
+    std::string key;
+    int v = 1;
+    return (in >> key >> v) && key == "res" && v == 2 ? 2 : 1;
+}
+
+void saveResSetting(int scale) {
+    std::filesystem::path p = settingsPath();
+    if (p.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(p.parent_path(), ec);
+    std::ofstream(p) << "res " << scale << "\n";
+}
+
+struct EditorApp {
+    Renderer renderer;
+    CodeEditor code;
+    MapEditor mapEd;
+    ModelEditor modelEd;
+    SoundEditor soundEd;
+    PaintEditor paintEd;
+    FxEditor fxEd;
+    launcher::QuitPrompt quitPrompt;
+    RenderTexture2D canvas{};
+    Mode mode = Mode::Editor;
+    int tab = TAB_CODE;
+    std::string discName;
+    long mtime = 0;
+    float pollTimer = 0;
+    bool quitArmed = false;
+    bool discMenu = false;
+    bool wantResToggle = false;
+    std::vector<std::string> discs;
+    std::string toastMsg;
+    bool toastBad = false;
+    double toastTime = -100;
+    int askQuitAt = 0;
+
+    void toast(const std::string& msg, bool bad = false) {
+        toastMsg = msg;
+        toastBad = bad;
+        toastTime = GetTime();
+    }
+
+    void drawToast() {
+        double age = GetTime() - toastTime;
+        if (age > 4.0 || toastMsg.empty()) return;
+        std::string msg = toastMsg.size() > 56 ? toastMsg.substr(0, 55) + "." : toastMsg;
+        int w = monoWidth(msg) + 16, x = SIDEBAR_W + (EDIT_W - SIDEBAR_W - w) / 2, y = EDIT_H - 40;
+        DrawRectangle(x, y, w, 18, toastBad ? hex(0x7a2434) : hex(0x1f5a3a));
+        mono(msg, x + 8, y + 3, WHITE);
+    }
+
+    void setRes(int scale) {
+        int mon = GetCurrentMonitor();
+        Vector2 mp = GetMonitorPosition(mon);
+        int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
+        const int chrome = 110;
+        bool big = scale == 2 && mw >= BIG_W && mh >= BIG_H + chrome;
+        EDIT_W = big ? BIG_W : BASE_W * scale;
+        EDIT_H = big ? BIG_H : BASE_H * scale;
+
+        int ww = big ? BIG_W : BASE_W * 2, wh = big ? BIG_H : BASE_H * 2;
+        bool fixedSize = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE) || IsWindowFullscreen() || IsWindowMaximized();
+        if (!fixedSize && (ww != GetScreenWidth() || wh != GetScreenHeight())) {
+            Vector2 p = GetWindowPosition();
+            int x = (int)p.x + (GetScreenWidth() - ww) / 2, y = (int)p.y + (GetScreenHeight() - wh) / 2;
+            x = std::clamp(x, (int)mp.x, std::max((int)mp.x, (int)mp.x + mw - ww));
+            y = std::clamp(y, (int)mp.y + 66, std::max((int)mp.y + 66, (int)mp.y + mh - wh));
+            SetWindowSize(ww, wh);
+            SetWindowPosition(x, y);
+        }
+        if (canvas.id) UnloadRenderTexture(canvas);
+        canvas = LoadRenderTexture(EDIT_W, EDIT_H);
+        SetTextureFilter(canvas.texture, TEXTURE_FILTER_POINT);
+    }
+
+    void applyResToggle() {
+        if (!wantResToggle) return;
+        wantResToggle = false;
+        setRes(resScale() == 1 ? 2 : 1);
+        saveResSetting(resScale());
+    }
+
+    void exportCurrentDisc() {
+        saveAll();
+        std::filesystem::path discDir = GetWorkingDirectory();
+        std::filesystem::path out = discfile::exportDir(discDir.parent_path()) / (discName + ".pyxdisc");
+        std::string err;
+        if (discfile::exportDisc(discDir, out, err)) {
+            toast("exported " + out.filename().string() + " to " + out.parent_path().filename().string());
+            discfile::reveal(out);
+        } else {
+            toast("export failed: " + err, true);
+        }
+    }
+
+    void importDiscFile(const std::string& file) {
+        std::string name, err;
+        std::filesystem::path discsDir = std::filesystem::path(GetWorkingDirectory()).parent_path();
+        if (!discfile::importDisc(file, discsDir, name, err)) { toast("import failed: " + err, true); return; }
+        switchDisc(name);
+        toast("imported " + name);
+    }
+
+    void handleDroppedFiles() {
+        if (!IsFileDropped()) return;
+        FilePathList dropped = LoadDroppedFiles();
+        std::vector<std::string> paths;
+        for (unsigned i = 0; i < dropped.count; i++) paths.push_back(dropped.paths[i]);
+        UnloadDroppedFiles(dropped);
+        for (const std::string& p : paths) {
+            if (IsFileExtension(p.c_str(), ".pyxdisc;.pyxcart")) importDiscFile(p);
+            else toast("drop a .pyxdisc file to import a disc", true);
+        }
+    }
+
+    void loadDisc() {
+        discName = GetFileName(GetWorkingDirectory());
+        SetWindowTitle(("PYX Editor - " + discName).c_str());
+        renderer.loadTextures();
+        code = CodeEditor{};
+        code.load(launcher::MAIN_PY);
+        mtime = GetFileModTime(launcher::MAIN_PY);
+        mapEd.unload();
+        mapEd = MapEditor{};
+        mapEd.init(&renderer, MAP_FILE);
+        modelEd = ModelEditor{};
+        modelEd.init(&renderer);
+        soundEd.stopPlayback();
+        soundEd = SoundEditor{};
+        soundEd.init();
+        paintEd.unload();
+        paintEd = PaintEditor{};
+        paintEd.init(&renderer);
+        fxEd = FxEditor{};
+        fxEd.init(&renderer);
+        tab = TAB_CODE;
+        quitArmed = false;
+    }
+
+    void openDiscMenu() {
+        discs = launcher::findDiscs();
+        discMenu = true;
+    }
+
+    void switchDisc(const std::string& name) {
+        discMenu = false;
+        if (name == discName) return;
+        saveAll();
+        audio::stopAll();
+        if (!ChangeDirectory(("../" + name).c_str())) return;
+        loadDisc();
+    }
+
+    void drawDiscMenu(Vector2 m) {
+        DrawRectangle(SIDEBAR_W, 0, EDIT_W - SIDEBAR_W, EDIT_H, Color{0, 0, 0, 160});
+        int w = 240, rowH = 16, h = 78 + (int)discs.size() * rowH;
+        int x = SIDEBAR_W + 40, y = std::max(20, EDIT_H - 40 - h);
+        Rectangle box{(float)x, (float)y, (float)w, (float)h};
+        DrawRectangleRec(box, col::panel);
+        DrawRectangleLinesEx(box, 1, col::faint);
+        mono("OPEN DISC", x + 8, y + 8, col::accent);
+        bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        for (size_t i = 0; i < discs.size(); i++) {
+            Rectangle r{(float)x + 4, (float)(y + 26 + i * rowH), (float)w - 8, (float)rowH - 2};
+            bool hov = CheckCollisionPointRec(m, r), cur = discs[i] == discName;
+            if (hov) DrawRectangleRec(r, col::sel);
+            mono((cur ? "> " : "  ") + discs[i], (int)r.x + 4, (int)r.y + 3, cur ? col::accent : col::text);
+            if (hov && clicked) { switchDisc(discs[i]); return; }
+        }
+        Rectangle ex{(float)x + 8, (float)(y + h - 48), (float)w - 16, 15};
+        bool exHov = CheckCollisionPointRec(m, ex);
+        DrawRectangleRec(ex, exHov ? hex(0x2f8f57) : col::panelHi);
+        std::string exLabel = "EXPORT " + discName + ".pyxdisc";
+        mono(exLabel, (int)(ex.x + (ex.width - monoWidth(exLabel)) / 2), (int)ex.y + 2, exHov ? WHITE : col::text);
+        if (exHov && clicked) { discMenu = false; exportCurrentDisc(); return; }
+        mono("import: drop a .pyxdisc here", x + 8, y + h - 28, col::dim);
+        mono("Esc to close", x + 8, y + h - 14, col::faint);
+        if (IsKeyPressed(KEY_ESCAPE) || (clicked && !CheckCollisionPointRec(m, box))) discMenu = false;
+    }
+
+    bool dirty() const { return code.dirty() || mapEd.dirty() || modelEd.dirty() || soundEd.dirty() || paintEd.dirty() || fxEd.dirty(); }
+
+    void saveAll() {
+        if (code.dirty() || tab == TAB_CODE) {
+            code.save();
+            mtime = GetFileModTime(launcher::MAIN_PY);
+        }
+        if (mapEd.dirty()) mapEd.save();
+        if (modelEd.dirty()) modelEd.save();
+        if (soundEd.dirty()) soundEd.save();
+        if (paintEd.dirty()) paintEd.save();
+        if (fxEd.dirty()) fxEd.save();
+    }
+
+    void runGame() {
+        quitPrompt.reset();
+        if (code.dirty()) {
+            code.save();
+            mtime = GetFileModTime(launcher::MAIN_PY);
+        }
+        if (mapEd.dirty()) mapEd.save();
+        if (modelEd.dirty()) modelEd.save();
+        if (soundEd.dirty()) soundEd.save();
+        if (paintEd.dirty()) paintEd.save();
+        if (fxEd.dirty()) fxEd.save();
+        soundEd.stopPlayback();
+        audio::stopAll();
+        script::setChallenge(false, 0);
+        mode = Mode::Game;
+        if (!script::load(launcher::MAIN_PY)) showError();
+    }
+
+    void stopGame() {
+        quitPrompt.reset();
+        script::pause(false);
+        audio::stopAll();
+        script::setChallenge(false, 0);
+        mode = Mode::Editor;
+    }
+
+    void showError() {
+        const std::string& tb = script::error();
+        int line = -1;
+        const std::string key = std::string("File \"") + launcher::MAIN_PY + "\", line ";
+        for (size_t p = tb.find(key); p != std::string::npos; p = tb.find(key, p)) {
+            p += key.size();
+            line = std::atoi(tb.c_str() + p);
+        }
+        std::string msg = tb;
+        while (!msg.empty() && (msg.back() == '\n' || msg.back() == ' ')) msg.pop_back();
+        size_t nl = msg.rfind('\n');
+        if (nl != std::string::npos) msg = msg.substr(nl + 1);
+        if (line > 0) msg = "line " + std::to_string(line) + ": " + msg;
+        mode = Mode::Editor;
+        tab = TAB_CODE;
+        code.setError(line - 1, msg);
+    }
+
+    void pollDisk() {
+        pollTimer += GetFrameTime();
+        if (pollTimer < 0.5f) return;
+        pollTimer = 0;
+        long m = GetFileModTime(launcher::MAIN_PY);
+        if (m == mtime) return;
+        mtime = m;
+        if (!code.dirty()) code.reloadFromDisk();
+        else code.setStatus("main.py changed on disk (you have unsaved edits)");
+        if (mode == Mode::Game && !script::load(launcher::MAIN_PY)) showError();
+    }
+
+    bool button(Rectangle r, Vector2 m) {
+        return CheckCollisionPointRec(m, r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    }
+
+    void drawSidebar(Vector2 m) {
+        DrawRectangle(0, 0, SIDEBAR_W, EDIT_H, col::panel);
+        DrawRectangle(SIDEBAR_W - 1, 0, 1, EDIT_H, col::line);
+        mono("PYX", 8, 8, col::accent);
+        DrawRectangle(8, 19, 17, 1, col::accent);
+
+        Rectangle run{6, 28, SIDEBAR_W - 12, 18};
+        bool hov = CheckCollisionPointRec(m, run);
+        DrawRectangleRec(run, hov ? hex(0x4bc27c) : hex(0x2f8f57));
+        DrawTriangle({run.x + 8, run.y + 4}, {run.x + 8, run.y + 14}, {run.x + 15, run.y + 9}, WHITE);
+        mono("RUN", (int)run.x + 21, (int)run.y + 5, WHITE);
+
+        for (int i = 0; i < TAB_COUNT; i++) {
+            Rectangle r{0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20};
+            bool active = tab == i;
+            bool h = CheckCollisionPointRec(m, r);
+            if (active) DrawRectangleRec(r, col::panelHi);
+            else if (h) DrawRectangleRec(r, hex(0x1d1f27));
+            if (active) DrawRectangle(0, (int)r.y, 2, (int)r.height, col::accent);
+            mono(TAB_NAMES[i], 9, (int)r.y + 6, active ? col::text : col::dim);
+            mono(std::to_string(i + 1), SIDEBAR_W - 13, (int)r.y + 6, col::faint);
+        }
+
+        Rectangle resR{0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18};
+        if (CheckCollisionPointRec(m, resR)) DrawRectangleRec(resR, hex(0x1d1f27));
+        mono("RES", 8, EDIT_H - 53, col::faint);
+        mono(resScale() == 1 ? "1X" : "2X", SIDEBAR_W - 20, EDIT_H - 53, col::dim);
+
+        Rectangle driveR{0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32};
+        if (CheckCollisionPointRec(m, driveR)) DrawRectangleRec(driveR, hex(0x1d1f27));
+        mono("DRIVE", 8, EDIT_H - 30, col::faint);
+        mono("^O", SIDEBAR_W - 16, EDIT_H - 30, col::faint);
+        std::string name = discName.size() > 8 ? discName.substr(0, 7) + "." : discName;
+        mono(name, 8, EDIT_H - 18, col::dim);
+    }
+
+    void editorFrame() {
+        Vector2 m = mouse(EDIT_W, EDIT_H);
+        bool mod = modDown();
+
+        if (IsKeyPressed(KEY_F10) && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !IsMouseButtonDown(MOUSE_BUTTON_RIGHT))
+            wantResToggle = true;
+        if (mod && IsKeyPressed(KEY_R)) { runGame(); return; }
+        if (mod && IsKeyPressed(KEY_S)) saveAll();
+        for (int i = 0; i < TAB_COUNT; i++)
+            if (mod && IsKeyPressed(KEY_ONE + i)) tab = i;
+        if (mod && IsKeyPressed(KEY_O)) openDiscMenu();
+
+        if (discMenu) {
+            while (GetCharPressed()) {}
+            soundEd.stopPlayback();
+            BeginTextureMode(canvas);
+            ClearBackground(col::bg);
+            drawSidebar(m);
+            drawDiscMenu(m);
+            drawToast();
+            EndTextureMode();
+            present(canvas.texture, EDIT_W, EDIT_H);
+            return;
+        }
+
+        if (button({6, 28, SIDEBAR_W - 12, 18}, m)) { runGame(); return; }
+        if (button({0, (float)EDIT_H - 34, (float)SIDEBAR_W - 1, 32}, m)) openDiscMenu();
+        if (button({0, (float)EDIT_H - 56, (float)SIDEBAR_W - 1, 18}, m)) wantResToggle = true;
+        for (int i = 0; i < TAB_COUNT; i++)
+            if (button({0, 58.0f + i * 22, (float)SIDEBAR_W - 1, 20}, m)) tab = i;
+
+        Rectangle content{(float)SIDEBAR_W, 0, (float)(EDIT_W - SIDEBAR_W), (float)EDIT_H};
+        if (tab == TAB_CODE) code.update(content, true);
+        if (tab != TAB_SOUND) soundEd.stopPlayback();
+        if (tab == TAB_MAP) mapEd.prerender();
+        if (tab == TAB_MODEL) modelEd.prerender();
+        if (tab == TAB_PAINT) paintEd.prerender();
+        if (tab == TAB_FX) fxEd.prerender();
+
+        BeginTextureMode(canvas);
+        ClearBackground(col::bg);
+        if (tab == TAB_CODE) code.draw(content);
+        else if (tab == TAB_MAP) mapEd.frame(content);
+        else if (tab == TAB_MODEL) modelEd.frame(content);
+        else if (tab == TAB_SOUND) soundEd.frame(content);
+        else if (tab == TAB_PAINT) paintEd.frame(content);
+        else fxEd.frame(content);
+        drawSidebar(m);
+        drawToast();
+        EndTextureMode();
+        present(canvas.texture, EDIT_W, EDIT_H);
+    }
+
+    void gameFrame() {
+        if (quitPrompt.active) {
+            if (quitPrompt.frame(renderer, false) == 1) stopGame();
+            return;
+        }
+        if ((modDown() && IsKeyPressed(KEY_Q)) || (askQuitAt && --askQuitAt == 0)) {
+            quitPrompt.open(renderer);
+            quitPrompt.frame(renderer, true);
+            return;
+        }
+        if (modDown() && IsKeyPressed(KEY_R)) {
+            runGame();
+            if (mode != Mode::Game) { editorFrame(); return; }
+        }
+        bool ok = script::update() && script::draw();
+        renderer.flush();
+        if (!ok) { showError(); return; }
+        present(renderer.output(), SCREEN_W, SCREEN_H);
+    }
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string disc;
+    std::string shotPath;
+    int shotFrames = 120;
+    bool startRunning = false;
+    int askQuit = 0;
+    int res = 0;
+
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "--shot" && i + 1 < argc) shotPath = argv[++i];
+        else if (a == "--frames" && i + 1 < argc) shotFrames = std::atoi(argv[++i]);
+        else if (a == "--res" && i + 1 < argc) res = std::atoi(argv[++i]) == 2 ? 2 : 1;
+        else if (a == "--run") startRunning = true;
+        else if (a == "--ask-quit" && i + 1 < argc) askQuit = std::atoi(argv[++i]);
+        else if (a == "--model" || a == "--sound" || a == "--paint" || a == "--fx" ||
+                 a == "--export-disc" || a == "--import-disc" || a == "--check-discs") i++;
+        else if (a == "--export-sound") i += 2;
+        else if (a == "--anim") i += 3;
+        else if (a.rfind("--", 0) == 0) {}
+        else disc = a;
+    }
+
+    unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT;
+    if (disc.empty()) disc = launcher::findDefaultDisc();
+    if (!shotPath.empty()) flags |= FLAG_WINDOW_UNFOCUSED;
+    SetConfigFlags(flags);
+    SetTraceLogLevel(LOG_WARNING);
+    InitWindow(BASE_W * 2, BASE_H * 2, "PYX Editor");
+    SetExitKey(KEY_NULL);
+    SetTargetFPS(60);
+    audio::init();
+    ui::initFont();
+    if (!shotPath.empty()) audio::setMuted(true);
+
+    if (!ChangeDirectory(disc.c_str())) {
+        TraceLog(LOG_ERROR, "disc directory not found: %s", disc.c_str());
+        CloseWindow();
+        return 1;
+    }
+
+    EditorApp app;
+    app.renderer.init();
+    if (res == 0) res = shotPath.empty() ? loadResSetting() : 1;
+    app.setRes(res);
+    script::init(&app.renderer);
+    app.loadDisc();
+    app.askQuitAt = askQuit;
+
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "--map") app.tab = TAB_MAP;
+        else if (a == "--map3d") { app.tab = TAB_MAP; app.mapEd.debugView3D(); }
+        else if (a == "--model" && i + 1 < argc) { app.tab = TAB_MODEL; app.modelEd.open(argv[++i]); }
+        else if (a == "--sound" && i + 1 < argc) { app.tab = TAB_SOUND; app.soundEd.open(argv[++i]); }
+        else if (a == "--paint" && i + 1 < argc) { app.tab = TAB_PAINT; app.paintEd.open(argv[++i]); }
+        else if (a == "--fx" && i + 1 < argc) { app.tab = TAB_FX; app.fxEd.open(argv[++i]); }
+        else if (a == "--export-disc" && i + 1 < argc) {
+            std::string err;
+            if (!discfile::exportDisc(GetWorkingDirectory(), argv[++i], err)) TraceLog(LOG_ERROR, "export: %s", err.c_str());
+        } else if (a == "--import-disc" && i + 1 < argc) {
+            app.importDiscFile(argv[++i]);
+            TraceLog(LOG_WARNING, "import: %s", app.toastMsg.c_str());
+        } else if (a == "--export-sound" && i + 2 < argc) {
+            SoundDef s;
+            if (s.load(soundPath(argv[i + 1]))) {
+                std::vector<float> pcm = s.render(false);
+                std::vector<short> pcm16(pcm.size());
+                for (size_t k = 0; k < pcm.size(); k++) pcm16[k] = (short)(std::clamp(pcm[k], -1.0f, 1.0f) * 32767);
+                Wave w{(unsigned)pcm16.size(), audio::SAMPLE_RATE, 16, 1, pcm16.data()};
+                ExportWave(w, argv[i + 2]);
+            }
+            i += 2;
+        } else if (a == "--check-discs" && i + 1 < argc) {
+            std::ofstream report(argv[++i]);
+            app.discs = launcher::findDiscs();
+            int bad = 0;
+            for (const std::string& d : app.discs) {
+                app.switchDisc(d);
+                bool ok = script::load(launcher::MAIN_PY);
+                if (ok) ok = script::update();
+                if (ok) ok = script::draw();
+                if (!ok) {
+                    bad++;
+                    report << "FAIL " << d << "\n" << script::error() << "\n---\n";
+                }
+                script::quit();
+            }
+            report << "DONE total=" << app.discs.size() << " fail=" << bad << "\n";
+            report.close();
+            audio::shutdown(); ui::unloadFont(); script::shutdown();
+            UnloadRenderTexture(app.canvas); app.renderer.shutdown(); CloseWindow();
+            return bad ? 1 : 0;
+        } else if (a == "--anim" && i + 3 < argc) {
+            app.modelEd.debugAnimate(argv[i + 1], (float)std::atof(argv[i + 2]), std::atoi(argv[i + 3]));
+            i += 3;
+        }
+    }
+
+    if (startRunning) app.runGame();
+
+    int frame = 0;
+    while (true) {
+        if (WindowShouldClose()) {
+            if (!app.dirty() || app.quitArmed) break;
+            app.quitArmed = true;
+            app.mode = Mode::Editor;
+            app.tab = TAB_CODE;
+            app.code.setError(-1, "unsaved code/map changes! Cmd+S saves, close again discards");
+        }
+        if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
+        if (app.mode == Mode::Editor) app.handleDroppedFiles();
+        app.applyResToggle();
+        app.pollDisk();
+        if (app.mode != Mode::Game) {
+            script::releaseMouse();
+            script::quit();
+        }
+        app.renderer.setResolution(SCREEN_W, SCREEN_H);
+        if (app.mode == Mode::Game) app.gameFrame();
+        else app.editorFrame();
+
+        if (!shotPath.empty() && ++frame == shotFrames) {
+            Image img = LoadImageFromScreen();
+            ExportImage(img, shotPath.c_str());
+            UnloadImage(img);
+            break;
+        }
+    }
+
+    script::quit();
+    audio::shutdown();
+    ui::unloadFont();
+    script::shutdown();
+    UnloadRenderTexture(app.canvas);
+    app.quitPrompt.unload();
+    app.renderer.shutdown();
+    CloseWindow();
+    return 0;
+}

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Options for building shareable releases (see tools/package.sh)
-option(PYX_BUNDLE "macOS: build PYX.app with the discs inside" OFF)
+option(PYX_BUNDLE "macOS: build .app bundles with the discs inside" OFF)
 option(PYX_UNIVERSAL "macOS: build for both Apple Silicon and Intel" OFF)
 # Your own copy of the app (tools/dev-app.sh): open this discs folder instead of Documents/PYX
 set(PYX_DEV_DISCS "" CACHE PATH "discs folder the app opens by default (personal builds only)")
@@ -20,7 +20,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# raylib is built from source and linked statically, so PYX needs nothing installed to run.
+# raylib is built from source and linked statically, so launchers need nothing installed to run.
 include(FetchContent)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
@@ -38,63 +38,94 @@ if(WIN32)
   target_link_libraries(pocketpy PUBLIC ws2_32)  # pocketpy's socket module uses Winsock
 endif()
 
-set(PYX_SOURCES
-  src/main.cpp
+# Minimal shared PYX engine runtime (used by all 5 independent launchers)
+add_library(pyx_core STATIC
   src/renderer.cpp
   src/script.cpp
   src/ui.cpp
-  src/code_editor.cpp
   src/map.cpp
-  src/map_editor.cpp
   src/shapes.cpp
   src/model.cpp
-  src/widgets.cpp
-  src/model_editor.cpp
   src/audio.cpp
   src/sound.cpp
-  src/sound_editor.cpp
-  src/discfile.cpp
-  src/paint_editor.cpp
   src/particles.cpp
-  src/fx_editor.cpp
   src/physics.cpp
   src/ground.cpp
-  src/disc_meta.cpp
-  src/disc_case.cpp
   src/profile.cpp
-  src/highscore.cpp
-  src/highscore_pc.cpp
-  src/hub2.cpp
+  src/launcher_common.cpp
+)
+target_include_directories(pyx_core PUBLIC src)
+target_link_libraries(pyx_core PUBLIC raylib pocketpy)
+if(PYX_DEV_DISCS)
+  target_compile_definitions(pyx_core PUBLIC PYX_DEV_DISCS="${PYX_DEV_DISCS}")
+endif()
+
+function(pyx_add_launcher TARGET_NAME OUT_NAME)
+  set(SRCS ${ARGN})
+  if(APPLE AND PYX_BUNDLE)
+    set(PYX_ICON ${CMAKE_SOURCE_DIR}/assets/PYX.icns)
+    set_source_files_properties(${PYX_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    add_executable(${TARGET_NAME} MACOSX_BUNDLE ${SRCS} ${PYX_ICON})
+    set_target_properties(${TARGET_NAME} PROPERTIES
+      MACOSX_BUNDLE_ICON_FILE PYX.icns
+      OUTPUT_NAME ${OUT_NAME}
+      MACOSX_BUNDLE_BUNDLE_NAME ${OUT_NAME}
+      MACOSX_BUNDLE_GUI_IDENTIFIER io.pyx.${TARGET_NAME}
+      MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1
+      MACOSX_BUNDLE_BUNDLE_VERSION 0.1)
+    add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/discs
+              $<TARGET_BUNDLE_CONTENT_DIR:${TARGET_NAME}>/Resources/discs)
+  elseif(WIN32)
+    add_executable(${TARGET_NAME} WIN32 ${SRCS} src/pyx.rc)
+    set_target_properties(${TARGET_NAME} PROPERTIES OUTPUT_NAME ${OUT_NAME})
+    target_link_options(${TARGET_NAME} PRIVATE -static -static-libgcc -static-libstdc++ -s)
+  else()
+    add_executable(${TARGET_NAME} ${SRCS})
+    set_target_properties(${TARGET_NAME} PROPERTIES OUTPUT_NAME ${OUT_NAME})
+  endif()
+  target_link_libraries(${TARGET_NAME} PRIVATE pyx_core)
+endfunction()
+
+# 1. CD Case standalone (CD wallet + jewel-case rack + boot/splash)
+pyx_add_launcher(pyx_case PYX_Case
+  src/main_case.cpp
+  src/disc_case.cpp
+  src/disc_meta.cpp
   src/boot.cpp
   src/splash.cpp
 )
 
-if(APPLE AND PYX_BUNDLE)
-  # app icon (regenerate with: python3 tools/make_icon.py assets/icon.png, then see tools/package.sh)
-  set(PYX_ICON ${CMAKE_SOURCE_DIR}/assets/PYX.icns)
-  set_source_files_properties(${PYX_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-  add_executable(pyx MACOSX_BUNDLE ${PYX_SOURCES} ${PYX_ICON})
-  set_target_properties(pyx PROPERTIES
-    MACOSX_BUNDLE_ICON_FILE PYX.icns
-    OUTPUT_NAME PYX
-    MACOSX_BUNDLE_BUNDLE_NAME PYX
-    MACOSX_BUNDLE_GUI_IDENTIFIER io.pyx.engine
-    MACOSX_BUNDLE_SHORT_VERSION_STRING 0.1
-    MACOSX_BUNDLE_BUNDLE_VERSION 0.1)
-  # ship the example discs inside the app (copied to Documents/PYX on first run)
-  add_custom_command(TARGET pyx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/discs
-            $<TARGET_BUNDLE_CONTENT_DIR:pyx>/Resources/discs)
-elseif(WIN32)
-  add_executable(pyx WIN32 ${PYX_SOURCES} src/pyx.rc)  # WIN32 = no console window; .rc embeds the icon
-  set_target_properties(pyx PROPERTIES OUTPUT_NAME PYX)
-  # link the C/C++ runtime statically so PYX.exe needs no extra DLLs
-  target_link_options(pyx PRIVATE -static -static-libgcc -static-libstdc++ -s)
-else()
-  add_executable(pyx ${PYX_SOURCES})
-endif()
+# 2. Loon Game standalone (core engine only)
+pyx_add_launcher(loongame LoonGame
+  src/main_loongame.cpp
+)
 
-target_link_libraries(pyx PRIVATE raylib pocketpy)
-if(PYX_DEV_DISCS)
-  target_compile_definitions(pyx PRIVATE PYX_DEV_DISCS="${PYX_DEV_DISCS}")
-endif()
+# 3. Wall of Games standalone (Hub 2.0 CD changer + PSX/CRT zoom + splash)
+pyx_add_launcher(pyx_wall PYX_Wall
+  src/main_wall.cpp
+  src/hub2.cpp
+  src/disc_meta.cpp
+  src/boot.cpp
+  src/splash.cpp
+)
+
+# 4. Editor standalone (6-tab editor + .pyxdisc import/export)
+pyx_add_launcher(pyx_editor PYX_Editor
+  src/main_editor.cpp
+  src/code_editor.cpp
+  src/map_editor.cpp
+  src/model_editor.cpp
+  src/sound_editor.cpp
+  src/paint_editor.cpp
+  src/fx_editor.cpp
+  src/widgets.cpp
+  src/discfile.cpp
+)
+
+# 5. Computer Minigame Gauntlet standalone (HighScorePC)
+pyx_add_launcher(pyx_pc PYX_PC
+  src/main_pc.cpp
+  src/highscore_pc.cpp
+  src/disc_meta.cpp
+)

@@ -649,9 +649,7 @@ void Hub2::drawPsxAndCrt(float psxAlpha, float psxLidDeg, bool psxPowerOn, bool 
 }
 
 void Hub2::updateBrowseInput(Vector2 m, Result& out) {
-    if (IsKeyPressed(KEY_F8)) { playSfx(0); out = OPEN_CLASSIC; return; }
-    if (IsKeyPressed(KEY_F7)) { playSfx(0); out = OPEN_PC; return; }
-
+    (void)out;
     if (IsKeyPressed(KEY_ESCAPE)) {
         if (!searchQuery.empty()) {
             searchQuery.clear();
@@ -664,18 +662,11 @@ void Hub2::updateBrowseInput(Vector2 m, Result& out) {
             searchFocused = false;
             return;
         }
-        out = OPEN_EDITOR;
         return;
     }
 
     bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     if (click) {
-        // Top-left: CD CASE (Classic Wallet) button
-        if (hitRect(m, 6, 3, 52, 14)) {
-            playSfx(0);
-            out = OPEN_CLASSIC;
-            return;
-        }
         // Top-right: Search box + clear [X]
         if (!searchQuery.empty() && hitRect(m, 300, 3, 14, 14)) {
             searchQuery.clear();
@@ -745,15 +736,9 @@ void Hub2::updateBrowseInput(Vector2 m, Result& out) {
 }
 
 void Hub2::drawHud(Vector2 m) {
-    // Minimal clean top bar: ONLY CD CASE button (left) + Search box (right)
+    // Minimal clean top bar: Search box (right)
     R->rect(0, 0, 320, 20, Color{9, 13, 22, 224});
     R->rect(0, 19, 320, 1, hex(0x22304a));
-
-    // Top-left: CD CASE selector
-    bool hovWallet = hitRect(m, 6, 3, 52, 14);
-    R->rect(6, 3, 52, 14, hovWallet ? hex(0x263858) : hex(0x131b2c));
-    R->rect(6, 16, 52, 1, hovWallet ? hex(0xffd040) : hex(0x3a4c6e));
-    R->text("CD CASE", 18, 8, hovWallet ? hex(0xffe058) : hex(0xc4d0e4), true, 1);
 
     // Top-right: Disc Search box
     bool hovSearch = hitRect(m, 198, 3, 116, 14);

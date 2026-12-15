@@ -383,10 +383,9 @@ void DiscCase::makeSpine(Disc& d) {
     UnloadRenderTexture(rt);
 }
 
-void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur, std::function<void()> bd) {
+void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const std::string& cur) {
     R = r;
     if (R) R->resetFrameState();
-    backdrop = std::move(bd);
     makeAssets();
     for (Disc& d : discs) { UnloadTexture(d.tex); UnloadTexture(d.spine); }
     discs.clear();
@@ -479,7 +478,6 @@ void DiscCase::open(Renderer* r, const std::vector<std::string>& names, const st
     sparkle.clear();
     lastMouse = GetMousePosition();
     set(OPENING);
-    if (backdrop) time = 0.25f;  // arriving from the desk: already in view, so the lid starts sooner
     sound(3);
 }
 
@@ -544,13 +542,6 @@ void DiscCase::sound(int kind) {
 
 // ---------- layout ----------
 Camera3D DiscCase::camera() const { return cameraAt(ease(lid / PI)); }
-
-Camera3D DiscCase::closedCamera() { return cameraAt(0); }
-
-float DiscCase::closedTop(int discCount) {
-    // the lid's shell is 0.2 thick, sitting on the stack of sleeves (see drawScene)
-    return BASE_Y + (spreadsFor(discCount) - 1) * LEAF_GAP + 0.14f + 0.1f;
-}
 
 Camera3D DiscCase::cameraAt(float k) {
     Camera3D c{};
@@ -688,12 +679,6 @@ void DiscCase::browseInput() {
         if (click && under >= 0) { pick(under); return; }
     }
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) pick(slotAt(side));
-    else if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F9) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
-        pressing = dragging = false;
-        dragLeaf = -1;
-        sound(3);
-        set(CLOSING);
-    }
 }
 
 // ---------- moving a disc ----------
@@ -796,16 +781,12 @@ DiscCase::Result DiscCase::frame() {
         case HELD: {
             Vector2 m = ui::mouse(SCREEN_W, SCREEN_H);
             bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && m.y >= 210;
-            int which = click ? std::min(3, (int)m.x / 80) : -1;
+            int which = click ? std::min(2, (int)(m.x * 3 / SCREEN_W)) : -1;
             if (which == 0 || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z) || pad(GAMEPAD_BUTTON_RIGHT_FACE_DOWN)) {
                 after = PLAY;
                 sound(2);
                 set(INSERT);
-            } else if (which == 1 || IsKeyPressed(KEY_E) || pad(GAMEPAD_BUTTON_RIGHT_FACE_LEFT)) {
-                after = EDIT;
-                sound(2);
-                set(INSERT);
-            } else if (which == 2 || IsKeyPressed(KEY_M) || pad(GAMEPAD_BUTTON_RIGHT_FACE_UP)) {
+            } else if (which == 1 || IsKeyPressed(KEY_M) || pad(GAMEPAD_BUTTON_RIGHT_FACE_UP)) {
                 if (rack) {  // the rack is A to Z, so moving happens in the case: open it at this disc's page
                     int d = held;
                     rackSel = rackPos[d];
@@ -819,7 +800,7 @@ DiscCase::Result DiscCase::frame() {
                 movePos = {};  // glides down from in front of you
                 sound(1);
                 set(MOVE);
-            } else if (which == 3 || IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
+            } else if (which == 2 || IsKeyPressed(KEY_ESCAPE) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT)) {
                 sound(1);
                 set(BACK);
             }
@@ -892,16 +873,12 @@ void DiscCase::drawDisc(int i, Matrix m, float shine) {
 
 void DiscCase::drawScene() {
     R->camera = camera();
-    if (backdrop) {
-        backdrop();  // the hub's desk, CRT and lighting
-    } else {
-        R->clearColor = R->fogColor = ui::hex(0x0c0d12);
-        R->fogNear = 7;
-        R->fogFar = 14;
-        R->ambient = 0.45f;
-        R->lightDir = {-0.35f, -1, -0.5f};
-        R->primCustom(Prim::Plane, {0, -0.12f, 0}, {16, 1, 16}, {0, 0, 0}, WHITE, tableTex);
-    }
+    R->clearColor = R->fogColor = ui::hex(0x0c0d12);
+    R->fogNear = 7;
+    R->fogFar = 14;
+    R->ambient = 0.45f;
+    R->lightDir = {-0.35f, -1, -0.5f};
+    R->primCustom(Prim::Plane, {0, -0.12f, 0}, {16, 1, 16}, {0, 0, 0}, WHITE, tableTex);
 
     // the two halves of the case
     float k = lid / PI;
@@ -1036,10 +1013,10 @@ void DiscCase::drawHud() {
                 int nx = centerX(titleLine) + ui::monoWidth(titleLine) + 5;
                 if (nx + 30 < 318) drawNewBadge90s(R, nx, 209, GetTime(), true);
             }
-            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip   ESC back", 223, ui::hex(0xa4b2cc));
+            label(discs[s].folder == current ? "(in the drive)  SPACE take out" : "SPACE take out   drag to flip", 223, ui::hex(0xa4b2cc));
         } else {
             label("empty sleeve", 209, ui::hex(0x9aa8c2));
-            label("drag, scroll or arrows to flip   ESC back", 223, ui::hex(0x78849b));
+            label("drag, scroll or arrows to flip", 223, ui::hex(0x78849b));
         }
         if (spread > 0) drawTextOutlined(R, "<", 6, 112, ui::hex(0xffd646));
         if (spread < spreads - 1) drawTextOutlined(R, ">", 307, 112, ui::hex(0xffd646));
@@ -1049,11 +1026,12 @@ void DiscCase::drawHud() {
         if (discs[held].simple) heldTitle += " [SIMPLE]";
         if (discs[held].highscore) heldTitle += " [HS]";
         label(heldTitle, 3, ui::hex(0xffd040));
-        const char* opt[4] = {"PLAY", "EDIT", "MOVE", "PUT BACK"};
-        for (int i = 0; i < 4; i++) {
-            bool hov = m.y >= 210 && m.x >= i * 80 && m.x < (i + 1) * 80;
-            R->rect(i * 80 + 2, 212, 76, 22, hov ? ui::hex(i == 0 ? 0x2f8f57 : 0x34446a) : Color{0, 0, 0, 190});
-            R->text(opt[i], i * 80 + 40 - ui::monoWidth(opt[i]) / 2, 217, hov || i == 0 ? WHITE : ui::hex(0xc0cbdc));
+        const char* opt[3] = {"PLAY", "MOVE", "PUT BACK"};
+        for (int i = 0; i < 3; i++) {
+            int bx = 2 + i * 106;
+            bool hov = m.y >= 210 && m.x >= bx && m.x < bx + 104;
+            R->rect(bx, 212, 102, 22, hov ? ui::hex(i == 0 ? 0x2f8f57 : 0x34446a) : Color{0, 0, 0, 190});
+            R->text(opt[i], bx + 51 - ui::monoWidth(opt[i]) / 2, 217, hov || i == 0 ? WHITE : ui::hex(0xc0cbdc));
         }
     } else if (state == MOVE) {
         R->rect(0, 0, 320, 18, Color{0, 0, 0, 170});
@@ -1069,7 +1047,7 @@ void DiscCase::drawHud() {
         float k = Clamp((time - 0.55f) / 0.5f, 0, 1);
         R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * k)});
     }
-    if (state == OPENING && !backdrop && time >= 0 && time < 0.25f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * (1 - time / 0.25f))});
+    if (state == OPENING && time >= 0 && time < 0.25f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * (1 - time / 0.25f))});
     if (state == CLOSING && time > 0.5f) R->rect(0, 0, 320, 240, Color{0, 0, 0, (unsigned char)(255 * Clamp((time - 0.5f) / 0.25f, 0, 1))});
 }
 
@@ -1312,10 +1290,6 @@ void DiscCase::rackInput() {
         searchFocused = false;
         pick(rackFiltered[rackSel]);
         return;
-    }
-    if (!searchFocused && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_F9) || pad(GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))) {
-        sound(3);
-        set(CLOSING);
     }
 }
 
