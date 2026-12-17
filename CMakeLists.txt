@@ -88,7 +88,7 @@ function(pyx_add_launcher TARGET_NAME OUT_NAME)
 endfunction()
 
 # 1. CD Case standalone (CD wallet + jewel-case rack + boot/splash)
-pyx_add_launcher(pyx_case PYX_Case
+pyx_add_launcher(pyx_case PYX
   src/main_case.cpp
   src/disc_case.cpp
   src/disc_meta.cpp
