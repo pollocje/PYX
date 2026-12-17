@@ -1,19 +1,21 @@
 # Builds the lake maps for the "loongame" disc's lake picker from OpenStreetMap data.
 #
-#   python3 tools/loongame/build_map.py
+#   python3 tools/loongame/build_map.py twelvemile     (or muskoka)
 #
-# Reads tools/loongame/muskoka.osm.json (the Lake Muskoka water relation, Overpass "out geom" JSON) and
-# muskoka_places.osm.json (towns around it), both (c) OpenStreetMap contributors, ODbL. Writes
-# discs/loongame/textures/map_muskoka.png: a 1:1 pixel chart of the lake (land, shore, water shaded by
-# distance from shore like depth bands), and prints the town labels and the deepest point in map pixels
-# for the LAKES entry in main.py. Plain Python, no Pillow.
-import json, math, os, random, struct, zlib
+# Reads tools/loongame/<lake>.osm.json (the lake's water relation, Overpass "out geom" JSON) and
+# <lake>_places.osm.json (towns around it), both (c) OpenStreetMap contributors, ODbL. Writes
+# discs/loongame/textures/map_<lake>.png: a 1:1 pixel chart of the lake (land, shore, water shaded by
+# distance from shore like depth bands), and prints the km per pixel, the town labels and the deepest
+# point in map pixels for the LAKES entry in main.py. Plain Python, no Pillow.
+import json, math, os, random, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DISC = os.path.join(HERE, "..", "..", "discs", "loongame")
 MW, MH = 160, 150   # the map's size in pixels (drawn 1:1 on screen)
 PAD = 5             # land around the lake's widest points
 SS = 4              # supersampling per pixel side
+# towns that aren't in the places file (off the map's edge, say): (name, lat, lon)
+EXTRA = {"twelvemile": (("MINDEN", 44.9262, -78.7262),)}
 
 LAND = (196, 204, 156)
 LAND_D = (178, 190, 140)     # stipple: little trees
@@ -54,7 +56,8 @@ def png(path, w, h, rows):
 
 
 def main():
-    segs, lat0, lon0 = load_segments(os.path.join(HERE, "muskoka.osm.json"))
+    lake = sys.argv[1] if len(sys.argv) > 1 else "twelvemile"
+    segs, lat0, lon0 = load_segments(os.path.join(HERE, lake + ".osm.json"))
     xs = [p[0] for s in segs for p in s]
     ys = [p[1] for s in segs for p in s]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
@@ -126,14 +129,15 @@ def main():
                 else:
                     row.append(LAND_D if rnd.random() < 0.12 else LAND)
         img.append(row)
-    out = os.path.join(DISC, "textures", "map_muskoka.png")
+    out = os.path.join(DISC, "textures", "map_" + lake + ".png")
     png(out, MW, MH, img)
     print("wrote", out, " km per pixel %.3f" % (1 / k))
     print("deepest (farthest from shore):", deepest[1], deepest[2])
-    places = json.load(open(os.path.join(HERE, "muskoka_places.osm.json"), encoding="utf-8"))
-    for e in places["elements"]:
-        px, py = to_px(*project(e["lat"], e["lon"], lat0, lon0))
-        print("place", e["tags"]["name"].upper(), int(px), int(py))
+    places = json.load(open(os.path.join(HERE, lake + "_places.osm.json"), encoding="utf-8"))
+    towns = [(e["tags"]["name"].upper(), e["lat"], e["lon"]) for e in places["elements"]]
+    for name, lat, lon in towns + list(EXTRA.get(lake, ())):
+        px, py = to_px(*project(lat, lon, lat0, lon0))
+        print("place", name, int(px), int(py), "" if 0 <= px < MW and 0 <= py < MH else "(off the map)")
 
 
 main()

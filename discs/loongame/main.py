@@ -113,19 +113,25 @@ CLOUDS = []
 WEEDS = []
 SHALLOW = 232  # bed deeper than this is "the deep"
 LAKE = Obj()
-LAKE.name = "LAKE MUSKOKA"  # the first lake (more to come)
+LAKE.name = "TWELVE MILE LAKE"  # the lake you're on (set by the lake picker)
 
 # The lakes you can pick on the title screen. Each map is a chart of the real lake from OpenStreetMap,
 # made by tools/loongame/build_map.py (160 x 150, drawn 1:1). labels and you are in map pixels;
-# km is how many km one map pixel covers.
+# km is how many km one map pixel covers. A label off the map's edge points the way to that town.
+# A locked lake shows its map but can't be played yet.
 LAKES = [
-    {"name": "LAKE MUSKOKA",
+    {"name": "TWELVE MILE LAKE",
+     "blurb": ("NEAR KAWARTHA DAIRY.",),
+     "map": "map_twelvemile", "km": 0.032,
+     "labels": (("MINDEN", 29, 406),),
+     "you": (75, 82)},
+    {"name": "LAKE MUSKOKA", "locked": True,
      "blurb": ("CLEAR AND COLD.", "HOME TO JUSTIN BIEBER."),
      "map": "map_muskoka", "km": 0.149,
      "labels": (("BALA", 17, 69), ("TORRANCE", 42, 86), ("GRAVENHURST", 146, 144)),
      "you": (129, 100)},
 ]
-LOCKED_LAKES = 2  # "???" rows under the real lakes, for the ones still to come
+LOCKED_LAKES = 1  # "???" rows under the real lakes, for the ones still to come
 LAKE.h = H        # how tall the whole lake world is (the view scrolls when it's taller than the screen)
 LAKE.floor = 214  # the deepest floor
 
@@ -2098,6 +2104,9 @@ def update_lakes():
 
 
 def go_lake():
+    if LAKES[g.lake_sel].get("locked"):
+        sfx("tick")
+        return
     LAKE.name = LAKES[g.lake_sel]["name"]
     g.tscreen = "press"
     start(g.fresh)
@@ -2583,10 +2592,15 @@ def draw_lakes():
         if i < len(LAKES):
             sel = i == g.lake_sel
             hov = in_box((x, y, w, h))
+            locked = LAKES[i].get("locked")
             rect(x, y, w, h, 0x2a5a80 if sel else (0x1e3c58 if hov else 0x14283c))
             if sel:
                 rect(x, y, 2, h, 0xffd94a)
-            text(LAKES[i]["name"], x + 7, y + 5, 0xffffff if sel else 0xbcd0e0, True)
+            if locked:
+                text(LAKES[i]["name"], x + 7, y + 5, 0x6a7a90, True)
+                text("LOCKED", x + w - 30, y + 5, 0x8a6a50, True)
+            else:
+                text(LAKES[i]["name"], x + 7, y + 5, 0xffffff if sel else 0xbcd0e0, True)
         else:
             rect(x, y, w, h, 0x0e1a28)
             text("? ? ?", x + 7, y + 5, 0x3a4a60, True)
@@ -2594,7 +2608,12 @@ def draw_lakes():
     by = 44 + (len(LAKES) + LOCKED_LAKES) * 18 + 8
     for j in range(len(lk["blurb"])):
         text(lk["blurb"][j], 9, by + j * 9, 0x8fa8c0, True)
-    draw_button("PLAY", PLAY_BTN[0], PLAY_BTN[1], PLAY_BTN[2], PLAY_BTN[3], in_box(PLAY_BTN))
+    if lk.get("locked"):
+        x, y, w, h = PLAY_BTN
+        rect(x, y, w, h, 0x34445e)
+        ui_ctext("LOCKED", y + (h - 7) // 2, 0x8a9ab0, cx=x + w // 2, small=True, shadow=False)
+    else:
+        draw_button("PLAY", PLAY_BTN[0], PLAY_BTN[1], PLAY_BTN[2], PLAY_BTN[3], in_box(PLAY_BTN))
     draw_button("BACK", BACK_BTN[0], BACK_BTN[1], BACK_BTN[2], BACK_BTN[3], in_box(BACK_BTN))
     draw_lake_map(lk, 151, 34)
 
@@ -2618,8 +2637,28 @@ def draw_lake_map(lk, ox, oy):
     rect(ox + mw, oy, 1, mh, 0x8a7a5a)
     # towns: a dot and the name on a paper-coloured halo
     for name, x, y in lk["labels"]:
-        rect(ox + x - 1, oy + y - 1, 3, 3, 0x4a3820)
         w = len(name) * 4 + 2
+        if not (0 <= x < mw and 0 <= y < mh):
+            # off the map: "TO MINDEN" at the edge, with an arrow toward it
+            name = "TO " + name
+            w = len(name) * 4 + 2
+            ex = clamp(x, 6, mw - 6)
+            ey = clamp(y, 6, mh - 6)
+            ax = ox + ex
+            ay = oy + ey
+            if y >= mh:
+                tri(ax - 3, ay - 1, ax + 3, ay - 1, ax, ay + 3, 0x4a3820)
+                ly = ay - 10
+            elif y < 0:
+                tri(ax - 3, ay + 1, ax + 3, ay + 1, ax, ay - 3, 0x4a3820)
+                ly = ay + 4
+            else:
+                ly = ay - 3
+            lx = clamp(ax - w // 2, ox + 1, ox + mw - w - 1)
+            rect(lx, ly, w, 7, 0xb0e8dfc4)
+            text(name, lx + 1, ly + 1, 0x4a3820, True)
+            continue
+        rect(ox + x - 1, oy + y - 1, 3, 3, 0x4a3820)
         lx = clamp(ox + x - w // 2, ox + 1, ox + mw - w - 1)
         ly = oy + y + 3 if y < mh - 12 else oy + y - 10
         rect(lx, ly, w, 7, 0xb0e8dfc4)
@@ -2640,15 +2679,21 @@ def draw_lake_map(lk, ox, oy):
     text("N", cx - 1, cy - 14, 0x8a2010, True)
     tri(cx, cy - 7, cx - 3, cy + 1, cx + 3, cy + 1, 0x8a2010)
     tri(cx, cy + 8, cx - 3, cy + 1, cx + 3, cy + 1, 0x4a3820)
-    # a 5 km scale bar
-    bar = int(5 / lk["km"])
+    # a scale bar: the longest round distance that fits
+    km = 5
+    for k in (5, 2, 1, 0.5):
+        km = k
+        if k / lk["km"] <= 50:
+            break
+    bar = int(km / lk["km"])
+    sc = (str(km) if km >= 1 else "500 M").replace(".0", "") + (" KM" if km >= 1 else "")
     bx = ox + 5
-    by = oy + mh - 6
-    rect(bx - 2, by - 7, bar + 26, 11, 0xb0e8dfc4)
+    by = oy + 10
+    rect(bx - 2, by - 7, bar + 8 + len(sc) * 4, 11, 0xb0e8dfc4)
     rect(bx, by, bar, 2, 0x4a3820)
     rect(bx, by - 3, 1, 5, 0x4a3820)
     rect(bx + bar - 1, by - 3, 1, 5, 0x4a3820)
-    text("5 KM", bx + bar + 3, by - 4, 0x4a3820, True)
+    text(sc, bx + bar + 3, by - 4, 0x4a3820, True)
     s = "(C) OPENSTREETMAP CONTRIBUTORS"
     text(s, sx + sw // 2 - len(s) * 2, oy + mh + 6, 0x6a5a40, True)
     # creases where it folds
