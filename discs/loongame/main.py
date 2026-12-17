@@ -322,28 +322,28 @@ def upg_cost(u):
 
 
 # The upgrade tree: where each upgrade sits on the tree screen and what it hangs off.
-# An upgrade can be bought once any of its parents is owned ("root" always is).
+# It grows from HEALTHY LAKE at the bottom, upward. An upgrade can be bought once any of its
+# parents is owned ("root" is the start: always owned, not drawn).
 TREE = {
-    "root": (160, 98, ()),
-    # the loon itself: above and below
-    "days": (160, 38, ("root",)),
-    "lungs": (112, 48, ("root",)),
-    "flip": (208, 48, ("root",)),
-    "beak": (130, 148, ("root",)),
-    "tasty": (190, 148, ("root",)),
-    # the lake: left
-    "lake": (96, 80, ("root",)),
-    "luck": (96, 118, ("root",)),
-    "drop": (46, 99, ("root",)),
-    "hole": (30, 148, ("drop",)),
-    # the family: right
-    "call": (224, 80, ("root",)),
-    "echo": (270, 50, ("call",)),
-    "school": (290, 80, ("call",)),
-    "baby": (224, 118, ("root",)),
-    "dive": (282, 112, ("baby",)),
-    "blungs": (290, 144, ("baby",)),
-    "grow": (240, 164, ("baby",)),
+    "lake": (160, 176, ("root",)),
+    # left: the loon itself
+    "lungs": (80, 142, ("lake",)),
+    "flip": (30, 108, ("lungs",)),
+    "beak": (100, 108, ("lungs",)),
+    "days": (30, 74, ("flip",)),
+    "tasty": (95, 74, ("beak",)),
+    # middle: the lake
+    "luck": (160, 142, ("lake",)),
+    "drop": (160, 108, ("luck",)),
+    "hole": (160, 74, ("drop",)),
+    # right: the family
+    "call": (240, 142, ("lake",)),
+    "echo": (215, 108, ("call",)),
+    "school": (215, 74, ("echo",)),
+    "baby": (280, 108, ("call",)),
+    "dive": (270, 74, ("baby",)),
+    "blungs": (290, 40, ("dive",)),
+    "grow": (240, 40, ("dive",)),
 }
 UPG_BY = {}
 for _u in UPG:
@@ -1873,8 +1873,8 @@ def draw_sky():
     # the moon rises once the sun is down (and sits up in the corner when we look at the sky)
     if p > 0.72:
         m = clamp((p - 0.72) / 0.28, 0, 1)
-        mx = lerp(40 + 110 * m, 300, up)
-        my = lerp(WATER + 2 - 40 * math.sin(m * math.pi / 2) - g.oy, 44, up)
+        mx = lerp(40 + 110 * m, 190, up)
+        my = lerp(WATER + 2 - 40 * math.sin(m * math.pi / 2) - g.oy, 32, up)
         _circ(mx, my, 10, 0x20fff8d8)
         _circ(mx, my, 6, 0xf4f0d8)
         _circ(mx + 3, my - 2, 5, lerp_col(top, bot, (my - 2) / horizon))
@@ -2156,20 +2156,14 @@ def draw_tree():
     for k in TREE:
         x, y, ps = TREE[k]
         for pk in ps:
+            if pk not in TREE:
+                continue
             px, py, pps = TREE[pk]
             on = owned(pk)
             line(px, py, x, y, 0xffd94a if on and owned(k) else (0x8fb0d0 if on else 0x2c3c58), 2 if on else 1)
     # the nodes
     for k in TREE:
         x, y, ps = TREE[k]
-        if k == "root":
-            circ(x, y, 10, 0x1a3550)
-            circ(x, y, 8, 0xffffff)
-            circ(x - 1, y + 1, 4, BLACK)
-            circ(x + 2, y - 1, 1.5, 0xd02828)
-            text("LOON", x - 7, y + 13, 0x081428, True)
-            text("LOON", x - 8, y + 12, 0xffffff, True)
-            continue
         u = UPG_BY[k]
         level = lv(k)
         locked = upg_locked(u)
