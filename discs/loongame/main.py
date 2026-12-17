@@ -1,10 +1,10 @@
 # LOON GAME
 # Steer a loon's head with the mouse; the neck and body flop along behind it.
-# Dive for food, number go up. Buy upgrades, call other loons to fish with you.
+# Dive for food, number go up. Each day runs sunrise to night; then spend your points in the upgrade tree.
 import math
 from pyx_ui import ui_title, ui_text, ui_ctext
 
-TEST = None  # e.g. ("auto",), ("points", 5000), ("panel", 5000, tab), ("call", 3), ("dive", lv), ("eco", lv, steps)
+TEST = None  # e.g. ("auto",), ("points", 5000), ("tree", 5000), ("day", 0.8), ("call", 3), ("dive", lv), ("eco", lv, steps)
 
 W = 320
 H = 240
@@ -99,6 +99,9 @@ ROCKS = []
 LILIES = []
 CATTAILS = []
 PINES = []
+MIDPINES = []   # a taller forest behind the shore pines (rises into view when the camera looks up)
+HILLS = []
+COTTAGES = ((64, 1), (236, -1))  # x, which way the roof faces
 CLOUDS = []
 WEEDS = []
 SHALLOW = 232  # bed deeper than this is "the deep"
@@ -170,6 +173,19 @@ def build_lake():
         PINES.append((x, 10 + 9 * abs(math.sin(i * 1.7)) + 4 * math.sin(i * 0.5)))
         x += 7 + 4 * abs(math.sin(i * 2.3))
         i += 1
+    MIDPINES.clear()
+    x = -4
+    i = 0
+    while x < W + 10:
+        MIDPINES.append((x, 9 + 9 * abs(math.sin(i * 2.1 + 0.7)) + 3 * math.sin(i * 0.9)))
+        x += 5 + 3 * abs(math.sin(i * 1.3))
+        if 52 < x < 80 or 224 < x < 252:
+            x += 22  # clearings for the cottages
+        i += 1
+    HILLS.clear()
+    for i in range(W // 16 + 2):
+        x = i * 16
+        HILLS.append(22 + 12 * math.sin(x * 0.017 + 0.6) + 7 * math.sin(x * 0.043 + 2.0) + 3 * math.sin(x * 0.11))
     CLOUDS.clear()
     for i in range(4):
         CLOUDS.append([i * 90 + 20, 10 + 9 * (i % 2), 0.4 + 0.3 * (i % 3)])
@@ -183,11 +199,102 @@ def bed_y(x):
     return lerp(BED[i], BED[i + 1], f - i)
 
 
+# ---------------------------------------------------------------- the day
+
+# A day runs sunrise -> day -> sunset -> night, as fractions of its length.
+DAY_BASE = 60.0
+SUNRISE = 0.17
+SUNSET = 0.67
+NIGHT = 0.84
+# sky colours (top, just above the trees) and the tint laid over the lake, through the day
+SKY_KEYS = ((0.0, 0x1c2350, 0xf08a6a), (SUNRISE, 0x4ab8ff, 0xc9f1ff), (SUNSET, 0x4ab8ff, 0xc9f1ff),
+            (0.76, 0x4a3c86, 0xff8a40), (NIGHT, 0x0a1030, 0x1c2a58), (1.0, 0x060a22, 0x141e44))
+TINT_KEYS = ((0.0, 0x2a1850, 0x50), (SUNRISE, 0x2a1850, 0), (SUNSET, 0xff6020, 0), (0.76, 0xff6020, 0x30),
+             (NIGHT, 0x040a28, 0x78), (1.0, 0x040a28, 0x88))
+STARS = []
+
+
+def day_len():
+    return DAY_BASE + 10 * lv("days")
+
+
+def day_p():
+    # how far through the day it is, 0..1 (the title shows a sunny afternoon, the tree screen night)
+    if g.mode == "title":
+        return 0.35
+    if g.mode == "tree":
+        return 1.0
+    if g.mode == "dusk":
+        return lerp(g.end_p, 1.0, smooth(g.fade))
+    return clamp(g.day_t / day_len(), 0.0, 1.0)
+
+
+def keyed(keys, p):
+    # (index, t) of the two keys p is between
+    for i in range(len(keys) - 1):
+        if p < keys[i + 1][0]:
+            return i, (p - keys[i][0]) / (keys[i + 1][0] - keys[i][0])
+    return len(keys) - 2, 1.0
+
+
+def sky_cols(p):
+    i, t = keyed(SKY_KEYS, p)
+    a = SKY_KEYS[i]
+    b = SKY_KEYS[i + 1]
+    return lerp_col(a[1], b[1], t), lerp_col(a[2], b[2], t)
+
+
+def lake_tint(p):
+    i, t = keyed(TINT_KEYS, p)
+    a = TINT_KEYS[i]
+    b = TINT_KEYS[i + 1]
+    return lerp_col(a[1], b[1], t), int(lerp(a[2], b[2], t))
+
+
+def darkness(p):
+    # 0 in full daylight, 1 at night (dawn starts a bit dark)
+    return max(clamp((p - SUNSET) / (NIGHT - SUNSET), 0, 1) ** 1.5, (1 - clamp(p / SUNRISE, 0, 1)) * 0.6)
+
+
+def build_stars():
+    STARS.clear()
+    for i in range(90):
+        STARS.append((rnd(W), 2 + rnd(190), rnd(6.28), 0.6 + rnd(0.4)))
+
+
+def start_day():
+    g.day += 1
+    g.day_t = 0.0
+    g.day_pts = 0.0
+    g.mode = "play"
+    g.helpers = []
+    g.call_left = 0.0
+    g.call_cd = 0.0
+    g.loon.air = max_air()
+    g.frenzy = 0.0
+    # about half the days get a frenzy, somewhere in the daylight
+    g.frenzy_at = day_len() * (0.22 + rnd(0.4)) if rnd() < 0.5 else -1.0
+    g.frenzy_x = 40 + rnd(W - 80)
+    g.sure_end = 0.0
+    sfx("splash")
+    save_game()
+
+
+def end_day():
+    g.end_p = day_p()
+    g.mode = "dusk"
+    g.fade = 0.0
+    g.frenzy = 0.0
+    g.sure_end = 0.0
+    sfx("call")
+    save_game()
+
+
 # ---------------------------------------------------------------- upgrades
 
-TABS = ("LOON", "FAMILY", "LAKE")
 UPG = [
-    # key, name, description, base cost, growth, max level, tab
+    # key, name, description, base cost, growth, max level, (old panel tab, unused)
+    ("days", "LONGER DAYS", "+10 SEC OF DAYLIGHT", 40, 1.7, 12, 0),
     ("lungs", "BIG LUNGS", "+2 SEC OF AIR", 15, 1.55, 25, 0),
     ("flip", "FLIPPERS", "SWIM FASTER", 20, 1.6, 12, 0),
     ("beak", "LONG BEAK", "BIGGER BITE", 30, 1.7, 8, 0),
@@ -214,16 +321,46 @@ def upg_cost(u):
     return int(u[3] * (u[4] ** lv(u[0])))
 
 
+# The upgrade tree: where each upgrade sits on the tree screen and what it hangs off.
+# An upgrade can be bought once any of its parents is owned ("root" always is).
+TREE = {
+    "root": (160, 98, ()),
+    # the loon itself: above and below
+    "days": (160, 38, ("root",)),
+    "lungs": (112, 48, ("root",)),
+    "flip": (208, 48, ("root",)),
+    "beak": (130, 148, ("root",)),
+    "tasty": (190, 148, ("root",)),
+    # the lake: left
+    "lake": (96, 80, ("root",)),
+    "luck": (96, 118, ("root",)),
+    "drop": (46, 99, ("root",)),
+    "hole": (30, 148, ("drop",)),
+    # the family: right
+    "call": (224, 80, ("root",)),
+    "echo": (270, 50, ("call",)),
+    "school": (290, 80, ("call",)),
+    "baby": (224, 118, ("root",)),
+    "dive": (282, 112, ("baby",)),
+    "blungs": (290, 144, ("baby",)),
+    "grow": (240, 164, ("baby",)),
+}
+UPG_BY = {}
+for _u in UPG:
+    UPG_BY[_u[0]] = _u
+
+
+def owned(k):
+    return k == "root" or lv(k) > 0
+
+
 def upg_need(u):
     # why an upgrade can't be bought yet (None = it can)
-    k = u[0]
-    if k in ("echo", "school") and lv("call") == 0:
-        return "NEEDS LOON CALL"
-    if k in ("dive", "blungs", "grow") and lv("baby") == 0:
-        return "NEEDS A BABY LOON"
-    if k == "hole" and lv("drop") == 0:
-        return "NEEDS THE DROP-OFF"
-    return None
+    parents = TREE[u[0]][2]
+    for k in parents:
+        if owned(k):
+            return None
+    return "NEEDS " + UPG_BY[parents[0]][1]
 
 
 def upg_locked(u):
@@ -1013,6 +1150,7 @@ def eat(f, l):
 def earn(v):
     g.points += v
     g.total += v
+    g.day_pts += v
     g.log.append((g.time, v))
 
 
@@ -1356,7 +1494,7 @@ def update_fx():
 def save_game():
     if TEST:
         return
-    save({"v": 1, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played})
+    save({"v": 2, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played, "day": g.day})
 
 
 def reset_progress():
@@ -1364,10 +1502,11 @@ def reset_progress():
     g.total = 0.0
     g.lv = {}
     g.played = 0.0
+    g.day = 0
 
 
 def _quit():
-    if g.mode == "play":
+    if g.mode in ("play", "dusk", "tree"):
         save_game()
 
 
@@ -1380,9 +1519,17 @@ def _init():
     g.mode = "title"
     g.cy = 0.0
     g.oy = 0.0
-    g.tab = 0
+    g.day_t = 0.0
+    g.day_pts = -1.0
+    g.frenzy_at = -1.0
+    g.frenzy_x = 160
+    g.sure_end = 0.0
+    g.fade = 0.0
+    g.end_p = 1.0
+    g.hover = None
     reset_progress()
     build_lake()
+    build_stars()
     g.loon = Loon(110, WATER - 6, 1.1, True)
     g.loon.air = max_air()
     g.food = []
@@ -1398,12 +1545,13 @@ def _init():
     g.call_cd = 0.0
     g.calltext = 0.0
     g.told_call = False
-    g.panel = False
     g.frenzy = 0.0
     g.next_frenzy = 80 + rnd(40)
     g.autosave = 30.0
     g.sure = 0.0
     g.save = None if TEST else load()
+    if g.save and g.save.get("v", 1) < 2:
+        g.save = None  # saves from before days and the tree start over
     g.mx = 160
     g.my = 120
     g.deny = 0.0
@@ -1412,24 +1560,26 @@ def _init():
     if TEST:
         k = TEST[0]
         g.mode = "play"
-        if k in ("points", "panel"):
+        if k in ("points", "tree"):
             g.points = TEST[1]
             g.total = TEST[1]
-        if k == "panel":
-            g.panel = True
+        if k == "tree":
+            g.mode = "tree"
+            g.day = 3
+            g.day_pts = 1240
         if k == "call":
             g.lv["call"] = TEST[1]
             g.points = 0
             call()
         if k in ("auto", "dive", "eco") and len(TEST) > 1:
             g.lv = TEST[1]
-        if k == "panel" and len(TEST) > 2:
-            g.tab = TEST[2]
         build_lake()
         g.food = []
         for i in range(food_max()):
             spawn_something()
         g.loon.air = max_air()
+        if g.mode == "play":
+            start_day()
 
 
 def start(fresh):
@@ -1440,11 +1590,15 @@ def start(fresh):
         g.total = g.save.get("total", 0)
         g.lv = {k: v for k, v in g.save.get("lv", {}).items()}
         g.played = g.save.get("time", 0)
+        g.day = g.save.get("day", 0)
     build_lake()
     g.loon.air = max_air()
-    g.mode = "play"
-    sfx("buy")
-    save_game()
+    if fresh:
+        start_day()
+    else:
+        g.mode = "tree"
+        g.day_pts = -1.0  # no "day N is over" summary: we're just back
+        sfx("buy")
 
 
 def frenzy_tick():
@@ -1452,15 +1606,16 @@ def frenzy_tick():
     if g.frenzy > 0:
         g.frenzy -= dt
         return
-    g.next_frenzy -= dt
-    if g.next_frenzy < 3 and g.next_frenzy + dt >= 3:
-        g.frenzy_x = 40 + rnd(W - 80)
-    if g.next_frenzy < 3:
+    if g.frenzy_at < 0:
+        return
+    left = g.frenzy_at - g.day_t
+    if left < 3:
+        # bubbles boil up from the bed where it's going to happen
         if rnd() < dt * 30:
             g.bubbles.append([g.frenzy_x + rnd(16) - 8, bed_y(g.frenzy_x) - 4, rnd(1.5) + 0.8, rnd(6.28)])
-    if g.next_frenzy <= 0:
+    if left <= 0:
         g.frenzy = 12.0
-        g.next_frenzy = 90 + rnd(50)
+        g.frenzy_at = -1.0
         sfx("frenzy")
         for i in range(2):
             spawn_swimmer("minnow", 8)
@@ -1468,21 +1623,20 @@ def frenzy_tick():
         popup(160, 90, "FRENZY! POINTS x2", 0xffe14d, 2.5)
 
 
-def panel_rows():
-    rows = []
-    y = 56
-    for u in UPG:
-        if u[6] == g.tab:
-            rows.append((u, 166, y, 148, 19))
-            y += 20
-    return rows
+def tree_node_at(x, y):
+    for k in TREE:
+        nx, ny, ps = TREE[k]
+        if k != "root" and hypot(x - nx, y - ny) < 10:
+            return k
+    return None
 
 
-def tab_rects():
-    out = []
-    for i in range(len(TABS)):
-        out.append((i, 166 + i * 50, 40, 48, 13))
-    return out
+START_BTN = (240, 204, 76, 30)
+
+
+def in_start_button():
+    x, y, w, h = START_BTN
+    return x <= g.mx < x + w and y <= g.my < y + h
 
 
 def can_buy(u):
@@ -1507,37 +1661,31 @@ def buy(u):
     save_game()
 
 
-def update_panel():
-    if not mouse_btnp(0):
+def update_tree():
+    g.hover = tree_node_at(g.mx, g.my)
+    if keyp("enter") or keyp("space") or (mouse_btnp(0) and in_start_button()):
+        start_day()
         return
-    for i, x, y, w, h in tab_rects():
-        if x <= g.mx < x + w and y <= g.my < y + h:
-            if g.tab != i:
-                g.tab = i
-                sfx("tick")
-            return
-    for u, x, y, w, h in panel_rows():
-        if x <= g.mx < x + w and y <= g.my < y + h:
-            if upg_locked(u) or lv(u[0]) >= u[5]:
-                sfx("deny")
-                return
-            if g.points >= upg_cost(u):
-                buy(u)
-            else:
-                g.deny = 0.4
-                sfx("deny")
-            return
+    if not mouse_btnp(0) or g.hover is None:
+        return
+    u = UPG_BY[g.hover]
+    if upg_locked(u) or lv(u[0]) >= u[5]:
+        sfx("deny")
+    elif g.points >= upg_cost(u):
+        buy(u)
+    else:
+        g.deny = 0.4
+        sfx("deny")
 
 
 def _update():
     g.mx = mouse_x()
     g.my = mouse_y()
     if TEST and TEST[0] == "eco":
-        # economy test: many steps a frame, the AI plays and buys the cheapest thing it can
+        # economy test: many steps a frame, the AI plays whole days and buys the cheapest things between them
         for i in range(TEST[2]):
             g.dt = 1 / 30
             step()
-            eco_buy()
         return
     g.dt = clamp(dt(), 1 / 1000, 1 / 20)
     step()
@@ -1558,28 +1706,60 @@ def eco_buy():
         if best[0] in ("drop", "hole"):
             print("ECO", best[0], "at", int(g.played / 60), "min", int(g.played) % 60, "s  total", int(g.total))
         buy(best)
+        return True
     if int(g.played / 60) != int((g.played - g.dt) / 60) and int(g.played / 60) % 5 == 0:
         print("ECO", int(g.played / 60), "min  total", int(g.total), " lv", g.lv)
+    return False
+
+
+SKY_CY = -136  # the camera after a day: the water's edge near the bottom, the sky (and the upgrade tree) above
 
 
 def update_cam():
+    if g.mode in ("dusk", "tree"):
+        g.cy = lerp(g.cy, SKY_CY, min(1.0, 1.6 * g.dt))
+        return
     want = clamp(g.loon.py[0] - 110, 0, LAKE.h - H)
     g.cy = lerp(g.cy, want, min(1.0, 5 * g.dt))
-    g.cy = clamp(g.cy, 0, max(0, LAKE.h - H))
+    g.cy = clamp(g.cy, min(0.0, g.cy), max(0, LAKE.h - H))
+
+
+def look_up():
+    # 0 when the camera is at the lake as normal, 1 when it's looking up at the sky
+    return clamp(-g.cy / -SKY_CY, 0.0, 1.0)
 
 
 def step():
     g.time += g.dt
     if g.mode == "title":
         update_title()
+    elif g.mode == "tree":
+        if TEST and TEST[0] in ("auto", "call", "eco"):
+            while eco_buy():
+                pass
+            start_day()
+        else:
+            update_tree()
+    elif g.mode == "dusk":
+        g.fade += g.dt / 2.5
+        if g.fade >= 1:
+            g.mode = "tree"
+            g.hover = None
+            g.helpers = []
     else:
         g.played += g.dt
-        if keyp("tab") or keyp("e") or (mouse_btnp(0) and in_upg_button()):
-            g.panel = not g.panel
-            sfx("tick")
-        elif g.panel:
-            update_panel()
-        if (keyp("space") or mouse_btnp(1)) and not g.panel:
+        g.day_t += g.dt
+        if TEST and TEST[0] == "day":
+            g.day_t = TEST[1] * day_len()
+        if g.day_t >= day_len():
+            end_day()
+        elif mouse_btnp(0) and in_end_button():
+            if g.sure_end > 0:
+                end_day()
+            else:
+                g.sure_end = 2.5
+                sfx("tick")
+        if keyp("space") or mouse_btnp(1):
             call()
         g.autosave -= g.dt
         if g.autosave <= 0:
@@ -1587,13 +1767,17 @@ def step():
             save_game()
     # the player's loon
     l = g.loon
-    if g.mode == "title":
+    if g.mode in ("dusk", "tree"):
+        l.update(160 + 135 * math.sin(g.time * 0.22), WATER - 8, True, 30, max_air())
+    elif g.mode == "title":
         l.update(l.px[0] + math.sin(g.time * 0.4) * 30, WATER - 8, True, 30, max_air())
     elif TEST and TEST[0] == "path":
         # a figure-eight that dips in and out of the water
         l.update(160 + 100 * math.sin(g.time * 0.7), 95 + 60 * math.sin(g.time * 1.4), True, swim_speed(), max_air())
-    elif TEST and TEST[0] in ("auto", "call", "eco"):
+    elif TEST and TEST[0] in ("auto", "call", "eco", "day"):
         tx, ty = ai_target(l, max_air(), reach_y(max_air(), swim_speed()))
+        if g.mode != "play":
+            tx, ty = 160 + 135 * math.sin(g.time * 0.22), WATER - 8
         l.update(tx, ty, True, swim_speed(), max_air())
     elif TEST and TEST[0] == "dive":
         # the head sinks slowly toward the deepest floor and back (for looking at the deep)
@@ -1601,7 +1785,7 @@ def step():
         l.update(160 + 40 * math.sin(g.time * 0.5), WATER + (LAKE.floor - WATER) * 0.5 * (1 - math.cos(g.time * 0.35)),
                  True, swim_speed(), max_air())
     else:
-        l.update(g.mx, g.my + g.cy, not g.panel, swim_speed(), max_air())
+        l.update(g.mx, g.my + g.cy, True, swim_speed(), max_air())
     update_cam()
     update_helpers()
     update_babies()
@@ -1624,11 +1808,12 @@ def step():
     g.calltext = max(0.0, g.calltext - g.dt)
     g.deny = max(0.0, g.deny - g.dt)
     g.sure = max(0.0, g.sure - g.dt)
+    g.sure_end = max(0.0, g.sure_end - g.dt)
     while g.log and g.log[0][0] < g.time - 10:
         g.log.pop(0)
 
 
-def in_upg_button():
+def in_end_button():
     return 256 <= g.mx < 316 and 4 <= g.my < 18
 
 
@@ -1661,21 +1846,93 @@ def update_title():
 
 
 def draw_sky():
-    for i in range(0, WATER, 4):
-        rect(0, i, W, 4, lerp_col(0x4ab8ff, 0xc9f1ff, i / WATER))
-    circ(266, 18, 11, 0xfff6c2)
-    circ(266, 18, 8, 0xfff1a0)
+    p = day_p()
+    top, bot = sky_cols(p)
+    dark = darkness(p)
+    up = look_up()
+    # the sky is far away: it's drawn on the screen itself, from the top down to the horizon
+    horizon = int(WATER - g.oy)
+    for i in range(0, horizon, 4):
+        _rect(0, i, W, 4, lerp_col(top, bot, i / horizon))
+    # stars come out as it gets dark
+    if dark > 0.25:
+        k = (dark - 0.25) / 0.75
+        for x, y, ph, b in STARS:
+            if y < horizon - 10:
+                a = int(255 * k * b * (0.7 + 0.3 * math.sin(g.time * 2 + ph)))
+                _rect(x, y, 1, 1, (a << 24) | 0xfff8e0)
+    # the sun crosses the sky from sunrise to just after sunset (the water hides it when it's low)
+    if p < 0.8:
+        s = p / 0.8
+        hi = math.sin(math.pi * s)
+        sx = 24 + (W - 48) * s
+        sy = WATER + 4 - hi * 50
+        circ(sx, sy, 14, (int(0x50 * (1 - hi)) << 24) | 0xff9a50)
+        circ(sx, sy, 11, lerp_col(0xffb070, 0xfff6c2, hi))
+        circ(sx, sy, 8, lerp_col(0xff9050, 0xfff1a0, hi))
+    # the moon rises once the sun is down (and sits up in the corner when we look at the sky)
+    if p > 0.72:
+        m = clamp((p - 0.72) / 0.28, 0, 1)
+        mx = lerp(40 + 110 * m, 300, up)
+        my = lerp(WATER + 2 - 40 * math.sin(m * math.pi / 2) - g.oy, 44, up)
+        _circ(mx, my, 10, 0x20fff8d8)
+        _circ(mx, my, 6, 0xf4f0d8)
+        _circ(mx + 3, my - 2, 5, lerp_col(top, bot, (my - 2) / horizon))
+    cloud = lerp_col(lerp_col(0xffffff, bot, 0.3), 0x2a3460, dark)
     for c in CLOUDS:
-        x, y = c[0], c[1]
-        circ(x, y, 6, 0xffffff)
-        circ(x + 7, y - 2, 7, 0xffffff)
-        circ(x + 15, y, 5, 0xffffff)
-        rect(x, y, 15, 5, 0xffffff)
-    # far shore and pines
-    rect(0, WATER - 6, W, 6, 0x3f8f5c)
+        x, y = c[0], c[1] - up * 90
+        circ(x, y, 6, cloud)
+        circ(x + 7, y - 2, 7, cloud)
+        circ(x + 15, y, 5, cloud)
+        rect(x, y, 15, 5, cloud)
+    shade = 0x0a1a1c
+    shore = WATER - 6
+    # far hills: they rise up behind the forest as the camera looks up
+    rise = -g.cy * 0.55 if g.cy < 0 else 0
+    hill = lerp_col(lerp_col(0x7fb0b0, bot, 0.35), 0x141e34, dark)
+    for i in range(len(HILLS) - 1):
+        x0 = i * 16
+        y0 = shore - HILLS[i] - rise
+        y1 = shore - HILLS[i + 1] - rise
+        tri(x0, y0, x0 + 16, y1, x0, shore, hill)
+        tri(x0 + 16, y1, x0 + 16, shore, x0, shore, hill)
+    # the middle forest, with cottages in its clearings
+    rise = -g.cy * 0.25 if g.cy < 0 else 0
+    base = shore - rise
+    ground = lerp_col(0x2f6e50, shade, dark * 0.7)
+    rect(0, base, W, shore - base + 1, ground)
+    m1 = lerp_col(0x3a7a5a, shade, dark * 0.75)
+    for x, h in MIDPINES:
+        tri(x, base - h, x - 4, base + 1, x + 4, base + 1, m1)
+    for x, f in COTTAGES:
+        draw_cottage(x, base, f, dark)
+    # the shore and its pines
+    rect(0, WATER - 6, W, 6, lerp_col(0x3f8f5c, shade, dark * 0.75))
+    c1 = lerp_col(0x2c6e4a, shade, dark * 0.8)
+    c2 = lerp_col(0x357d52, shade, dark * 0.8)
     for x, h in PINES:
-        tri(x, WATER - 5 - h, x - 5, WATER - 4, x + 5, WATER - 4, 0x2c6e4a)
-        tri(x, WATER - 5 - h * 0.6, x - 4, WATER - 2, x + 4, WATER - 2, 0x357d52)
+        tri(x, WATER - 5 - h, x - 5, WATER - 4, x + 5, WATER - 4, c1)
+        tri(x, WATER - 5 - h * 0.6, x - 4, WATER - 2, x + 4, WATER - 2, c2)
+
+
+def draw_cottage(x, base, f, dark):
+    wall = lerp_col(0xc8885a, 0x2a2430, dark * 0.8)
+    roof = lerp_col(0x8a3a32, 0x1c1620, dark * 0.8)
+    rect(x - 8, base - 9, 16, 9, wall)
+    tri(x - 10, base - 9, x + 10, base - 9, x, base - 17, roof)
+    # chimney and its smoke
+    cx = x + 5 * f
+    rect(cx - 1, base - 17, 3, 5, roof)
+    for i in range(3):
+        t = (g.time * 0.35 + i / 3) % 1
+        circ(cx + math.sin(g.time + i * 2) * 2 + t * 6, base - 19 - t * 14, 1.5 + t * 2,
+             (int(0x70 * (1 - t)) << 24) | lerp_col(0xe8e8e8, 0x7080a0, dark))
+    # a window that lights up as it gets dark, and a door
+    win = lerp_col(0x5a7aa0, 0xffd870, clamp(dark * 1.5, 0, 1))
+    rect(x - 5 * f - 2, base - 7, 4, 3, win)
+    if dark > 0.4:
+        circ(x - 5 * f, base - 5.5, 4, (int(0x30 * dark) << 24) | 0xffd870)
+    rect(x + 1 * f - 1, base - 6, 3, 6, roof)
 
 
 WATER_COLS = ((WATER, 0x40c9d6), (H, 0x1d5f99), (440, 0x113f72), (650, 0x08203f))
@@ -1843,17 +2100,25 @@ def draw_hud():
     rate /= 10
     if rate > 0:
         rs = fmt(rate) if rate >= 10 else str(int(rate * 10) / 10)
-        text(rs + " / SEC", 7, 20, 0x0a3a5a, True)
-    # upgrades button
-    hov = in_upg_button()
-    can = False
-    for u in UPG:
-        if can_buy(u):
-            can = True
-    bg = 0xffd94a if can and int(g.time * 3) % 2 == 0 else (0xffffff if hov else 0xe8f7ff)
+        text(rs + " / SEC", 7, 20, lerp_col(0x0a3a5a, 0xbfe0ff, darkness(day_p())), True)
+    # the day: which day, how much is left, and the button to end it early
+    p = day_p()
+    ds = "DAY " + str(g.day)
+    text(ds, 252 - len(ds) * 4, 7, lerp_col(0x1a3550, 0xe8f4ff, darkness(p)), True)
+    hov = in_end_button()
+    sure = g.sure_end > 0
+    bg = 0xff9a7a if sure else (0xffffff if hov else 0xe8f7ff)
     rect(256, 4, 60, 14, 0x60000000)
     rect(255, 3, 60, 14, bg)
-    text("UPGRADES", 263, 7, 0x1a3550, True)
+    label = "SURE?" if sure else "END DAY"
+    text(label, 285 - len(label) * 2, 7, 0x1a3550, True)
+    # day bar: the sky's colour through the day, and where we are in it
+    rect(256, 21, 60, 5, 0x60000000)
+    for i in range(20):
+        rect(255 + i * 3, 20, 3, 4, sky_cols((i + 0.5) / 20)[1])
+    mx = 255 + int(60 * p)
+    rect(mx - 1, 18, 3, 8, 0x1a3550)
+    rect(mx, 19, 1, 6, 0xffffff)
     # call status
     if lv("call") > 0 or g.told_call:
         if g.helpers and g.call_left > 0:
@@ -1877,49 +2142,91 @@ def draw_hud():
         ui_ctext("FRENZY x2  " + str(int(g.frenzy) + 1), 24, 0xffe14d, cx=160)
 
 
-def draw_panel():
-    rect(160, 22, 160, 196, 0xd8102a40)
-    rect(160, 22, 2, 196, 0xffd94a)
-    text("UPGRADES", 168, 27, 0xffd94a)
-    text("TAB / E TO CLOSE", 252, 30, 0x9fc3e0, True)
-    for i, x, y, w, h in tab_rects():
-        on = i == g.tab
-        hov = x <= g.mx < x + w and y <= g.my < y + h
-        rect(x, y, w, h, 0xffd94a if on else (0x50ffffff if hov else 0x28ffffff))
-        name = TABS[i]
-        text(name, x + w // 2 - len(name) * 2, y + 4, 0x1a3550 if on else 0xd8ecff, True)
-        for u in UPG:
-            if u[6] == i and can_buy(u) and not on:
-                rect(x + w - 4, y + 2, 2, 2, 0x7dff8a)
-                break
-    for u, x, y, w, h in panel_rows():
-        level = lv(u[0])
-        hov = x <= g.mx < x + w and y <= g.my < y + h
-        need = upg_need(u)
-        locked = need is not None
+def draw_tree():
+    # header: how the day went, and what's in the bank
+    if g.day_pts >= 0:
+        ui_text("DAY " + str(g.day) + " IS OVER", 6, 4, 0xffffff)
+        text("+" + fmt(g.day_pts) + " POINTS TODAY", 7, 18, 0x9fe0ff, True)
+    else:
+        ui_text("BACK AT THE LAKE", 6, 4, 0xffffff)
+    bs = fmt(g.points)
+    text("BANK", 314 - 16, 5, 0x9fc3e0, True)
+    ui_text(bs, 314 - len(bs) * 6, 13, 0xffd94a)
+    # branches
+    for k in TREE:
+        x, y, ps = TREE[k]
+        for pk in ps:
+            px, py, pps = TREE[pk]
+            on = owned(pk)
+            line(px, py, x, y, 0xffd94a if on and owned(k) else (0x8fb0d0 if on else 0x2c3c58), 2 if on else 1)
+    # the nodes
+    for k in TREE:
+        x, y, ps = TREE[k]
+        if k == "root":
+            circ(x, y, 10, 0x1a3550)
+            circ(x, y, 8, 0xffffff)
+            circ(x - 1, y + 1, 4, BLACK)
+            circ(x + 2, y - 1, 1.5, 0xd02828)
+            text("LOON", x - 7, y + 13, 0x081428, True)
+            text("LOON", x - 8, y + 12, 0xffffff, True)
+            continue
+        u = UPG_BY[k]
+        level = lv(k)
+        locked = upg_locked(u)
         maxed = level >= u[5]
-        cost = upg_cost(u)
-        afford = g.points >= cost and not locked and not maxed
-        once = u[5] == 1
-        rect(x, y, w, h, 0x40ffffff if hov else 0x18ffffff)
-        namec = 0xffffff if afford else 0x9fb6c8
-        text(u[1], x + 3, y + 2, namec, True)
-        if not once:
-            text("LV " + str(level), x + 3 + len(u[1]) * 4 + 4, y + 2, 0x7fd6ff, True)
-        if locked:
-            text(need, x + 3, y + 11, 0x7f8fa0, True)
-        else:
-            text(u[2], x + 3, y + 11, 0xbcd0e0, True)
+        afford = not locked and not maxed and g.points >= upg_cost(u)
+        hov = g.hover == k
         if maxed:
-            s = "OWNED" if once else "MAX"
-            col = 0xffd94a
+            ring, fill, namec = 0xffd94a, 0x7a5a10, 0xffd94a
         elif locked:
-            s = ""
-            col = 0
+            ring, fill, namec = 0x34445e, 0x141c2c, 0x4a5a74
+        elif afford:
+            ring, fill, namec = 0x7dff8a, 0x1f5a3a, 0xffffff
+        elif level > 0:
+            ring, fill, namec = 0x8fd0ff, 0x1a3a5a, 0xc8dcf0
         else:
-            s = fmt(cost)
-            col = 0x7dff8a if afford else (0xff6060 if hov and g.deny > 0 else 0xff9a7a)
-        text(s, x + w - 3 - len(s) * 4, y + 2, col, True)
+            ring, fill, namec = 0x8fa8c0, 0x1a2a40, 0x9fb6c8
+        if afford and int(g.time * 3) % 2 == 0:
+            circ(x, y, 10, 0x407dff8a)
+        circ(x, y, 8 if hov else 7, 0xffffff if hov else ring)
+        circ(x, y, 6 if hov else 5.5, fill)
+        if level > 0 and not (maxed and u[5] == 1):
+            ls = str(level)
+            text(ls, x - len(ls) * 2 + 1, y - 2, 0xffffff, True)
+        name = u[1]
+        text(name, x - len(name) * 2 + 1, y + 11, 0x081428, True)
+        text(name, x - len(name) * 2, y + 10, 0xffffff if hov else namec, True)
+    # info about the node under the mouse
+    rect(4, 204, 232, 30, 0xa0000000)
+    if g.hover:
+        u = UPG_BY[g.hover]
+        level = lv(u[0])
+        need = upg_need(u)
+        once = u[5] == 1
+        top = u[1] + ("" if once else "   LV " + str(level) + " / " + str(u[5]))
+        text(top, 9, 209, 0xffffff, True)
+        if need:
+            text(need, 9, 218, 0x9f8fa0, True)
+        else:
+            text(u[2], 9, 218, 0xbcd0e0, True)
+        if level >= u[5]:
+            s, col = ("OWNED" if once else "MAXED"), 0xffd94a
+        elif need:
+            s, col = "", 0
+        else:
+            cost = upg_cost(u)
+            s = "COST " + fmt(cost)
+            col = 0x7dff8a if g.points >= cost else (0xff6060 if g.deny > 0 else 0xff9a7a)
+        text(s, 9, 227, col, True)
+    else:
+        text("POINT AT A CIRCLE TO SEE THE UPGRADE.", 9, 211, 0xbcd0e0, True)
+        text("CLICK TO BUY IT. LEFTOVER POINTS STAY IN THE BANK.", 9, 222, 0x8fa8c0, True)
+    x, y, w, h = START_BTN
+    hov = in_start_button()
+    rect(x + 1, y + 1, w, h, 0x60000000)
+    rect(x, y, w, h, 0xffd94a if hov else 0xffffff)
+    ui_ctext("START DAY " + str(g.day + 1), y + 7, 0x1a3550, cx=x + w // 2, small=True, shadow=False)
+    text("SPACE", x + w // 2 - 10, y + 19, 0x5a6a80, True)
 
 
 def draw_title():
@@ -1945,6 +2252,10 @@ def _draw():
         draw_sky()
     draw_lake_back()
     draw_lilies()
+    # dawn, sunset and night tint the lake (under the loons and food, so they stay easy to see)
+    tc, ta = lake_tint(day_p())
+    if ta > 0:
+        rect(0, max(WATER, g.oy), W, H, (ta << 24) | tc)
     for f in g.food:
         if not f["held"] and on_screen(f["y"], 30):
             draw_food(f)
@@ -1964,10 +2275,12 @@ def _draw():
     if g.mode == "title":
         draw_title()
         return
+    if g.mode == "tree":
+        draw_tree()
+        return
+    if g.mode == "dusk":
+        return
     draw_hud()
-    if g.panel:
-        draw_panel()
     # where the head is headed
-    if not g.panel:
-        circ(g.mx, g.my, 2.5, 0x80ffffff)
-        rect(g.mx, g.my, 1, 1, 0x1a3550)
+    circ(g.mx, g.my, 2.5, 0x80ffffff)
+    rect(g.mx, g.my, 1, 1, 0x1a3550)
