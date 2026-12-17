@@ -76,13 +76,9 @@ int main(int argc, char** argv) {
                 script::pause(false);
                 exitRequested = true;
             }
-        } else if ((modDown() && IsKeyPressed(KEY_Q)) || (askQuitAt && --askQuitAt == 0)) {
+        } else if ((modDown() && IsKeyPressed(KEY_Q)) || IsKeyPressed(KEY_ESCAPE) || (askQuitAt && --askQuitAt == 0)) {
             quitPrompt.open(renderer);
             quitPrompt.frame(renderer, true);
-        } else if (modDown() && IsKeyPressed(KEY_R)) {
-            audio::stopAll();
-            running = script::load(launcher::MAIN_PY);
-            if (!running) errorMsg = script::error();
         } else {
             bool ok = script::update() && script::draw();
             renderer.flush();
