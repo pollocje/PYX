@@ -113,6 +113,19 @@ CLOUDS = []
 WEEDS = []
 SHALLOW = 232  # bed deeper than this is "the deep"
 LAKE = Obj()
+LAKE.name = "LAKE MUSKOKA"  # the first lake (more to come)
+
+# The lakes you can pick on the title screen. Each map is a chart of the real lake from OpenStreetMap,
+# made by tools/loongame/build_map.py (160 x 150, drawn 1:1). labels and you are in map pixels;
+# km is how many km one map pixel covers.
+LAKES = [
+    {"name": "LAKE MUSKOKA",
+     "blurb": ("CLEAR AND COLD.", "HOME TO JUSTIN BIEBER."),
+     "map": "map_muskoka", "km": 0.149,
+     "labels": (("BALA", 17, 69), ("TORRANCE", 42, 86), ("GRAVENHURST", 146, 144)),
+     "you": (129, 100)},
+]
+LOCKED_LAKES = 2  # "???" rows under the real lakes, for the ones still to come
 LAKE.h = H        # how tall the whole lake world is (the view scrolls when it's taller than the screen)
 LAKE.floor = 214  # the deepest floor
 
@@ -305,7 +318,8 @@ UPG = [
     ("lungs", "BIG LUNGS", "+2 SEC OF AIR", 15, 1.55, 25, 0),
     ("flip", "FLIPPERS", "SWIM FASTER", 20, 1.6, 12, 0),
     ("beak", "LONG BEAK", "BIGGER BITE", 30, 1.7, 8, 0),
-    ("tasty", "TASTY FOOD", "+25% POINTS FOR EVERYTHING", 60, 1.75, 25, 0),
+    ("tasty", "TASTY FOOD", "x1.15 POINTS FOR EVERYTHING", 60, 1.75, 25, 0),
+    ("minnow", "MINNOW MUNCH", "EVERY 3RD MINNOW IS WORTH x2", 300, 1, 1, 0),
     ("call", "LOON CALL", "ONE MORE LOON ANSWERS", 100, 2.2, 8, 1),
     ("echo", "ECHO", "LOONS STAY 10 SEC LONGER", 150, 1.9, 10, 1),
     ("school", "LOON SCHOOL", "HELPERS SWIM FASTER, LONGER", 200, 1.8, 10, 1),
@@ -339,6 +353,7 @@ TREE = {
     "beak": (100, 108, ("lungs",)),
     "days": (30, 74, ("flip",)),
     "tasty": (95, 74, ("beak",)),
+    "minnow": (95, 40, ("tasty",)),
     # middle: the lake
     "luck": (160, 142, ("lake",)),
     "drop": (160, 108, ("luck",)),
@@ -391,7 +406,7 @@ def food_max():
 
 
 def mult():
-    return (1 + 0.25 * lv("tasty")) * (2 if g.frenzy > 0 else 1)
+    return (1.15 ** lv("tasty")) * (2 if g.frenzy > 0 else 1)
 
 
 def helper_speed():
@@ -487,6 +502,14 @@ class Loon:
         self.tipy = y
         self.rest = False
         self.goal = None
+        # idle bits on the quiet screens: "wings" (rear up and flap) or "preen"
+        self.idle = None
+        self.idle_t = 0.0
+        self.idle_len = 0.0
+        self.idle_wait = 2.0 + rnd(4)
+        self.wing = 0.0    # 0..1, how far into the wing flap pose
+        self.preen = 0.0   # 0..1, how far into the preening pose
+        self.splash_t = 0.0
 
     def set_face(self, f):
         self.face = f
@@ -644,6 +667,153 @@ class Loon:
                 f["held"] = None
                 eat(f, self)
 
+    def idle_tick(self, on):
+        # every so often, while nothing's going on: rear up and flap, or preen
+        dt = g.dt
+        if not on:
+            self.idle = None
+            self.idle_wait = 2.0 + rnd(4)
+        elif self.idle is None:
+            self.idle_wait -= dt
+            if self.idle_wait <= 0 and not self.under and self.limp <= 0:
+                self.idle = "wings" if rnd() < 0.45 else "preen"
+                self.idle_t = 0.0
+                self.idle_len = 2.6 + rnd(1.2) if self.idle == "wings" else 3.5 + rnd(3)
+        else:
+            self.idle_t += dt
+            if self.idle_t >= self.idle_len:
+                self.idle = None
+                self.idle_wait = 5.0 + rnd(7)
+        ending = self.idle_t > self.idle_len - 0.45
+        ww = 1.0 if self.idle == "wings" and not ending else 0.0
+        wp = 1.0 if self.idle == "preen" and not ending else 0.0
+        self.wing += (ww - self.wing) * min(1.0, (5.0 if ww else 4.0) * dt)
+        self.preen += (wp - self.preen) * min(1.0, 4.0 * dt)
+        if self.wing < 0.002:
+            self.wing = 0.0
+        if self.preen < 0.002:
+            self.preen = 0.0
+        # the wings slap the water on the way down
+        if self.wing > 0.5:
+            self.splash_t -= dt
+            if self.splash_t <= 0:
+                self.splash_t = 0.35 + rnd(0.2)
+                splash(self.cx - self.face * self.half * 0.3, 3 if self.baby else 5)
+
+    def holding(self):
+        # true while an idle bit wants the loon to stay put
+        return self.idle is not None or self.wing > 0.05 or self.preen > 0.05
+
+    def pose(self):
+        # where to draw things: the physics, bent by the idle poses
+        s = self.s
+        f = self.face
+        ang = self.ang
+        cx = self.cx
+        cy = self.cy
+        hx = self.px[0]
+        hy = self.py[0]
+        dx = self.dx
+        dy = self.dy
+        w = self.wing
+        p = self.preen
+        if w <= 0 and p <= 0:
+            return cx, cy, ang, hx, hy, dx, dy, self.tipx, self.tipy
+        t = self.idle_t
+        half = self.half
+        bh = self.bh
+        if w > 0:
+            e = w * w * (3 - 2 * w)
+            # rear up, pivoting on the tail (which stays in the water)
+            tlx = cx - math.cos(ang) * half
+            tly = cy - math.sin(ang) * half
+            ang = ang - f * (1.0 + 0.08 * math.sin(t * 10)) * e
+            cx = tlx + math.cos(ang) * half
+            cy = tly + math.sin(ang) * half - 2 * s * e
+            ux = math.cos(ang)
+            uy = math.sin(ang)
+            nx = uy
+            ny = -ux
+            if ny > 0:
+                nx = -nx
+                ny = -ny
+            # neck stretched up, head bobbing with the beats
+            sx = cx + ux * half * 0.75 + nx * bh * 0.3
+            sy = cy + uy * half * 0.75 + ny * bh * 0.3
+            whx = sx + f * 3 * s
+            why = sy - (9 + 1.2 * math.sin(t * 10 + 1)) * s
+            hx = lerp(hx, whx, e)
+            hy = lerp(hy, why, e)
+            dx = lerp(dx, f * 0.85, e)
+            dy = lerp(dy, -0.5, e)
+        if p > 0:
+            e = p * p * (3 - 2 * p)
+            ux = math.cos(ang)
+            uy = math.sin(ang)
+            # turns between the back and the chest, nibbling at each
+            k = 0.5 - 0.5 * math.cos(t * 1.3)
+            k = k * k  # mostly the back, now and then down to the chest
+            bkx = cx - ux * half * 0.15
+            bky = cy - bh - self.hr * 0.9
+            chx = cx + ux * half * 0.95
+            chy = cy - bh * 0.25
+            whx = lerp(bkx, chx, k)
+            why = lerp(bky, chy, k)
+            ndx = lerp(-f * 0.8, -f * 0.25, k)
+            ndy = lerp(0.6, 0.97, k)
+            nib = math.sin(t * 23) * 0.18 * (1 - abs(math.sin(t * 0.8)) * 0.6)
+            ca = math.cos(nib)
+            sa = math.sin(nib)
+            ndx, ndy = ndx * ca - ndy * sa, ndx * sa + ndy * ca
+            hx = lerp(hx, whx, e)
+            hy = lerp(hy, why, e)
+            dx = lerp(dx, ndx, e)
+            dy = lerp(dy, ndy, e)
+        d = hypot(dx, dy) + 0.001
+        dx /= d
+        dy /= d
+        reach = self.hr + 8 * s
+        return cx, cy, ang, hx, hy, dx, dy, hx + dx * reach, hy + dy * reach
+
+    def draw_wing(self, cx, cy, ux, uy, nx, ny, near):
+        # a wing raised off the shoulder, beating
+        s = self.s
+        f = self.face
+        e = self.wing * self.wing * (3 - 2 * self.wing)
+        t = self.idle_t
+        sx = cx + ux * self.half * 0.3 + nx * self.bh * 0.55
+        sy = cy + uy * self.half * 0.3 + ny * self.bh * 0.55
+        beat = math.sin(t * 10 + (0.0 if near else 0.5))
+        # straight up and a bit back, swinging forward and back with the beats
+        a = -math.pi / 2 - f * (0.55 - 0.75 * beat) + (0 if near else f * 0.25)
+        L = (15 + (0 if near else -2)) * s * e
+        dx = math.cos(a)
+        dy = math.sin(a)
+        px = -dy * f
+        py = dx * f
+        ex = sx + dx * L * 0.5 + px * 2.5 * s
+        ey = sy + dy * L * 0.5 + py * 2.5 * s
+        tx = sx + dx * L
+        ty = sy + dy * L
+        # trailing feathers sweep back from the tip toward the tail
+        b2 = a - f * 0.7
+        rx = sx + math.cos(b2) * L * 0.8
+        ry = sy + math.sin(b2) * L * 0.8
+        back, belly = self.cols[0], self.cols[1]
+        dark = back if near else lerp_col(back, 0x50606c, 0.35)
+        tri(sx, sy, ex, ey, tx, ty, dark)
+        tri(sx, sy, tx, ty, rx, ry, dark)
+        tri(sx - ux * 3 * s, sy - uy * 3 * s, sx, sy, rx, ry, dark)
+        if near:
+            # feather edges and a few white spots
+            for i in (0.45, 0.7):
+                line(tx, ty, lerp(sx, rx, i), lerp(sy, ry, i), lerp_col(dark, 0x8090a0, 0.35), 1)
+            if not self.baby:
+                for i in (0.35, 0.6):
+                    rect(lerp(sx, ex, i) + px * 1.5, lerp(sy, ey, i) + py * 1.5, 1, 1, WHITE)
+            else:
+                rect(lerp(sx, tx, 0.5), lerp(sy, ty, 0.5), 1, 1, belly)
+
     def drop(self):
         if self.carry:
             f = self.carry
@@ -656,18 +826,19 @@ class Loon:
     def draw(self):
         s = self.s
         back, belly, headc, sheen, beakc, eyec = self.cols
-        ux = math.cos(self.ang)
-        uy = math.sin(self.ang)
+        cx, cy, ang, hx, hy, dx, dy, tipx, tipy = self.pose()
+        ux = math.cos(ang)
+        uy = math.sin(ang)
         # "up" across the body: the side that faces the sky
         nx = uy
         ny = -ux
         if ny > 0:
             nx = -nx
             ny = -ny
-        cx = self.cx
-        cy = self.cy
         half = self.half
         bh = self.bh
+        if self.wing > 0:
+            self.draw_wing(cx, cy, ux, uy, nx, ny, False)
         # webbed feet, trailing off the back and paddling
         fx = cx - ux * half * 0.9 - nx * bh * 0.5
         fy = cy - uy * half * 0.9 - ny * bh * 0.5
@@ -708,11 +879,11 @@ class Loon:
                         sx = cx + ux * i * 2.2 * s + nx * bh * d
                         sy = cy + uy * i * 2.2 * s + ny * bh * d
                         rect(sx, sy, 1, 1, WHITE)
+        if self.wing > 0:
+            self.draw_wing(cx, cy, ux, uy, nx, ny, True)
         # neck: a bendy curve from the front of the body to the head
         fx0 = cx + ux * half * 0.75 + nx * bh * 0.3
         fy0 = cy + uy * half * 0.75 + ny * bh * 0.3
-        hx = self.px[0]
-        hy = self.py[0]
         kx = fx0 + ux * 6 * s
         ky = fy0 + uy * 6 * s
         prevx = fx0
@@ -743,9 +914,14 @@ class Loon:
                 px_ = mx + qy * j * 1.3 * s
                 py_ = my - qx * j * 1.3 * s
                 line(px_ - qx * 0.9 * s, py_ - qy * 0.9 * s, px_ + qx * 0.9 * s, py_ + qy * 0.9 * s, WHITE, 1)
+        self.draw_head(hx, hy, dx, dy, tipx, tipy)
+        if self.carry:
+            draw_food(self.carry)
+
+    def draw_head(self, hx, hy, dx, dy, tipx, tipy):
+        s = self.s
+        back, belly, headc, sheen, beakc, eyec = self.cols
         # head + beak
-        dx = self.dx
-        dy = self.dy
         hr = self.hr
         circ(hx, hy, hr, headc)
         circ(hx - dx * 0.8 * s, hy - 1.4 * s, hr * 0.55, sheen)
@@ -754,14 +930,15 @@ class Loon:
         pxn = -dy
         pyn = dx
         w = 2.2 * s
-        tri(bx + pxn * w, by + pyn * w, bx - pxn * w, by - pyn * w, self.tipx, self.tipy, beakc)
-        line(bx, by, self.tipx, self.tipy, 0x8d98a5, 1)
+        tri(bx + pxn * w, by + pyn * w, bx - pxn * w, by - pyn * w, tipx, tipy, beakc)
+        line(bx, by, tipx, tipy, 0x8d98a5, 1)
+        if self.preen > 0.6 and math.sin(self.idle_t * 23) > 0.6:
+            # a feather tugged up by the beak
+            rect(tipx - dx * 1.5, tipy - dy * 1.5 - 1, 1, 1, sheen if self.baby else 0x9aa4ae)
         ex = hx + dx * 1.4 * s
         ey = hy + dy * 1.4 * s - 1.3 * s
         circ(ex, ey, max(1.0, 1.2 * s), eyec)
         rect(ex, ey - 1, 1, 1, WHITE)
-        if self.carry:
-            draw_food(self.carry)
 
     def draw_air(self):
         # air bar over the player while diving (drawn over the dark of the deep)
@@ -1131,8 +1308,16 @@ def eat(f, l):
     if f in g.food:
         g.food.remove(f)
     v = f["v"] * mult()
+    third = False
+    if f["kind"] == "minnow" and lv("minnow") > 0:
+        g.minnows += 1
+        if g.minnows % 3 == 0:
+            v *= 2
+            third = True
     earn(v)
     col = 0xffffff if l.player else (0xffe0b0 if l.baby else 0xbfe8ff)
+    if third:
+        col = 0x7dff8a
     if f["kind"] == "golden":
         col = 0xffd94a
         sfx("golden")
@@ -1510,6 +1695,7 @@ def reset_progress():
     g.lv = {}
     g.played = 0.0
     g.day = 0
+    g.minnows = 0  # minnows eaten since MINNOW MUNCH, for every 3rd one
 
 
 def _quit():
@@ -1556,6 +1742,9 @@ def _init():
     g.next_frenzy = 80 + rnd(40)
     g.autosave = 30.0
     g.sure = 0.0
+    g.tscreen = "press"   # title: "press" (any key), "menu" (start / new game), "lakes" (pick a lake)
+    g.fresh = False
+    g.lake_sel = 0
     g.save = None if TEST else load()
     if g.save and g.save.get("v", 1) < 2:
         g.save = None  # saves from before days and the tree start over
@@ -1774,10 +1963,13 @@ def step():
             save_game()
     # the player's loon
     l = g.loon
+    quiet = g.mode in ("dusk", "tree", "title")
     if g.mode in ("dusk", "tree"):
-        l.update(160 + 135 * math.sin(g.time * 0.22), WATER - 8, True, 30, max_air())
+        tx = l.px[0] if l.holding() else 160 + 135 * math.sin(g.time * 0.22)
+        l.update(tx, WATER - 8, True, 30, max_air())
     elif g.mode == "title":
-        l.update(l.px[0] + math.sin(g.time * 0.4) * 30, WATER - 8, True, 30, max_air())
+        tx = l.px[0] if l.holding() else l.px[0] + math.sin(g.time * 0.4) * 30
+        l.update(tx, WATER - 8, True, 30, max_air())
     elif TEST and TEST[0] == "path":
         # a figure-eight that dips in and out of the water
         l.update(160 + 100 * math.sin(g.time * 0.7), 95 + 60 * math.sin(g.time * 1.4), True, swim_speed(), max_air())
@@ -1793,9 +1985,12 @@ def step():
                  True, swim_speed(), max_air())
     else:
         l.update(g.mx, g.my + g.cy, True, swim_speed(), max_air())
+    l.idle_tick(quiet)
     update_cam()
     update_helpers()
     update_babies()
+    for b in g.babies:
+        b.idle_tick(quiet)
     update_food()
     if g.mode == "play":
         check_bites()
@@ -1824,29 +2019,88 @@ def in_end_button():
     return 256 <= g.mx < 316 and 4 <= g.my < 18
 
 
+def any_press():
+    if mouse_btnp(0) or mouse_btnp(1) or key_chars() != "":
+        return True
+    for k in ("enter", "space", "escape", "tab", "left", "right", "up", "down"):
+        if keyp(k):
+            return True
+    return False
+
+
 def title_buttons():
     if g.save and g.save.get("total", 0) > 0:
-        return [("CONTINUE", 110, 150, 100, 16), ("NEW GAME", 110, 172, 100, 16)]
-    return [("START", 110, 156, 100, 18)]
+        return [("CONTINUE", 110, 142, 100, 16), ("NEW GAME", 110, 164, 100, 16)]
+    return [("START", 110, 150, 100, 18)]
+
+
+PLAY_BTN = (10, 206, 82, 20)
+BACK_BTN = (98, 206, 44, 20)
+
+
+def in_box(b):
+    return b[0] <= g.mx < b[0] + b[2] and b[1] <= g.my < b[1] + b[3]
+
+
+def lake_row(i):
+    return (8, 44 + i * 18, 134, 15)
 
 
 def update_title():
-    if not mouse_btnp(0) and not keyp("enter") and not keyp("space"):
+    if g.tscreen == "press":
+        if any_press():
+            g.tscreen = "menu"
+            sfx("tick")
+        return
+    if g.tscreen == "lakes":
+        update_lakes()
+        return
+    if keyp("escape"):
+        g.tscreen = "press"
         return
     btns = title_buttons()
-    if not mouse_btnp(0):
-        start(len(btns) == 1)
+    pick = None
+    if mouse_btnp(0):
+        for name, x, y, w, h in btns:
+            if x <= g.mx < x + w and y <= g.my < y + h:
+                pick = name
+    elif keyp("enter") or keyp("space"):
+        pick = btns[0][0]
+    if pick is None:
         return
-    for name, x, y, w, h in btns:
-        if x <= g.mx < x + w and y <= g.my < y + h:
-            if name == "NEW GAME":
-                if g.sure > 0:
-                    start(True)
-                else:
-                    g.sure = 2.5
-                    sfx("tick")
-            else:
-                start(name == "START")
+    if pick == "NEW GAME" and g.sure <= 0:
+        g.sure = 2.5
+        sfx("tick")
+        return
+    g.fresh = pick != "CONTINUE"
+    g.tscreen = "lakes"
+    sfx("tick")
+
+
+def update_lakes():
+    if keyp("escape") or keyp("backspace") or (mouse_btnp(0) and in_box(BACK_BTN)):
+        g.tscreen = "menu"
+        g.sure = 0.0
+        return
+    if keyp("up"):
+        g.lake_sel = max(0, g.lake_sel - 1)
+    if keyp("down"):
+        g.lake_sel = min(len(LAKES) - 1, g.lake_sel + 1)
+    if mouse_btnp(0):
+        for i in range(len(LAKES)):
+            if in_box(lake_row(i)):
+                g.lake_sel = i
+                sfx("tick")
+        if in_box(PLAY_BTN):
+            go_lake()
+    elif keyp("enter") or keyp("space"):
+        go_lake()
+
+
+def go_lake():
+    LAKE.name = LAKES[g.lake_sel]["name"]
+    g.tscreen = "press"
+    start(g.fresh)
 
 
 # ---------------------------------------------------------------- drawing
@@ -2219,6 +2473,7 @@ def draw_tree():
         text("+" + fmt(g.day_pts) + " POINTS TODAY", 7, 18, 0x9fe0ff, True)
     else:
         ui_text("BACK AT THE LAKE", 6, 4, 0xffffff)
+    ui_ctext(LAKE.name, 5, 0x9fc3e0, cx=160, small=True)
     bs = fmt(g.points)
     text("BANK", 314 - 16, 5, 0x9fc3e0, True)
     ui_text(bs, 314 - len(bs) * 6, 13, 0xffd94a)
@@ -2293,20 +2548,112 @@ def draw_tree():
     text("SPACE", x + w // 2 - 10, y + 19, 0x5a6a80, True)
 
 
+def draw_button(label, x, y, w, h, hov):
+    rect(x + 1, y + 1, w, h, 0x60000000)
+    rect(x, y, w, h, 0xffd94a if hov else 0xffffff)
+    ui_ctext(label, y + (h - 7) // 2, 0x1a3550, cx=int(x + w / 2), small=True, shadow=False)
+
+
 def draw_title():
+    if g.tscreen == "lakes":
+        draw_lakes()
+        return
     rect(0, 0, W, H, 0x30000000)
-    ui_title("LOON GAME", 74, 0xffffff)
-    ui_ctext("dive. eat. number go up.", 110, 0xe8fbff, cx=160)
+    ui_title("LOON GAME", 84, 0xffffff)
+    if g.tscreen == "press":
+        if int(g.time * 1.6) % 2 == 0:
+            ui_ctext("PRESS ANY KEY", 150, 0xe8fbff, cx=160, small=True)
+        return
     for name, x, y, w, h in title_buttons():
-        hov = x <= g.mx < x + w and y <= g.my < y + h
         label = name
         if name == "NEW GAME" and g.sure > 0:
             label = "SURE? CLICK AGAIN"
-        rect(x + 1, y + 1, w, h, 0x60000000)
-        rect(x, y, w, h, 0xffd94a if hov else 0xffffff)
-        ui_ctext(label, y + (h - 7) // 2, 0x1a3550, cx=int(x + w / 2), small=True, shadow=False)
+        draw_button(label, x, y, w, h, x <= g.mx < x + w and y <= g.my < y + h)
     if g.save and g.save.get("total", 0) > 0:
         ui_ctext(fmt(g.save.get("points", 0)) + " points saved", 196, 0xd8f4ff, cx=160, small=True)
+
+
+def draw_lakes():
+    rect(0, 0, W, H, 0xb0081428)
+    ui_text("PICK A LAKE", 8, 8, 0xffffff)
+    text("NEW GAME" if g.fresh else "CONTINUE", 9, 24, 0x9fc3e0, True)
+    # the list
+    for i in range(len(LAKES) + LOCKED_LAKES):
+        x, y, w, h = lake_row(i)
+        if i < len(LAKES):
+            sel = i == g.lake_sel
+            hov = in_box((x, y, w, h))
+            rect(x, y, w, h, 0x2a5a80 if sel else (0x1e3c58 if hov else 0x14283c))
+            if sel:
+                rect(x, y, 2, h, 0xffd94a)
+            text(LAKES[i]["name"], x + 7, y + 5, 0xffffff if sel else 0xbcd0e0, True)
+        else:
+            rect(x, y, w, h, 0x0e1a28)
+            text("? ? ?", x + 7, y + 5, 0x3a4a60, True)
+    lk = LAKES[g.lake_sel]
+    by = 44 + (len(LAKES) + LOCKED_LAKES) * 18 + 8
+    for j in range(len(lk["blurb"])):
+        text(lk["blurb"][j], 9, by + j * 9, 0x8fa8c0, True)
+    draw_button("PLAY", PLAY_BTN[0], PLAY_BTN[1], PLAY_BTN[2], PLAY_BTN[3], in_box(PLAY_BTN))
+    draw_button("BACK", BACK_BTN[0], BACK_BTN[1], BACK_BTN[2], BACK_BTN[3], in_box(BACK_BTN))
+    draw_lake_map(lk, 151, 34)
+
+
+def draw_lake_map(lk, ox, oy):
+    # the chart on a sheet of paper, like the map in Outbreak
+    mw = 160
+    mh = 150
+    sx = ox - 5
+    sy = oy - 16
+    sw = mw + 10
+    sh = mh + 34
+    rect(sx + 3, sy + 4, sw, sh, 0x60000000)
+    rect(sx, sy, sw, sh, 0xb8aa86)
+    rect(sx + 1, sy + 1, sw - 2, sh - 2, 0xe2d8ba)
+    text(lk["name"], sx + sw // 2 - len(lk["name"]) * 2, sy + 5, 0x4a3820, True)
+    image(lk["map"], ox, oy)
+    rect(ox - 1, oy - 1, mw + 2, 1, 0x8a7a5a)
+    rect(ox - 1, oy + mh, mw + 2, 1, 0x8a7a5a)
+    rect(ox - 1, oy, 1, mh, 0x8a7a5a)
+    rect(ox + mw, oy, 1, mh, 0x8a7a5a)
+    # towns: a dot and the name on a paper-coloured halo
+    for name, x, y in lk["labels"]:
+        rect(ox + x - 1, oy + y - 1, 3, 3, 0x4a3820)
+        w = len(name) * 4 + 2
+        lx = clamp(ox + x - w // 2, ox + 1, ox + mw - w - 1)
+        ly = oy + y + 3 if y < mh - 12 else oy + y - 10
+        rect(lx, ly, w, 7, 0xb0e8dfc4)
+        text(name, lx + 1, ly + 1, 0x4a3820, True)
+    # you: a loon bobbing out in the deep water
+    x, y = lk["you"]
+    lx = ox + x
+    ly = oy + y + math.sin(g.time * 2) * 0.6
+    if int(g.time * 2) % 2 == 0:
+        circ(lx, ly, 5, 0x60ffffff)
+    rect(lx - 2, ly - 1, 4, 2, BLACK)
+    rect(lx + 2, ly - 2, 2, 2, BLACK)
+    rect(lx - 1, ly - 1, 1, 1, WHITE)
+    # compass, top right
+    cx = ox + mw - 12
+    cy = oy + 19
+    rect(cx - 8, cy - 16, 17, 26, 0xc0e8dfc4)
+    text("N", cx - 1, cy - 14, 0x8a2010, True)
+    tri(cx, cy - 7, cx - 3, cy + 1, cx + 3, cy + 1, 0x8a2010)
+    tri(cx, cy + 8, cx - 3, cy + 1, cx + 3, cy + 1, 0x4a3820)
+    # a 5 km scale bar
+    bar = int(5 / lk["km"])
+    bx = ox + 5
+    by = oy + mh - 6
+    rect(bx - 2, by - 7, bar + 26, 11, 0xb0e8dfc4)
+    rect(bx, by, bar, 2, 0x4a3820)
+    rect(bx, by - 3, 1, 5, 0x4a3820)
+    rect(bx + bar - 1, by - 3, 1, 5, 0x4a3820)
+    text("5 KM", bx + bar + 3, by - 4, 0x4a3820, True)
+    s = "(C) OPENSTREETMAP CONTRIBUTORS"
+    text(s, sx + sw // 2 - len(s) * 2, oy + mh + 6, 0x6a5a40, True)
+    # creases where it folds
+    rect(sx + sw // 2, sy + 1, 1, sh - 2, 0x30000000)
+    rect(sx + 1, sy + sh // 2, sw - 2, 1, 0x30000000)
 
 
 def _draw():
