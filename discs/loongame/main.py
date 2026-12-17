@@ -72,6 +72,11 @@ def lerp_col(c1, c2, t):
     return (r << 16) | (gg << 8) | b
 
 
+def fade(a, rgb):
+    # a colour with alpha a (0..255). The engine reads alpha 0 as "solid", so it never goes below 1.
+    return (max(1, min(255, int(a))) << 24) | (rgb & 0xffffff)
+
+
 def fmt(n):
     n = int(n)
     if n < 100000:
@@ -102,6 +107,8 @@ PINES = []
 MIDPINES = []   # a taller forest behind the shore pines (rises into view when the camera looks up)
 HILLS = []
 COTTAGES = ((64, 1), (236, -1))  # x, which way the roof faces
+# campfires that get built and lit as night falls: x, on the shore or by the cottages ("mid"), when (day fraction)
+FIRES = ((112, "shore", 0.70), (84, "mid", 0.725), (198, "shore", 0.75))
 CLOUDS = []
 WEEDS = []
 SHALLOW = 232  # bed deeper than this is "the deep"
@@ -1860,14 +1867,14 @@ def draw_sky():
         for x, y, ph, b in STARS:
             if y < horizon - 10:
                 a = int(255 * k * b * (0.7 + 0.3 * math.sin(g.time * 2 + ph)))
-                _rect(x, y, 1, 1, (a << 24) | 0xfff8e0)
+                _rect(x, y, 1, 1, fade(a, 0xfff8e0))
     # the sun crosses the sky from sunrise to just after sunset (the water hides it when it's low)
     if p < 0.8:
         s = p / 0.8
         hi = math.sin(math.pi * s)
         sx = 24 + (W - 48) * s
         sy = WATER + 4 - hi * 50
-        circ(sx, sy, 14, (int(0x50 * (1 - hi)) << 24) | 0xff9a50)
+        circ(sx, sy, 14, fade(0x50 * (1 - hi), 0xff9a50))
         circ(sx, sy, 11, lerp_col(0xffb070, 0xfff6c2, hi))
         circ(sx, sy, 8, lerp_col(0xff9050, 0xfff1a0, hi))
     # the moon rises once the sun is down (and sits up in the corner when we look at the sky)
@@ -1906,6 +1913,9 @@ def draw_sky():
         tri(x, base - h, x - 4, base + 1, x + 4, base + 1, m1)
     for x, f in COTTAGES:
         draw_cottage(x, base, f, dark)
+    for x, where, when in FIRES:
+        if where == "mid":
+            draw_fire(x, base, p, when)
     # the shore and its pines
     rect(0, WATER - 6, W, 6, lerp_col(0x3f8f5c, shade, dark * 0.75))
     c1 = lerp_col(0x2c6e4a, shade, dark * 0.8)
@@ -1913,6 +1923,66 @@ def draw_sky():
     for x, h in PINES:
         tri(x, WATER - 5 - h, x - 5, WATER - 4, x + 5, WATER - 4, c1)
         tri(x, WATER - 5 - h * 0.6, x - 4, WATER - 2, x + 4, WATER - 2, c2)
+    for x, where, when in FIRES:
+        if where == "shore":
+            draw_fire(x, WATER - 4, p, when)
+
+
+def fire_k(p, when):
+    # (how many logs are down 0..3, how big the flame is 0..1) at this time of day
+    logs = clamp((p - when) / 0.03, 0, 1) * 3
+    flame = clamp((p - when - 0.035) / 0.05, 0, 1)
+    return logs, flame
+
+
+def draw_fire(x, base, p, when):
+    logs, flame = fire_k(p, when)
+    if logs <= 0:
+        return
+    seed = x * 0.37
+    fl = flame * (0.8 + 0.2 * math.sin(g.time * 13 + seed) + 0.1 * math.sin(g.time * 23 + seed * 2))
+    if flame > 0:
+        # the glow on the ground and trees around it
+        for j in range(4):
+            circ(x, base - 3, (4 + 3.5 * j) * (0.8 + 0.2 * fl), fade(0x14 * fl, 0xff9a40))
+    # the logs, stacked one at a time
+    wood = 0x5a3a22
+    if logs > 0:
+        line(x - 4, base, x + 3, base - 3, wood, 2)
+    if logs > 1:
+        line(x + 4, base, x - 3, base - 3, wood, 2)
+    if logs > 2:
+        line(x - 3, base - 1, x + 3, base - 1, 0x4a2e1a, 2)
+    if flame <= 0:
+        return
+    # the flame: three tongues that flicker
+    tongues = ((-1.5, 6, 0xff7a24), (1.5, 5, 0xff9a30), (0, 8, 0xffd04a))
+    for j in range(3):
+        dx, hh, col = tongues[j]
+        h = hh * fl * (0.75 + 0.25 * math.sin(g.time * (11 + j * 3) + seed + j))
+        lean = math.sin(g.time * 3 + seed + j) * 1.2
+        tri(x + dx - 2, base - 1, x + dx + 2, base - 1, x + dx + lean, base - 1 - h, col)
+    tri(x - 1, base - 1, x + 1, base - 1, x, base - 1 - 3.5 * fl, 0xfff2b0)
+    # sparks drifting up
+    for j in range(4):
+        t = (g.time * 0.7 + j / 4 + seed) % 1
+        sx = x + math.sin(g.time * 2 + j * 1.7 + seed) * 3 * t
+        circ(sx, base - 6 - t * 20 * fl, 0.6, fade(0xff * (1 - t) * flame, 0xffc060))
+
+
+def draw_fire_glints():
+    # firelight shimmering on the water under the shore fires
+    p = day_p()
+    for x, where, when in FIRES:
+        if where != "shore":
+            continue
+        logs, flame = fire_k(p, when)
+        if flame <= 0:
+            continue
+        for j in range(4):
+            w = (10 - j * 2) * flame * (0.8 + 0.2 * math.sin(g.time * 7 + j + x))
+            rect(x - w / 2 + math.sin(g.time * 3 + j * 1.3) * 1.5, WATER + 1 + j * 2.5, w, 1,
+                 fade(0x90 * flame * (1 - j * 0.2), 0xffb050))
 
 
 def draw_cottage(x, base, f, dark):
@@ -1926,7 +1996,7 @@ def draw_cottage(x, base, f, dark):
     for i in range(3):
         t = (g.time * 0.35 + i / 3) % 1
         circ(cx + math.sin(g.time + i * 2) * 2 + t * 6, base - 19 - t * 14, 1.5 + t * 2,
-             (int(0x70 * (1 - t)) << 24) | lerp_col(0xe8e8e8, 0x7080a0, dark))
+             fade(0x70 * (1 - t), lerp_col(0xe8e8e8, 0x7080a0, dark)))
     # a window that lights up as it gets dark, and a door
     win = lerp_col(0x5a7aa0, 0xffd870, clamp(dark * 1.5, 0, 1))
     rect(x - 5 * f - 2, base - 7, 4, 3, win)
@@ -2038,7 +2108,7 @@ def draw_lake_front():
     for r in g.rings:
         k = r[3] / r[2]
         w = 4 + k * 22
-        c = 0x00ffffff | (int(0xc0 * (1 - k)) << 24)
+        c = fade(0xc0 * (1 - k), 0xffffff)
         if r[1] <= WATER + 1:
             rect(r[0] - w, WATER, w * 0.5, 1, c)
             rect(r[0] + w * 0.5, WATER, w * 0.5, 1, c)
@@ -2250,6 +2320,7 @@ def _draw():
     tc, ta = lake_tint(day_p())
     if ta > 0:
         rect(0, max(WATER, g.oy), W, H, (ta << 24) | tc)
+    draw_fire_glints()
     for f in g.food:
         if not f["held"] and on_screen(f["y"], 30):
             draw_food(f)
