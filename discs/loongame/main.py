@@ -592,6 +592,7 @@ class Loon:
         self.asleep = 0.0
         self.sleep_z = 0.8
         self.tucked = False
+        self.blink = 0.0
 
     def start_idle_act(self, act):
         self.idle_prev = self.idle_act if self.idle_act not in (None, "glide", "rest") else self.idle_prev
@@ -1052,6 +1053,8 @@ class Loon:
         self.cx = clamp(self.cx + self.cvx * dt, 18, W - 18)
         self.cy = lerp(self.cy, st.cy, min(1.0, 9.0 * dt))
         self.cvy = 0.0
+        if g.mode == "tree" and self.face * math.cos(self.ang) <= 0:
+            self.flip_y()
         want_ang = wrap_ang((0.0 if self.face > 0 else math.pi) - self.face * st.tilt)
         self.ang = wrap_ang(self.ang + wrap_ang(want_ang - self.ang) * min(1.0, 9.0 * dt))
 
@@ -1122,6 +1125,7 @@ class Loon:
             pny = -pny
 
         if self.ride == "approach":
+            self.tick_blink(dt)
             if parent.flap_amp > 0.08 or parent.roll > 0.15:
                 self.ride = None
                 parent.rider = None
@@ -1132,7 +1136,10 @@ class Loon:
             self.cvx = lerp(self.cvx, clamp(dx * 2.4, -38, 38), min(1.0, 6 * dt))
             self.cx = clamp(self.cx + self.cvx * dt, 14, W - 14)
             self.cy = lerp(self.cy, WATER + 1.0, min(1.0, 8 * dt))
-            self.face = 1 if dx > 0 else (-1 if dx < 0 else parent.face)
+            if abs(dx) > 2:
+                self.face = 1 if dx > 0 else -1
+            if self.face * math.cos(self.ang) <= 0:
+                self.flip_y()
             want_ang = 0.0 if self.face > 0 else math.pi
             self.ang = wrap_ang(self.ang + wrap_ang(want_ang - self.ang) * min(1.0, 10 * dt))
             self.kick += dt * 5.0
@@ -1144,12 +1151,15 @@ class Loon:
             return
 
         if self.ride == "climb":
+            self.tick_blink(dt)
             k = smooth(self.ride_t / 0.75)
             u = lerp(-parent.half * 1.15, -parent.half * 0.24, k)
             n = lerp(parent.bh * 0.15, parent.bh * 0.96, k) + math.sin(k * math.pi) * 3.0
             self.cx = parent.cx + pux * u + pnx * n
             self.cy = parent.cy + puy * u + pny * n
             self.face = parent.face
+            if self.face * math.cos(self.ang) <= 0:
+                self.flip_y()
             self.ang = wrap_ang(self.ang + wrap_ang(parent.ang - self.ang) * min(1.0, 12 * dt))
             self.kick += dt * 11.0
             self.tucked = k > 0.72
@@ -1172,8 +1182,11 @@ class Loon:
             n = parent.bh * 0.96 + breath
             self.cx = parent.cx + pux * u + pnx * n
             self.cy = parent.cy + puy * u + pny * n
+            prev_face = self.face
             self.face = parent.face
             self.ang = parent.ang
+            if self.face != prev_face:
+                self.dx = -self.dx
             being_preened = parent.idle_act == "preen_baby"
             # get cozy and drift off to sleep!
             want_sleep = 1.0 if (self.ride_t > 2.4 or (being_preened and self.ride_t > 1.2)) else 0.0
@@ -1197,9 +1210,11 @@ class Loon:
                 self.ride = "hop_off"
                 self.ride_t = 0.0
                 self.tucked = False
+                self.blink = 0.0
             return
 
         if self.ride == "hop_off":
+            self.tick_blink(dt)
             k = smooth(self.ride_t / 0.55)
             self.asleep = lerp(self.asleep, 0.0, min(1.0, 10 * dt))
             u = lerp(-parent.half * 0.24, -parent.half * 1.40, k)
@@ -1207,6 +1222,8 @@ class Loon:
             self.cx = parent.cx + pux * u + pnx * n
             self.cy = parent.cy + puy * u + pny * n
             self.face = parent.face
+            if self.face * math.cos(self.ang) <= 0:
+                self.flip_y()
             self.ang = wrap_ang(self.ang + wrap_ang((0.0 if self.face > 0 else math.pi) - self.ang) * min(1.0, 10 * dt))
             self.kick += dt * 9.0
             self._place_baby_head(1.30, 1.38, 1.0, -0.1, 0.0, 6.0, 0.0, dt)
@@ -1243,9 +1260,22 @@ class Loon:
         self.tipx = self.px[0] + self.dx * reach
         self.tipy = self.py[0] + self.dy * reach
 
+    def flip_y(self):
+        # straight Y-axis flip (mirror horizontally across body center, like a sidescroller)
+        if abs(math.cos(self.ang)) < 0.05:
+            self.ang = 0.0 if self.face > 0 else math.pi
+        else:
+            self.ang = wrap_ang(math.pi - self.ang)
+        self.px[0] = 2.0 * self.cx - self.px[0]
+        self.dx = -self.dx
+        reach = self.hr + 8 * self.s
+        self.tipx = self.px[0] + self.dx * reach
+        self.tipy = self.py[0] + self.dy * reach
+
     def set_face(self, f):
         self.face = f
         self.ang = 0.0 if f > 0 else math.pi
+        self.dx = float(f)
         self.cx = self.px[0] - f * 16 * self.s
 
     def dash(self, tx, ty):
@@ -1358,6 +1388,8 @@ class Loon:
     def update(self, tx, ty, control, speed, mair):
         dt = g.dt
         s = self.s
+        if self.blink > 0:
+            self.blink = max(0.0, self.blink - dt)
         if self.limp > 0:
             self.limp -= dt
             control = False
@@ -1437,6 +1469,8 @@ class Loon:
             if abs(hx - self.cx) > 3:
                 self.face = 1 if hx > self.cx else -1
             want = 0.0 if self.face > 0 else math.pi
+            if g.mode == "tree" and self.face * math.cos(self.ang) <= 0:
+                self.ang = want if abs(math.cos(self.ang)) < 0.05 else wrap_ang(math.pi - self.ang)
             diff = wrap_ang(want - self.ang)
             if abs(diff) > 2.6:
                 diff = abs(diff) * (1 if math.cos(self.ang) > 0 else -1)
@@ -2978,6 +3012,7 @@ def update_tree():
                     l.rider.ride = "hop_off"
                     l.rider.ride_t = 0.0
                     l.rider.tucked = False
+                    l.rider.blink = 0.0
             else:
                 nxt = "preen_back" if l.idle_act == "flap" else ("preen_belly" if l.idle_act == "preen_back" else "flap")
                 l.start_idle_act(nxt)
