@@ -19,6 +19,14 @@ g = Obj()
 g.oy = 0.0
 g.lake = 0
 g.stats_tab = 0
+g.loon = None
+g.helpers = []
+g.babies = []
+g.relics = []
+g.bless = None
+g.bless_t = 0.0
+g.idle = False
+g.tube = None
 
 # The lake can be taller than the screen: everything is drawn in lake coordinates and these
 # shift it up by g.oy (the camera's scroll while drawing the world, 0 for the HUD).
@@ -315,12 +323,12 @@ def set_lake(idx, respawn=True):
     LAKE.name = LAKES[idx]["name"]
     build_lake()
     if respawn:
-        if hasattr(g, "loon") and g.loon:
+        if g.loon:
             g.loon.drop()
-        for h in getattr(g, "helpers", []):
+        for h in g.helpers:
             if h["loon"]:
                 h["loon"].drop()
-        for b in getattr(g, "babies", []):
+        for b in g.babies:
             b.drop()
         g.food = []
         g.boat = None
@@ -612,7 +620,9 @@ RELICS = (
     ("lantern", "SUNKEN LANTERN", "+25% SHELL & PEARL PTS", "deep",    2, False, "THE DEEP HOLE"),
     ("paddle",  "CEDAR PADDLE",   "+20% PTS & +5s SPINS",   "deep",    2, True,  "LAKE MUSKOKA"),
 )
-RELIC_BY = {r[0]: r for r in RELICS}
+RELIC_BY = {}
+for _r in RELICS:
+    RELIC_BY[_r[0]] = _r
 
 # Cottagecore spinning tube bonuses triggered by eating a Rainbow Fish
 TUBE_BONUSES = (
@@ -625,15 +635,17 @@ TUBE_BONUSES = (
     ("turbo",  "TURBO FLIPPERS", "SUPER SPEED + HUGE BITE!",    0xb45266, 0xffa8bc),
     ("flock",  "FLOCK BLESSING", "FREE TURBO LOON CALL!",       0x3b688e, 0xa8dcff),
 )
-TUBE_BY = {b[0]: b for b in TUBE_BONUSES}
+TUBE_BY = {}
+for _b in TUBE_BONUSES:
+    TUBE_BY[_b[0]] = _b
 
 
 def has_relic(k):
-    return k in getattr(g, "relics", ())
+    return k in g.relics
 
 
 def bless_active(k):
-    return getattr(g, "bless", None) == k and getattr(g, "bless_t", 0.0) > 0
+    return g.bless == k and g.bless_t > 0
 
 
 def bless_dur():
@@ -2325,7 +2337,9 @@ MUSKOKA_SPECIES = (
     ("muskie", "MUSKELLUNGE", 0xb09644, "APEX TROPHY"),
     ("spearl", "SAPPHIRE PEARL", 0x74e8ff, "TRENCH GEM"),
 )
-ALL_SPECIES = SPECIES + tuple((k, n, c) for k, n, c, _ in MUSKOKA_SPECIES)
+ALL_SPECIES = list(SPECIES)
+for _ms in MUSKOKA_SPECIES:
+    ALL_SPECIES.append((_ms[0], _ms[1], _ms[2]))
 
 
 def new_food(kind, x, y):
@@ -2801,7 +2815,8 @@ def collect_relic(f):
     if not rk or rk not in RELIC_BY:
         return
     r = RELIC_BY[rk]
-    g.relics.add(rk)
+    if rk not in g.relics:
+        g.relics.append(rk)
     sfx("golden")
     sfx("frenzy", 0.75)
     popup(f["x"], f["y"] - 22, "SUNKEN TREASURE!", 0xffd94a, 2.8)
@@ -3577,11 +3592,20 @@ def load_stats(raw):
     return st
 
 
+def load_relics(raw):
+    out = []
+    if isinstance(raw, list):
+        for rk in raw:
+            if rk in RELIC_BY and rk not in out:
+                out.append(rk)
+    return out
+
+
 def save_game():
     if TEST:
         return
     save({"v": 2, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played, "day": g.day,
-          "lake": g.lake, "relics": sorted(g.relics), "stats": g.stats})
+          "lake": g.lake, "relics": list(g.relics), "stats": g.stats})
 
 
 def reset_progress():
@@ -3593,7 +3617,7 @@ def reset_progress():
     g.lake = 0
     LAKE.name = LAKES[0]["name"]
     g.minnows = 0  # minnows eaten since MINNOW MUNCH, for every 3rd one
-    g.relics = set()
+    g.relics = []
     g.stats = default_stats()
 
 
@@ -3713,7 +3737,7 @@ def start(fresh):
         g.played = g.save.get("time", 0)
         g.day = g.save.get("day", 0)
         g.stats = load_stats(g.save.get("stats"))
-        g.relics = set(rk for rk in g.save.get("relics", []) if rk in RELIC_BY)
+        g.relics = load_relics(g.save.get("relics"))
         g.lake = picked_lake if lake_unlocked(picked_lake) else 0
     set_lake(g.lake, respawn=True)
     g.loon.air = max_air()
@@ -5285,7 +5309,7 @@ def stats_view_data():
         total = g.save.get("total", 0)
         lvs = g.save.get("lv", {})
         st = load_stats(g.save.get("stats"))
-        rels = set(rk for rk in g.save.get("relics", []) if rk in RELIC_BY)
+        rels = load_relics(g.save.get("relics"))
     else:
         played = g.played
         day = g.day
