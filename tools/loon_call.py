@@ -123,22 +123,116 @@ def wail():
 
 
 def tremolo():
-    # the "laugh": a quivering note that wobbles fast in pitch and loudness, two bursts
-    keys = [(0.0, 1050), (0.25, 1180), (1.0, 1230), (1.35, 1150), (1.6, 1200), (2.4, 1240), (2.7, 1120)]
-    amp = [(0.0, 0.0), (0.06, 0.9), (1.1, 0.85), (1.3, 0.0), (1.45, 0.0), (1.52, 0.9), (2.5, 0.8), (2.7, 0.0)]
+    """Realistic Common Loon tremolo ('laugh'): two rapid bursts of asymmetric upward-scooping
+    syllables with syrinx formant bloom, airy breath, and a far-shore lake echo."""
+    # (start_time, n_syllables, base_freqs, leap_ratio, rate_hz)
+    bursts = [
+        # Burst 1: eager rising laugh (6 pulses)
+        (0.03, [
+            (0.112, 930, 1.18, 0.72),
+            (0.105, 1020, 1.21, 0.90),
+            (0.100, 1100, 1.23, 1.00),
+            (0.098, 1140, 1.22, 0.96),
+            (0.102, 1120, 1.19, 0.86),
+            (0.114, 1040, 1.15, 0.62),
+        ]),
+        # Burst 2: slightly higher, brighter answering laugh (7 pulses)
+        (0.84, [
+            (0.104, 1010, 1.20, 0.82),
+            (0.096, 1120, 1.24, 0.96),
+            (0.094, 1190, 1.25, 1.00),
+            (0.094, 1210, 1.23, 0.98),
+            (0.098, 1170, 1.21, 0.88),
+            (0.106, 1100, 1.17, 0.72),
+            (0.125, 990, 1.11, 0.48),
+        ]),
+    ]
+    total_dry = 1.80
+    n = int(total_dry * RATE)
+    dry = [0.0] * n
+    ph = 0.0
+    lp_noise = 0.0
+    bp_noise = 0.0
+    rng = random.Random(19)
 
-    def rate(t):
-        return 9.5 + 1.5 * math.sin(t * 2.1)
+    # Precompute syllable intervals with tiny organic jitter
+    syls = []
+    for t0, items in bursts:
+        t = t0
+        for idx, (dur, f0, leap, peak_a) in enumerate(items):
+            d = dur * (1.0 + rng.uniform(-0.025, 0.025))
+            f = f0 * (1.0 + rng.uniform(-0.012, 0.012))
+            syls.append((t, t + d, f, leap, peak_a, idx == len(items) - 1))
+            t += d * 0.94  # slight overlap so syllables flow continuously like a real syrinx
 
-    def fm(t):
-        return 1 + 0.07 * math.sin(2 * math.pi * rate(t) * t)
+    # Build continuous pitch/amp/brightness envelopes across dry samples
+    s_idx = 0
+    for i in range(n):
+        t = i / RATE
+        while s_idx + 1 < len(syls) and t > syls[s_idx][1]:
+            s_idx += 1
+        # Evaluate contribution of current (and possibly next overlapping) syllable
+        a_tot = 0.0
+        f_num = 0.0
+        bright_num = 0.0
+        for j in (s_idx, s_idx + 1):
+            if j >= len(syls):
+                break
+            st, en, f0, leap, peak_a, is_last = syls[j]
+            if st <= t <= en:
+                u = (t - st) / (en - st)
+                # Crisp laughing syllable envelope: quick rise, bright crest, soft dip
+                if u < 0.22:
+                    env = smoothstep(u / 0.22)
+                elif u < 0.58:
+                    env = 1.0 - 0.12 * smoothstep((u - 0.22) / 0.36)
+                else:
+                    tail_floor = 0.0 if is_last else 0.10
+                    env = (0.88 - tail_floor) * (1.0 - smoothstep((u - 0.58) / 0.42)) + tail_floor
+                env *= peak_a
+                # Asymmetric rapid pitch scoop: jumps up on the "ha!", drops cleanly into trough
+                if u < 0.36:
+                    scoop = smoothstep(u / 0.36)
+                else:
+                    scoop = 1.0 - smoothstep((u - 0.36) / 0.64)
+                # Subtle pitch glide downward on the final trailing syllable
+                end_drop = (1.0 - 0.10 * smoothstep(u)) if is_last else 1.0
+                f_cur = f0 * (1.0 + (leap - 1.0) * scoop) * end_drop
+                a_tot += env
+                f_num += f_cur * env
+                bright_num += scoop * env
 
-    def am(t):
-        return 0.55 + 0.45 * (0.5 + 0.5 * math.sin(2 * math.pi * rate(t) * t + 0.6)) ** 1.5
+        if a_tot <= 1e-5:
+            continue
+        f = f_num / a_tot
+        bright = bright_num / a_tot
+        # Gentle organic syrinx micro-tremor
+        f *= 1.0 + 0.006 * math.sin(2 * math.pi * 24.0 * t)
+        ph += 2 * math.pi * f / RATE
 
-    dry = voice(2.7, lambda t: contour(keys, t), lambda t: contour(amp, t), vib_depth=0.0, fm=fm, am=am,
-                harm=(1.0, 0.3, 0.12, 0.05))
-    return lake(dry, room=0.28)
+        # Hollow flute-like fundamental + tracheal formant bloom on the crest of each syllable
+        h2 = 0.14 + 0.24 * bright
+        h3 = 0.03 + 0.09 * bright
+        h4 = 0.01 + 0.03 * bright
+        s = (math.sin(ph)
+             + h2 * math.sin(2.0 * ph + 0.3)
+             + h3 * math.sin(3.0 * ph + 0.6)
+             + h4 * math.sin(4.0 * ph))
+
+        # Band-limited airy syrinx breathiness that peaks at syllable onset
+        raw_n = rng.uniform(-1.0, 1.0)
+        lp_noise += 0.16 * (raw_n - lp_noise)
+        bp_noise += 0.03 * (lp_noise - bp_noise)
+        breath = (lp_noise - bp_noise) * (0.14 + 0.16 * bright)
+
+        dry[i] = (s + breath) * min(1.0, a_tot)
+
+    # Subtle water-surface early reflection (~38ms) before the far-shore lake echo
+    d_water = int(0.038 * RATE)
+    for i in range(n - 1, d_water - 1, -1):
+        dry[i] += dry[i - d_water] * 0.14
+
+    return lake(dry, room=0.26, echo_delay=0.38, echo_gain=0.20)
 
 
 def yodel():

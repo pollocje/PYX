@@ -1,6 +1,7 @@
 // Tiny software mixer: plays pre-rendered mono float buffers (44.1 kHz) on top of each other.
 #pragma once
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace audio {
@@ -10,6 +11,7 @@ using Buffer = std::shared_ptr<const std::vector<float>>;
 void init();
 void shutdown();
 void setMuted(bool m);  // used by --shot test runs
+Buffer loadWav(const std::string& path);
 
 // Returns an id for stop()/position(). `music` instances are replaced by the next music() call.
 int play(Buffer buf, bool loop, bool music = false, float vol = 1.0f, double startSeconds = 0);

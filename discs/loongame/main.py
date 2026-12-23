@@ -295,6 +295,7 @@ def start_day():
     g.loon.reset_idle()
     for b in g.babies:
         b.reset_idle()
+        b.ride_cd = 0.5 + rnd(0.5)
     g.frenzy = 0.0
     # about half the days get a frenzy, somewhere in the daylight
     g.frenzy_at = day_len() * (0.22 + rnd(0.4)) if rnd() < 0.5 else -1.0
@@ -323,6 +324,8 @@ def start_day():
     g.dash_cd = 0.0
     g.chain = 0
     g.surf_t = 0.0
+    g.dive_pts = 0.0
+    g.dive_carried = False
     g.sure_end = 0.0
     sfx("splash")
     save_game()
@@ -337,10 +340,13 @@ def end_day():
     g.boat = None
     g.boat_banner = 0.0
     g.chain = 0
+    g.dive_pts = 0.0
+    g.dive_carried = False
     g.sure_end = 0.0
     g.loon.reset_idle()
     for b in g.babies:
         b.reset_idle()
+        b.ride_cd = 0.5 + rnd(0.5)
     sfx("call")
     save_game()
 
@@ -358,6 +364,7 @@ UPG = [
     ("minnow", "MINNOW MUNCH", "EVERY 3RD MINNOW IS WORTH x2", 300, 1, 1, 0),
     ("dash", "WATER DASH", "SPACE TO DASH + LEAP FOR MAYFLIES", 500, 1, 1, 0),
     ("shuck", "SHUCKER", "PRY SHELLS 2x FASTER + 1.5x VALUE", 350, 1, 1, 0),
+    ("neck", "STRONG NECK", "FULL SPEED CARRY + GULP FISH ON WAY UP", 900, 1, 1, 0),
     ("call", "LOON CALL", "ONE MORE LOON ANSWERS", 100, 2.2, 8, 1),
     ("echo", "ECHO", "LOONS STAY 10 SEC LONGER", 150, 1.9, 10, 1),
     ("school", "LOON SCHOOL", "HELPERS SWIM FASTER, LONGER", 200, 1.8, 10, 1),
@@ -365,6 +372,7 @@ UPG = [
     ("dive", "DIVE LESSONS", "BABIES DIVE DEEPER", 300, 1.8, 12, 1),
     ("blungs", "BABY LUNGS", "BABIES STAY UNDER LONGER", 250, 1.7, 12, 1),
     ("grow", "GROWING UP", "BABIES FASTER, EAT BIGGER FOOD", 500, 2.6, 6, 1),
+    ("ride", "PIGGYBACK", "CARRY CHICKS + FEED FOR BONUS & ZOOMIES", 1200, 1, 1, 1),
     ("lake", "HEALTHY LAKE", "MORE FOOD + UNLOCKS NEW SPECIES", 25, 1.6, 15, 2),
     ("luck", "LUCKY WATERS", "MORE GOLDEN PERCH + PEARLS", 120, 1.8, 10, 2),
     ("drop", "THE DROP-OFF", "THE LAKE GOES DEEPER. NEW FISH", 5000, 1, 1, 2),
@@ -395,6 +403,7 @@ TREE = {
     "minnow": (86, 66, ("tasty",)),
     "dash": (86, 38, ("minnow",)),
     "shuck": (142, 66, ("tasty",)),
+    "neck": (142, 38, ("shuck",)),
     # middle: the lake
     "luck": (160, 150, ("lake",)),
     "drop": (160, 122, ("luck",)),
@@ -407,6 +416,7 @@ TREE = {
     "dive": (270, 94, ("baby",)),
     "blungs": (290, 66, ("dive",)),
     "grow": (240, 66, ("dive",)),
+    "ride": (265, 38, ("grow", "blungs")),
 }
 UPG_BY = {}
 for _u in UPG:
@@ -478,8 +488,8 @@ def baby_speed():
 DIET = (3, 7, 12, 30, 60, 120, 450)  # the biggest food value a baby will take, by GROWING UP level
 
 
-def baby_diet():
-    return DIET[min(lv("grow"), len(DIET) - 1)]
+def baby_diet(bonus=0):
+    return DIET[min(lv("grow") + bonus, len(DIET) - 1)]
 
 
 def baby_bite():
@@ -588,6 +598,13 @@ class Loon:
         self.sleep_z = 0.8
         self.tucked = False
         self.blink = 0.0
+        self.zoom = 0.0
+        self.wait_t = 0.0
+        self.fed_t = 0.0
+        self.feed_cd = 0.0
+        self.ride_fed_t = 0.0
+        self.hop_x = 0.0
+        self.hop_y = 0.0
 
     def start_idle_act(self, act):
         self.idle_prev = self.idle_act if self.idle_act not in (None, "glide", "rest") else self.idle_prev
@@ -1230,6 +1247,154 @@ class Loon:
                 parent.rider = None
                 splash(self.cx, 3)
 
+    def update_play_ride(self, parent):
+        # play-mode piggyback: chicks swim over and hop on while you're surfaced, get fed on your back,
+        # and hop off to wait at the surface when you dive!
+        dt = g.dt
+        parent_surf = (parent.limp <= 0 and parent.airborne <= 0 and parent.dash_t <= 0
+                       and parent.cy < WATER + 10 and parent.py[0] < WATER + 14)
+        parent_dive = (parent.limp > 0 or parent.airborne > 0 or parent.dash_t > 0
+                       or parent.cy > WATER + 13 or parent.py[0] > WATER + 20)
+
+        if self.ride is None:
+            if lv("ride") <= 0:
+                return False
+            self.ride_cd = max(0.0, self.ride_cd - dt)
+            if (self.ride_cd <= 0 and self.zoom <= 0 and self.carry is None
+                    and self.limp <= 0 and parent.rider is None and parent_surf
+                    and (self.cy < WATER + 85 or self.rest or abs(self.cx - parent.cx) < 130)):
+                parent.rider = self
+                self.ride = "approach"
+                self.ride_t = 0.0
+                self.wait_t = 0.0
+                self.goal = None
+                return True
+            return False
+
+        if self.ride == "approach":
+            self.ride_t += dt
+            if parent_dive or self.zoom > 0 or self.limp > 0 or self.ride_t > 6.5:
+                self.ride = None
+                if parent.rider is self:
+                    parent.rider = None
+                self.ride_cd = 0.9
+                return False
+            tx = clamp(parent.cx - parent.face * (parent.half * 1.05), 14, W - 14)
+            if self.cy > WATER + 8:
+                # swim eagerly up from underwater to meet the parent at the surface
+                self.update(tx, WATER - 6, True, max(95.0, baby_speed() * 1.3), baby_air())
+                return True
+            self.under = False
+            self.air = min(baby_air(), self.air + dt * baby_air())
+            self.limp = 0.0
+            self.drop()
+            self.tick_blink(dt)
+            dx = tx - self.cx
+            self.cvx = lerp(self.cvx, clamp(dx * 3.8, -68.0, 68.0), min(1.0, 8 * dt))
+            self.cx = clamp(self.cx + self.cvx * dt, 14, W - 14)
+            self.cy = lerp(self.cy, WATER + 1.0, min(1.0, 10 * dt))
+            if abs(dx) > 2:
+                self.face = 1 if dx > 0 else -1
+            if self.face * math.cos(self.ang) <= 0:
+                self.flip_y()
+            want_ang = 0.0 if self.face > 0 else math.pi
+            self.ang = wrap_ang(self.ang + wrap_ang(want_ang - self.ang) * min(1.0, 12 * dt))
+            self.kick += dt * 7.5
+            self._place_baby_head(1.32, 1.38, 1.0, 0.06, 0.0, 6.0, 0.0, dt)
+            if (abs(dx) < 14 or abs(parent.cx - self.cx) < 22) and self.cy <= WATER + 8:
+                self.ride = "climb"
+                self.ride_t = 0.0
+                self.hop_x = self.cx
+                self.hop_y = self.cy
+                g.rings.append([self.cx, WATER, 0.8, 0.0])
+            return True
+
+        if self.ride in ("climb", "ride"):
+            dismount = (parent_dive
+                        or (self.ride == "ride" and self.zoom > 0 and self.ride_fed_t <= 0))
+            if dismount:
+                self.ride = "hop_off"
+                self.ride_t = 0.0
+                self.tucked = False
+                self.blink = 0.0
+                self.hop_x = self.cx
+                self.hop_y = self.cy
+                if parent.rider is self:
+                    parent.rider = None
+                self.wait_t = 6.0 if (parent_dive and self.zoom <= 0) else 0.0
+                self.ride_cd = 5.0 if self.zoom > 0 else 2.2
+
+        self.ride_t += dt
+        self.under = False
+        self.limp = 0.0
+        self.drop()
+
+        if self.ride == "hop_off":
+            self.tick_blink(dt)
+            self.asleep = 0.0
+            self.beak_open = lerp(self.beak_open, 0.0, min(1.0, 14 * dt))
+            k = smooth(self.ride_t / 0.32)
+            tx = clamp(self.hop_x - self.face * 10.0, 14, W - 14)
+            self.cx = lerp(self.hop_x, tx, k)
+            self.cy = lerp(self.hop_y, WATER + 1.0, k) - math.sin(k * math.pi) * 3.8
+            self.ang = 0.0 if self.face > 0 else math.pi
+            self.kick += dt * 11.0
+            self._place_baby_head(1.28, 1.36, 1.0, -0.1, 0.0, 6.0, 0.0, dt)
+            if self.ride_t >= 0.32:
+                self.ride = None
+                self.cvx = -self.face * 18.0
+                self.cvy = 0.0
+                splash(self.cx, 3)
+                if self.zoom > 0:
+                    popup(self.px[0], self.py[0] - 14, "ZOOMIES!", 0xffe896, 1.2)
+            return True
+
+        self.air = min(baby_air(), self.air + dt * baby_air())
+        pux = math.cos(parent.ang)
+        puy = math.sin(parent.ang)
+        pnx = puy
+        pny = -pux
+        if pny > 0:
+            pnx = -pnx
+            pny = -pny
+        bx = parent.cx + pux * (-parent.half * 0.24) + pnx * (parent.bh * 0.96)
+        by = min(WATER - 1.5, parent.cy + puy * (-parent.half * 0.24) + pny * (parent.bh * 0.96))
+
+        if self.ride == "climb":
+            self.tick_blink(dt)
+            k = smooth(self.ride_t / 0.35)
+            self.cx = lerp(self.hop_x, bx, k)
+            self.cy = lerp(self.hop_y, by, k) - math.sin(k * math.pi) * 4.0
+            self.face = parent.face
+            self.ang = 0.0 if self.face > 0 else math.pi
+            self.kick += dt * 12.0
+            self.tucked = k > 0.65
+            self._place_baby_head(1.22, 1.38, 1.0, -0.05, 0.2, 5.0, 2.0, dt)
+            if self.ride_t >= 0.35:
+                self.ride = "ride"
+                self.ride_t = 0.0
+                self.tucked = True
+                self.asleep = 0.0
+            return True
+
+        # riding comfortably on parent's back at the surface
+        self.tucked = True
+        breath = math.sin(g.time * 3.0 + self.phase) * 0.35
+        self.cx = bx
+        self.cy = min(WATER - 1.5, by + breath)
+        prev_face = self.face
+        self.face = parent.face
+        self.ang = 0.0 if self.face > 0 else math.pi
+        if self.face != prev_face:
+            self.dx = -self.dx
+        self.tick_blink(dt)
+        if self.ride_fed_t > 0:
+            self.ride_fed_t = max(0.0, self.ride_fed_t - dt)
+        bob = math.sin(clamp(self.fed_t / 0.55, 0.0, 1.0) * math.pi) if self.fed_t > 0 else 0.0
+        self.beak_open = 0.9 * bob if self.fed_t > 0 else lerp(self.beak_open, 0.0, min(1.0, 14 * dt))
+        self._place_baby_head(1.18, 1.36 + 0.35 * bob, 1.0, 0.05 + 0.45 * bob, 0.15, 5.2, 1.4, dt)
+        return True
+
     def _place_baby_head(self, hu_m, hn_m, bu, bn, arch, ku, kn, dt):
         ux = math.cos(self.ang)
         uy = math.sin(self.ang)
@@ -1273,6 +1438,9 @@ class Loon:
         self.dx = float(f)
         self.cx = self.px[0] - f * 16 * self.s
 
+    def heavy_carry(self):
+        return bool(self.carry and self.carry["kind"] == "sturgeon" and not (self.player and lv("neck") > 0))
+
     def dash(self, tx, ty):
         # short explosive burst across the water (or through the water toward the cursor)
         if self.limp > 0 or self.airborne > 0:
@@ -1291,7 +1459,7 @@ class Loon:
                 dx /= d
                 dy /= d
         sp = max(255.0, swim_speed() * 2.25)
-        if self.carry and self.carry["kind"] == "sturgeon":
+        if self.heavy_carry():
             sp *= 0.65
         self.dash_t = 0.24
         self.dash_vx = dx * sp
@@ -1341,7 +1509,7 @@ class Loon:
             self.hvx = clamp(self.hvx, -155, 155)
         elif control:
             if ty < WATER + 6:
-                if self.jump_arm > 0 and self.under and not (self.carry and self.carry["kind"] == "sturgeon"):
+                if self.jump_arm > 0 and self.under and not self.heavy_carry():
                     ty = max(ty, WATER - 26 * s)
                 else:
                     ty = WATER - 6 * s
@@ -1367,7 +1535,7 @@ class Loon:
                 self.hvy += (0 - self.hvy) * min(1.0, 4 * dt)
         hx = clamp(hx + self.hvx * dt, 4, W - 4)
         hy += self.hvy * dt
-        arm_top = self.jump_arm > 0 and self.under and not (self.carry and self.carry["kind"] == "sturgeon")
+        arm_top = self.jump_arm > 0 and self.under and not self.heavy_carry()
         top = WATER - (38 * s if (self.airborne > 0 or arm_top) else 11 * s)
         if hy < top:
             hy = top
@@ -1391,7 +1559,7 @@ class Loon:
             control = False
             self.dash_t = 0.0
             self.jump_arm = 0.0
-        if self.carry and self.carry["kind"] == "sturgeon":
+        if self.heavy_carry():
             speed *= 0.6  # heavy
         self._step_head(tx, ty, control, speed, dt)
         hx = self.px[0]
@@ -1448,7 +1616,7 @@ class Loon:
             if self.player:
                 sfx("splash", 0.45)
         elif (self.player and control and was and not self.under and self.airborne <= 0 and self.jump_cd <= 0
-              and self.jump_arm > 0 and self.hvy < -40 and not (self.carry and self.carry["kind"] == "sturgeon")):
+              and self.jump_arm > 0 and self.hvy < -40 and not self.heavy_carry()):
             # dashed upward through the waterline -> breach jump slightly above water!
             self.airborne = 1.0
             self.jump_arm = 0.0
@@ -1477,7 +1645,9 @@ class Loon:
             if self.player:
                 sfx("splash", 0.5)
         if self.under and g.mode == "play":
-            self.air -= dt
+            self.air -= dt * (0.65 if (self.baby and self.zoom > 0) else 1.0)
+            if self.baby and self.zoom > 0 and rnd() < dt * 16:
+                g.bubbles.append([self.cx + rnd(8) - 4, self.cy + rnd(6) - 3, rnd(1.0) + 0.6, rnd(6.28), True])
             if rnd() < dt * (3 + sp * 0.05):
                 g.bubbles.append([hx, hy - 2, rnd(1.2) + 0.6, rnd(6.28)])
             if self.air <= 0:
@@ -1495,6 +1665,10 @@ class Loon:
         if (self.under or self.airborne > 0) and abs(self.hvx) > 8:
             self.face = 1 if self.hvx > 0 else -1
         self.kick += dt * (2 + sp * 0.12)
+        if self.baby and self.fed_t > 0:
+            self.beak_open = 0.85 * math.sin(clamp(self.fed_t / 0.55, 0.0, 1.0) * math.pi)
+        else:
+            self.beak_open = lerp(self.beak_open, 0.0, min(1.0, 14 * dt))
 
         # beak: the way the head is going underwater/mid-leap, level on the surface
         if self.under or self.airborne > 0:
@@ -2206,20 +2380,25 @@ def update_food():
 
 def check_bites():
     for l in all_loons():
-        if l.limp > 0 or l.carry:
+        if l.limp > 0 or l.ride is not None:
+            continue
+        carrying = l.carry is not None
+        if carrying and not (l.player and lv("neck") > 0):
             continue
         diet = 1e12
         if l.player:
             r = bite()
         elif l.baby:
             r = baby_bite()
-            diet = baby_diet()
+            diet = baby_diet(1 if l.zoom > 0 else 0)
         else:
             r = 4.0 + lv("beak") * 0.5
         for f in g.food:
             if f["held"] or f["fade"] > 0.3 or f["v"] > diet:
                 continue
             k = KIND[f["kind"]]
+            if carrying and (k[5] > 0 or f["kind"] in CARRY):
+                continue
             d = hypot(f["x"] - l.tipx, f["y"] - l.tipy)
             if d > r + k[1]:
                 continue
@@ -2304,6 +2483,13 @@ def eat(f, l):
     if f["y"] >= WATER:
         for i in range(5 if shucked else 3):
             g.bubbles.append([f["x"] + rnd(4) - 2, f["y"], rnd(1) + 0.5, rnd(6.28)])
+    if l.player and g.mode == "play" and lv("ride") > 0:
+        if l.rider is not None and l.rider.ride == "ride":
+            feed_chick(l.rider, v * 0.5, riding=True)
+        elif l.under or f["kind"] in CARRY:
+            g.dive_pts += v
+            if f["kind"] in CARRY:
+                g.dive_carried = True
 
 
 def earn(v):
@@ -2494,6 +2680,59 @@ def all_loons():
     return out
 
 
+def feed_chick(b, bonus, riding=False):
+    bonus = max(1.0, bonus)
+    earn(bonus)
+    was_zoom = b.zoom > 0
+    if riding:
+        b.zoom = min(12.0, max(8.0, b.zoom + 4.0))
+        b.ride_fed_t = 2.2
+    else:
+        b.zoom = 10.0
+    b.air = baby_air()
+    b.rest = False
+    b.wait_t = 0.0
+    b.fed_t = 0.55
+    b.feed_cd = 1.5
+    sfx("chirp", 0.65)
+    if riding:
+        popup(b.px[0], b.py[0] - 18, "YUM! +" + fmt(bonus), 0xffd27d, 1.2)
+    else:
+        popup(b.px[0], b.py[0] - 18, "FED CHICK! +" + fmt(bonus), 0xffd27d, 1.5)
+        if not was_zoom:
+            popup(b.px[0], b.py[0] - 28, "ZOOMIES!", 0xffe896, 1.3)
+    for k in range(5):
+        g.drops.append([b.px[0] + rnd(6) - 3, b.py[0] - 2, rnd(44) - 22, -26 - rnd(28), 0.0])
+
+
+def check_chick_feed():
+    if lv("ride") <= 0 or g.dive_pts <= 0:
+        return
+    l = g.loon
+    if l.under or l.airborne > 0:
+        return
+    if g.surf_t > 1.8:
+        g.dive_pts = 0.0
+        g.dive_carried = False
+        return
+    best = None
+    bd = 58.0
+    for b in g.babies:
+        if b.under or b.feed_cd > 0:
+            continue
+        d = abs(b.px[0] - l.px[0])
+        if b.wait_t > 0:
+            d -= 12.0
+        if d < bd:
+            bd = d
+            best = b
+    if best is not None:
+        rate = 0.5 if g.dive_carried else 0.35
+        feed_chick(best, g.dive_pts * rate, riding=(best is l.rider and best.ride in ("climb", "ride")))
+        g.dive_pts = 0.0
+        g.dive_carried = False
+
+
 def update_babies():
     # babies always fish with you; they keep near you when there's nothing they can get
     while len(g.babies) < lv("baby"):
@@ -2512,17 +2751,35 @@ def update_babies():
     ma = baby_air()
     my = baby_maxy()
     for b in g.babies:
+        b.zoom = max(0.0, b.zoom - g.dt)
+        b.wait_t = max(0.0, b.wait_t - g.dt)
+        b.fed_t = max(0.0, b.fed_t - g.dt)
+        b.feed_cd = max(0.0, b.feed_cd - g.dt)
         if g.mode == "tree" and (b.ride is not None or b.idle_act is not None or (not b.under and abs(b.cy - (WATER + 1)) < 7)):
             b.update_ride(g.loon)
         elif g.mode == "title" and (b.idle_act is not None or (not b.under and abs(b.cy - (WATER + 1)) < 7)):
             b.update_idle(g.loon)
+        elif g.mode == "play" and b.update_play_ride(g.loon):
+            pass
         else:
-            tx, ty = ai_target(b, ma, my, baby_diet())
-            b.update(tx, min(ty, my), g.mode == "play", baby_speed(), ma)
+            if b.ride is not None:
+                if g.loon.rider is b:
+                    g.loon.rider = None
+                b.ride = None
+                b.tucked = False
+            sp = baby_speed() * (1.48 if b.zoom > 0 else 1.0)
+            bmy = my + (65 if b.zoom > 0 else 0)
+            bdiet = baby_diet(1 if b.zoom > 0 else 0)
+            if g.mode == "play" and b.wait_t > 0 and g.loon.under and b.zoom <= 0:
+                tx = clamp(g.loon.cx + (b.idx - 0.5) * 14, 24, W - 24)
+                ty = WATER - 8
+            else:
+                tx, ty = ai_target(b, ma, bmy, bdiet)
+            b.update(tx, min(ty, bmy), g.mode == "play", sp, ma)
 
 
 def call():
-    sfx("call")
+    sfx("tremolo", 0.78)
     g.calltext = 2.0
     for i in range(6):
         g.rings.append([g.loon.px[0], g.loon.py[0], 2.0 + i * 0.1, 0.0, True])
@@ -2795,6 +3052,8 @@ def _init():
     g.dash_cd = 0.0
     g.chain = 0
     g.surf_t = 0.0
+    g.dive_pts = 0.0
+    g.dive_carried = False
     g.autosave = 30.0
     g.sure = 0.0
     g.tscreen = "press"   # title: "press" (any key), "menu" (start / new game), "lakes" (pick a lake)
@@ -3122,6 +3381,9 @@ def step():
             call()
         g.dash_cd = max(0.0, g.dash_cd - g.dt)
         if g.loon.under or g.loon.airborne > 0:
+            if g.surf_t > 0.35:
+                g.dive_pts = 0.0
+                g.dive_carried = False
             g.surf_t = 0.0
         else:
             g.surf_t += g.dt
@@ -3159,6 +3421,7 @@ def step():
     update_food()
     if g.mode == "play":
         check_bites()
+        check_chick_feed()
         frenzy_tick()
         hatch_tick()
         boat_tick()
@@ -3593,7 +3856,7 @@ def draw_lake_front():
                 rect(r[0] + math.cos(a) * rr, r[1] + math.sin(a) * rr * 0.7, 1, 1, c)
     for b in g.bubbles:
         x = b[0] + math.sin(b[3]) * 1.2
-        circ(x, b[1], b[2], 0x90d8f6ff)
+        circ(x, b[1], b[2], 0xd0ffd970 if len(b) > 4 else 0x90d8f6ff)
         rect(x - b[2] * 0.4, b[1] - b[2] * 0.5, 1, 1, 0xffffff)
     for d in g.drops:
         rect(d[0], d[1], 1, 2, 0xd8fbff)
@@ -3638,7 +3901,7 @@ def draw_world_text():
         text(p[2], x, int(p[1]), col, True)
     if g.calltext > 0 and int(g.calltext * 10) % 4 != 0:
         l = g.loon
-        text("OOOOO-OOOOOOO", int(l.px[0] - 26), int(l.py[0] - 24), 0xffffff, True)
+        text("HOO-HOO-HOO-HOO!", int(l.px[0] - 32), int(l.py[0] - 24), 0xffffff, True)
 
 
 def draw_hud():

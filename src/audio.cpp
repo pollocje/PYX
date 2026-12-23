@@ -76,6 +76,21 @@ void shutdown() {
 void setMuted(bool m) { muted = m; }
 void setPaused(bool p) { paused = p; }
 
+Buffer loadWav(const std::string& path) {
+    Wave w = LoadWave(path.c_str());
+    if (!w.data || w.frameCount == 0) return nullptr;
+    WaveFormat(&w, SAMPLE_RATE, 32, 1);
+    float* samples = LoadWaveSamples(w);
+    if (!samples) {
+        UnloadWave(w);
+        return nullptr;
+    }
+    auto buf = std::make_shared<std::vector<float>>(samples, samples + w.frameCount);
+    UnloadWaveSamples(samples);
+    UnloadWave(w);
+    return buf;
+}
+
 int play(Buffer buf, bool loop, bool music, float vol, double startSeconds) {
     if (!ready || !buf || buf->empty()) return 0;
     std::lock_guard<std::mutex> lock(mtx);

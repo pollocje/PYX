@@ -672,6 +672,18 @@ audio::Buffer getSound(const std::string& name, bool loop) {
     std::string key = loop ? name + "@loop" : name;
     auto it = soundCache.find(key);
     if (it != soundCache.end()) return it->second;
+    std::error_code ec;
+    std::string wavPath = "sounds/" + name + ".wav";
+    if (!std::filesystem::exists(wavPath, ec)) {
+        std::string libWav = findLibFile("sounds/" + name + ".wav");
+        wavPath = libWav;
+    }
+    if (!wavPath.empty()) {
+        if (auto buf = audio::loadWav(wavPath)) {
+            soundCache[key] = buf;
+            return buf;
+        }
+    }
     SoundDef s;
     bool loaded = s.load(soundPath(name));
     if (!loaded) {
