@@ -25,7 +25,6 @@ _circ = circ
 _line = line
 _tri = tri
 _text = text
-_crisp_text = crisp_text
 
 
 def rect(x, y, w, h, color=0xffffff):
@@ -46,10 +45,6 @@ def tri(x1, y1, x2, y2, x3, y3, color=0xffffff):
 
 def text(s, x=0, y=0, color=0xffffff, small=False):
     _text(s, x, int(y - g.oy), color, small)
-
-
-def crisp_text(s, x=0, y=0, color=0xffffff, size=8, center=False):
-    _crisp_text(s, x, y - g.oy, color, size, center)
 
 
 def clamp(v, lo, hi):
@@ -293,7 +288,7 @@ def start_day():
     g.day_t = 0.0
     g.day_pts = 0.0
     g.mode = "play"
-    g.helpers = []
+    clear_helpers()
     g.call_left = 0.0
     g.call_cd = 0.0
     g.loon.air = max_air()
@@ -997,7 +992,7 @@ class Loon:
         self.under = False
         self.air = max_air() if self.player else baby_air()
         self.limp = 0.0
-        self.carry = None
+        self.drop()
 
         if self.idle_act is None:
             if leader is not None:
@@ -1115,7 +1110,7 @@ class Loon:
         self.under = False
         self.air = baby_air()
         self.limp = 0.0
-        self.carry = None
+        self.drop()
         pux = math.cos(parent.ang)
         puy = math.sin(parent.ang)
         pnx = puy
@@ -1372,7 +1367,8 @@ class Loon:
                 self.hvy += (0 - self.hvy) * min(1.0, 4 * dt)
         hx = clamp(hx + self.hvx * dt, 4, W - 4)
         hy += self.hvy * dt
-        top = WATER - (38 * s if self.airborne > 0 else 11 * s)
+        arm_top = self.jump_arm > 0 and self.under and not (self.carry and self.carry["kind"] == "sturgeon")
+        top = WATER - (38 * s if (self.airborne > 0 or arm_top) else 11 * s)
         if hy < top:
             hy = top
             if self.hvy < 0:
@@ -1480,7 +1476,7 @@ class Loon:
             splash(hx, 6 if self.player else 3)
             if self.player:
                 sfx("splash", 0.5)
-        if self.under:
+        if self.under and g.mode == "play":
             self.air -= dt
             if rnd() < dt * (3 + sp * 0.05):
                 g.bubbles.append([hx, hy - 2, rnd(1.2) + 0.6, rnd(6.28)])
@@ -1494,7 +1490,7 @@ class Loon:
                     popup(hx, hy - 12, "OUT OF AIR!", 0xff8080, 1.6)
                     for k in range(10):
                         g.bubbles.append([hx + rnd(8) - 4, hy - rnd(6), rnd(1.5) + 0.8, rnd(6.28)])
-        else:
+        elif not self.under:
             self.air = min(mair, self.air + dt * mair / 1.5)
         if (self.under or self.airborne > 0) and abs(self.hvx) > 8:
             self.face = 1 if self.hvx > 0 else -1
@@ -2481,6 +2477,13 @@ def draw_food(f):
 # ---------------------------------------------------------------- helpers (other loons)
 
 
+def clear_helpers():
+    for h in g.helpers:
+        if h["loon"]:
+            h["loon"].drop()
+    g.helpers = []
+
+
 def all_loons():
     out = [g.loon]
     for h in g.helpers:
@@ -2502,7 +2505,10 @@ def update_babies():
         g.babies.append(b)
         splash(b.px[0], 4)
     while len(g.babies) > lv("baby"):
-        g.babies.pop()
+        b = g.babies.pop()
+        b.drop()
+        if g.loon.rider is b:
+            g.loon.rider = None
     ma = baby_air()
     my = baby_maxy()
     for b in g.babies:
@@ -2519,7 +2525,7 @@ def call():
     sfx("call")
     g.calltext = 2.0
     for i in range(6):
-        g.rings.append([g.loon.px[0], g.loon.py[0], 2.0 + i * 0.1, 0.0])
+        g.rings.append([g.loon.px[0], g.loon.py[0], 2.0 + i * 0.1, 0.0, True])
     if lv("call") == 0:
         if not g.told_call:
             popup(g.loon.px[0], g.loon.py[0] - 22, "NOBODY ANSWERS... YET", 0xc8e8ff, 2.0)
@@ -2655,7 +2661,7 @@ def popup(x, y, s, col, life):
 def splash(x, n):
     for i in range(n):
         g.drops.append([x + rnd(6) - 3, WATER - 1, rnd(60) - 30, -40 - rnd(60), 0.0])
-    g.rings.append([x, WATER, 1.2, 1.0])
+    g.rings.append([x, WATER, 1.2, 0.0])
 
 
 def spawn_feather(x, y):
@@ -3005,14 +3011,15 @@ def update_tree():
         l = g.loon
         wy = g.my + g.cy
         if hypot(g.mx - l.cx, wy - l.cy) < 22 and not l.under:
-            if l.rider is not None and l.rider.ride == "ride":
-                if l.idle_act != "preen_baby":
-                    l.start_idle_act("preen_baby")
-                else:
-                    l.rider.ride = "hop_off"
-                    l.rider.ride_t = 0.0
-                    l.rider.tucked = False
-                    l.rider.blink = 0.0
+            if l.rider is not None:
+                if l.rider.ride == "ride":
+                    if l.idle_act != "preen_baby":
+                        l.start_idle_act("preen_baby")
+                    else:
+                        l.rider.ride = "hop_off"
+                        l.rider.ride_t = 0.0
+                        l.rider.tucked = False
+                        l.rider.blink = 0.0
             else:
                 nxt = "preen_back" if l.idle_act == "flap" else ("preen_belly" if l.idle_act == "preen_back" else "flap")
                 l.start_idle_act(nxt)
@@ -3094,7 +3101,7 @@ def step():
         if g.fade >= 1:
             g.mode = "tree"
             g.hover = None
-            g.helpers = []
+            clear_helpers()
     else:
         g.played += g.dt
         g.day_t += g.dt
@@ -3129,7 +3136,8 @@ def step():
     if g.mode in ("tree", "title") and (l.idle_act is not None or (not l.under and abs(l.cy - (WATER + 1)) < 7)):
         l.update_idle()
     elif g.mode in ("dusk", "tree"):
-        l.update(clamp(l.cx + l.face * 24, 52, W - 52), WATER - 8, True, 45, max_air())
+        up_sp = max(90.0, swim_speed()) if l.under else 45.0
+        l.update(clamp(l.cx + l.face * 24, 52, W - 52), WATER - 8, True, up_sp, max_air())
     elif TEST and TEST[0] == "path":
         # a figure-eight that dips in and out of the water
         l.update(160 + 100 * math.sin(g.time * 0.7), 95 + 60 * math.sin(g.time * 1.4), True, swim_speed(), max_air())
@@ -3275,6 +3283,8 @@ def draw_sky():
     up = look_up()
     # the sky is far away: it's drawn on the screen itself, from the top down to the horizon
     horizon = int(WATER - g.oy)
+    if horizon <= 0:
+        return
     for i in range(0, horizon, 4):
         _rect(0, i, W, 4, lerp_col(top, bot, i / horizon))
     # stars come out as it gets dark
@@ -3572,7 +3582,7 @@ def draw_lake_front():
         k = r[3] / r[2]
         w = 4 + k * 22
         c = fade(0xc0 * (1 - k), 0xffffff)
-        if r[1] <= WATER + 1:
+        if len(r) < 5:
             rect(r[0] - w, WATER, w * 0.5, 1, c)
             rect(r[0] + w * 0.5, WATER, w * 0.5, 1, c)
         else:
@@ -3935,7 +3945,7 @@ def draw_lake_map(lk, ox, oy):
 def _draw():
     cls(water_col(g.cy + H / 2))
     g.oy = int(g.cy + 0.5)  # whole pixels, so the strips of water don't overlap
-    if g.cy < WATER:
+    if g.oy < WATER:
         draw_sky()
     draw_lake_back()
     draw_lilies()
