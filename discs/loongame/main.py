@@ -449,6 +449,25 @@ def start_day():
     g.last_my = g.my
     g.loon.rest = False
     g.loon.goal = None
+    g.tube = None
+    g.bless = None
+    g.bless_t = 0.0
+    # schedule Storybook Rainbow Fish appearances for the day
+    g.rainbow_ats = []
+    sc = lv("scales")
+    c1 = 1.0 if sc >= 2 else (0.80 if sc == 1 else (0.55 if lv("lake") >= 1 else 0.30))
+    if rnd() < c1:
+        t1 = day_len() * (0.18 + rnd(0.36))
+        g.rainbow_ats.append(t1)
+        c2 = 1.0 if sc >= 5 else (0.75 if sc == 4 else (0.45 if sc == 3 else 0.0))
+        if rnd() < c2:
+            t2 = clamp(t1 + 16.0 + rnd(12.0), t1 + 14.0, day_len() * 0.70)
+            if t2 < day_len() * 0.72:
+                g.rainbow_ats.append(t2)
+    # rare sunken cottage treasure roll (~11% base, up to ~22% with Lucky Waters)
+    g.relic_at = -1.0
+    if eligible_relics() and rnd() < min(0.22, 0.11 + 0.011 * lv("luck")):
+        g.relic_at = day_len() * (0.05 + rnd(0.22))
     g.show_stats = False
     g.sure_end = 0.0
     sfx("splash")
@@ -468,6 +487,12 @@ def end_day():
     g.dive_carried = False
     g.idle = False
     g.idle_t = 0.0
+    g.tube = None
+    g.bless = None
+    g.bless_t = 0.0
+    g.rainbow_ats = []
+    g.relic_at = -1.0
+    g.food = [f for f in g.food if f["kind"] not in ("rainbow", "relic")]
     g.loon.rest = False
     g.loon.goal = None
     g.show_stats = False
@@ -507,6 +532,7 @@ UPG = [
     ("ride", "PIGGYBACK", "CARRY CHICKS + FEED FOR BONUS & ZOOMIES", 1200, 1, 1, 1),
     ("lake", "HEALTHY LAKE", "MORE FOOD + UNLOCKS NEW SPECIES", 25, 1.6, 15, 2),
     ("luck", "LUCKY WATERS", "MORE GOLDEN PERCH + PEARLS", 120, 1.8, 10, 2),
+    ("scales", "SHINY SCALES", "MORE RAINBOW FISH + STRONGER SPIN BONUSES", 250, 2.6, 5, 2),
     ("drop", "THE DROP-OFF", "THE LAKE GOES DEEPER. NEW FISH", 5000, 1, 1, 2),
     ("hole", "THE DEEP HOLE", "EVEN DEEPER. DARK DOWN THERE", 250000, 1, 1, 2),
     ("muskoka", "LAKE MUSKOKA", "CLEAR COLD LAKE. TROPHY FISH + BIG POINTS", 1000000, 1, 1, 2),
@@ -539,12 +565,13 @@ TREE = {
     "shuck": (134, 66, ("tasty",)),
     "neck": (134, 38, ("shuck",)),
     # middle: the lake
-    "luck": (160, 150, ("lake",)),
+    "luck": (134, 150, ("lake",)),
+    "scales": (192, 150, ("luck",)),
     "drop": (160, 122, ("luck",)),
     "hole": (160, 94, ("drop",)),
     "muskoka": (184, 66, ("hole",)),
     # right: the family
-    "call": (240, 150, ("lake",)),
+    "call": (248, 150, ("lake",)),
     "echo": (215, 122, ("call",)),
     "school": (215, 94, ("echo",)),
     "baby": (280, 122, ("call",)),
@@ -575,16 +602,74 @@ def upg_locked(u):
     return upg_need(u) is not None
 
 
+# Rare sunken cottage treasures (one-time permanent passive relics)
+RELICS = (
+    # key, name, bonus text, zone, min_depth, muskoka_only, location hint
+    ("bobber",  "VINTAGE BOBBER", "+15% SWIM SPEED",        "shallow", 0, False, "SHALLOWS"),
+    ("spoon",   "KAWARTHA SPOON", "+15% ALL POINTS",        "shallow", 0, False, "SHALLOWS"),
+    ("lure",    "BRASS LURE",     "+20% BIG FISH VALUE",    "mid",     1, False, "THE DROP-OFF"),
+    ("compass", "BRASS COMPASS",  "+3 SEC MAX AIR",         "mid",     1, False, "THE DROP-OFF"),
+    ("lantern", "SUNKEN LANTERN", "+25% SHELL & PEARL PTS", "deep",    2, False, "THE DEEP HOLE"),
+    ("paddle",  "CEDAR PADDLE",   "+20% PTS & +5s SPINS",   "deep",    2, True,  "LAKE MUSKOKA"),
+)
+RELIC_BY = {r[0]: r for r in RELICS}
+
+# Cottagecore spinning tube bonuses triggered by eating a Rainbow Fish
+TUBE_BONUSES = (
+    # key, label, desc, stave_rgb, hi_rgb
+    ("air",    "ENDLESS BREATH", "UNLIMITED AIR UNDERWATER!",   0x3b8ea2, 0x8ef2ff),
+    ("x2",     "DOUBLE POINTS",  "ALL CATCHES MULTIPLIED!",     0xb88628, 0xffe880),
+    ("small",  "MINNOW BONANZA", "MINNOWS & SMELT MEGA BONUS!", 0x3f8454, 0x8effa0),
+    ("big",    "TROPHY BOUNTY",  "BIG FISH MEGA BONUS!",        0xa84e36, 0xffb894),
+    ("pearls", "PEARL TIDE",     "TREASURE SPAWN + SHELLS x2!", 0x7d4c7c, 0xf2b8ff),
+    ("turbo",  "TURBO FLIPPERS", "SUPER SPEED + HUGE BITE!",    0xb45266, 0xffa8bc),
+    ("flock",  "FLOCK BLESSING", "FREE TURBO LOON CALL!",       0x3b688e, 0xa8dcff),
+)
+TUBE_BY = {b[0]: b for b in TUBE_BONUSES}
+
+
+def has_relic(k):
+    return k in getattr(g, "relics", ())
+
+
+def bless_active(k):
+    return getattr(g, "bless", None) == k and getattr(g, "bless_t", 0.0) > 0
+
+
+def bless_dur():
+    return 20.0 + 2.0 * lv("scales") + (5.0 if has_relic("paddle") else 0.0)
+
+
+def bless_x2_mult():
+    sc = lv("scales")
+    return 3.0 if sc >= 5 else (2.5 if sc >= 3 else 2.0)
+
+
+def bless_small_mult():
+    sc = lv("scales")
+    return 8.0 if sc >= 5 else (6.5 if sc >= 3 else 5.0)
+
+
+def bless_big_mult():
+    sc = lv("scales")
+    return 5.0 if sc >= 5 else (4.0 if sc >= 3 else 3.0)
+
+
 def max_air():
-    return 6.0 + 2.0 * lv("lungs")
+    return 6.0 + 2.0 * lv("lungs") + (3.0 if has_relic("compass") else 0.0)
 
 
 def swim_speed():
-    return 110.0 * (1 + 0.12 * lv("flip"))
+    sp = 110.0 * (1 + 0.12 * lv("flip"))
+    if has_relic("bobber"):
+        sp *= 1.15
+    if bless_active("turbo"):
+        sp *= 1.55
+    return sp
 
 
 def bite():
-    return 4.0 + lv("beak")
+    return 4.0 + lv("beak") + (6.0 if bless_active("turbo") else 0.0)
 
 
 def food_max():
@@ -609,15 +694,28 @@ def idle_desc():
     return "+2% IDLE POINTS (" + str(p) + "% -> " + str(p + 2) + "%)"
 
 
+def scales_desc():
+    sc = lv("scales")
+    if sc >= 5:
+        return "2 RAINBOW FISH/DAY + MAX SPIN BONUSES!"
+    return "MORE RAINBOW FISH + STRONGER SPIN BONUSES (" + str(int(bless_dur())) + "s)"
+
+
 def mult():
     m = (1.15 ** lv("tasty")) * (2 if g.frenzy > 0 else 1)
+    if has_relic("spoon"):
+        m *= 1.15
+    if has_relic("paddle"):
+        m *= 1.20
+    if bless_active("x2"):
+        m *= bless_x2_mult()
     if g.idle:
         m *= idle_mult()
     return m
 
 
 def helper_speed():
-    return 85.0 * (1 + 0.1 * lv("school"))
+    return 85.0 * (1 + 0.1 * lv("school")) * (1.45 if bless_active("flock") else 1.0)
 
 
 def helper_air():
@@ -1807,7 +1905,10 @@ class Loon:
                 dm = max(0, int((hy - WATER) / 12))
                 if dm > g.stats["deepest"]:
                     g.stats["deepest"] = dm
-            self.air -= dt * (0.65 if (self.baby and self.zoom > 0) else 1.0)
+            if self.player and bless_active("air"):
+                self.air = mair
+            elif not (self.player and g.tube is not None):
+                self.air -= dt * (0.65 if (self.baby and self.zoom > 0) else 1.0)
             if self.baby and self.zoom > 0 and rnd() < dt * 16:
                 g.bubbles.append([self.cx + rnd(8) - 4, self.cy + rnd(6) - 3, rnd(1.0) + 0.6, rnd(6.28), True])
             if rnd() < dt * (3 + sp * 0.05):
@@ -2127,7 +2228,11 @@ class Loon:
         if self.player and self.under and g.mode == "play":
             m = max_air()
             fr = self.air / m
-            col = 0x6ee7ff if fr > 0.35 else (0xffd15c if fr > 0.18 else 0xff5050)
+            if bless_active("air"):
+                col = 0x74f8ff if int(g.time * 8) % 2 == 0 else 0xffffff
+                fr = 1.0
+            else:
+                col = 0x6ee7ff if fr > 0.35 else (0xffd15c if fr > 0.18 else 0xff5050)
             w = 22
             x0 = int(hx - w / 2)
             y0 = int(hy - 15)
@@ -2182,8 +2287,12 @@ KIND = {
     "laker": (650, 6.2, 34, 52, False, 0, (360, 2000)),
     "muskie": (1200, 7.4, 42, 62, False, 0, (240, 440)),
     "spearl": (4500, 4.8, 0, 0, True, 1.8, None),
+    # Special storybook Rainbow Fish & rare sunken treasures
+    "rainbow": (50, 4.8, 38, 48, False, 0, (TOPB + 6, 196)),
+    "relic": (0, 5.2, 0, 0, True, 1.4, None),
 }
 CARRY = ("trout", "sturgeon", "laker", "muskie")  # bring these up to the surface to eat them
+BIG_FISH = ("smallmouth", "largemouth", "trout", "walleye", "burbot", "sturgeon", "pike", "whitefish", "laker", "muskie")
 DEEPV = (1, 3, 8)                    # shells are worth more the deeper the floor they're on
 MUSKOKA_KINDS = ("smelt", "pike", "whitefish", "laker", "muskie", "spearl")
 # Catch log order: key, display name, swatch color
@@ -2559,10 +2668,13 @@ def update_food():
                     f["x"] = nx
             elif f["kind"] == "snail":
                 f["x"] = clamp(f["x"] + f["dir"] * 1.2 * dt, 8, W - 8)
+            elif f["kind"] == "relic":
+                if rnd() < dt * 2.2:
+                    g.bubbles.append([f["x"] + rnd(6) - 3, f["y"] - 2, 0.7 + rnd(0.5), rnd(6.28), True])
             f["y"] = bed_y(f["x"]) - (2.5 if f["kind"] == "burbot" else 2)
             keep.append(f)
             continue
-        if f["kind"] != "leech" and f["kind"] != "golden" and rnd() < dt * 0.35:
+        if f["kind"] not in ("leech", "golden", "rainbow") and rnd() < dt * 0.35:
             f["hx"] = (1 if rnd() < 0.5 else -1) * k[2] * (0.4 + rnd(0.5))
         f["hy"] += (rnd(2) - 1) * 20 * dt
         f["hy"] = clamp(f["hy"], -10, 10)
@@ -2576,6 +2688,12 @@ def update_food():
                 dvy += (f["y"] - l.py[0]) / (d + 0.1) * push
         if f["kind"] == "golden":
             dvy += math.sin(f["t"] * 3) * 20
+        elif f["kind"] == "rainbow":
+            dvy += math.sin(f["t"] * 2.6) * 16
+            if rnd() < dt * 13:
+                rc = (0xff9ec8, 0xffe47a, 0x8ef8b8, 0x8ad8ff, 0xd8a8ff)[int(g.time * 12 + rnd(5)) % 5]
+                g.sparkles.append([f["x"] - f["dir"] * 6 + rnd(4) - 2, f["y"] + rnd(6) - 3,
+                                   -f["dir"] * (4 + rnd(6)), -4 - rnd(6), rc, 0.75, 0.75])
         top = WATER + 8
         bot = bed_y(f["x"]) - 8
         band = k[6]
@@ -2594,8 +2712,8 @@ def update_food():
         if bed_y(f["x"] + f["dir"] * 12) - 10 < f["y"] and f["y"] > 200 and f["hx"] * f["dir"] > 0:
             f["hx"] = -f["hx"]
             f["vx"] *= 0.3
-        # swim off the edges after a while (golden ones don't hang around); deep fish stay in the deep
-        leave = 14 if f["kind"] == "golden" else (1e9 if deep else 40)
+        # swim off the edges after a while (golden/rainbow don't stay forever); deep fish stay in the deep
+        leave = 14 if f["kind"] == "golden" else (24 if f["kind"] == "rainbow" else (1e9 if deep else 40))
         if deep and (f["x"] < 8 and f["hx"] < 0 or f["x"] > W - 8 and f["hx"] > 0):
             f["hx"] = -f["hx"]
         elif f["life"] > leave:
@@ -2628,6 +2746,8 @@ def check_bites():
         for f in g.food:
             if f["held"] or f["fade"] > 0.3 or f["v"] > diet:
                 continue
+            if f["kind"] in ("rainbow", "relic") and not l.player:
+                continue
             k = KIND[f["kind"]]
             if carrying and (k[5] > 0 or f["kind"] in CARRY):
                 continue
@@ -2638,9 +2758,12 @@ def check_bites():
                 pry_rate = 3.0 if (l.player and lv("shuck") > 0) else 2.0
                 f["pry"] += g.dt * pry_rate  # (it also decays by dt each frame below)
                 if f["pry"] >= k[5]:
-                    if l.player:
-                        sfx("crunch")
-                    eat(f, l)
+                    if f["kind"] == "relic":
+                        collect_relic(f)
+                    else:
+                        if l.player:
+                            sfx("crunch")
+                        eat(f, l)
                 break
             if f["kind"] in CARRY:
                 f["held"] = l
@@ -2671,20 +2794,57 @@ def check_bites():
             f["pry"] = max(0.0, f["pry"] - g.dt)
 
 
+def collect_relic(f):
+    if f in g.food:
+        g.food.remove(f)
+    rk = f.get("relic")
+    if not rk or rk not in RELIC_BY:
+        return
+    r = RELIC_BY[rk]
+    g.relics.add(rk)
+    sfx("golden")
+    sfx("frenzy", 0.75)
+    popup(f["x"], f["y"] - 22, "SUNKEN TREASURE!", 0xffd94a, 2.8)
+    popup(f["x"], f["y"] - 12, r[1] + "!", 0xffffff, 2.8)
+    popup(f["x"], f["y"] - 2, r[2] + " (FOREVER)", 0x7dff8a, 3.0)
+    for i in range(14):
+        ang = i * 6.283 / 14
+        sp = 18 + rnd(26)
+        g.sparkles.append([f["x"], f["y"] - 2, math.cos(ang) * sp, math.sin(ang) * sp - 10,
+                           0xffd94a if i % 2 == 0 else 0xfff6c0, 1.1, 1.1])
+    if rk == "compass":
+        g.loon.air = max_air()
+    save_game()
+
+
 def eat(f, l):
     if f in g.food:
         g.food.remove(f)
+    ek = f["kind"]
     v = f["v"] * mult()
     third = False
-    if f["kind"] in ("minnow", "smelt") and lv("minnow") > 0:
-        g.minnows += 1
-        if g.minnows % 3 == 0:
-            v *= 2
-            third = True
+    if ek in ("minnow", "smelt"):
+        if lv("minnow") > 0:
+            g.minnows += 1
+            if g.minnows % 3 == 0:
+                v *= 2
+                third = True
+        if bless_active("small"):
+            v *= bless_small_mult()
+    if ek in BIG_FISH:
+        if has_relic("lure"):
+            v *= 1.20
+        if bless_active("big"):
+            v *= bless_big_mult()
     shucked = False
-    if l.player and lv("shuck") > 0 and f["kind"] in ("mussel", "pearl", "bpearl", "spearl"):
-        v *= 1.5
-        shucked = True
+    if ek in ("mussel", "pearl", "bpearl", "spearl"):
+        if has_relic("lantern"):
+            v *= 1.25
+        if bless_active("pearls"):
+            v *= 2.0
+        if l.player and lv("shuck") > 0:
+            v *= 1.5
+            shucked = True
     chain_m = 1.0
     if l.player and lv("chain") > 0:
         g.chain += 1
@@ -2693,16 +2853,28 @@ def eat(f, l):
         if g.chain >= 2:
             chain_m = 1.0 + 0.15 * (g.chain - 1)
             v *= chain_m
-    ek = f["kind"]
-    eaten = g.stats["eaten"]
-    eaten[ek] = eaten.get(ek, 0) + 1
+    if ek == "rainbow":
+        g.stats["rainbows"] = g.stats.get("rainbows", 0) + 1
+    else:
+        eaten = g.stats["eaten"]
+        eaten[ek] = eaten.get(ek, 0) + 1
     earn(v)
     col = 0xffffff if l.player else (0xffe0b0 if l.baby else 0xbfe8ff)
     if third:
         col = 0x7dff8a
     elif chain_m > 1.0:
         col = 0xffe14d if g.chain >= 5 else 0x8ef2ff
-    if f["kind"] == "golden":
+    if ek == "rainbow":
+        col = 0xffb8f0
+        sfx("golden")
+        popup(f["x"], f["y"] - 16, "RAINBOW FISH!", 0xffb8f0, 2.2)
+        for i in range(14):
+            ang = i * 6.283 / 14
+            rc = (0xff9ec8, 0xffe47a, 0x8ef8b8, 0x8ad8ff, 0xd8a8ff)[i % 5]
+            g.sparkles.append([f["x"], f["y"], math.cos(ang) * 28, math.sin(ang) * 24 - 8, rc, 0.9, 0.9])
+        if l.player and g.mode == "play" and g.tube is None:
+            start_tube()
+    elif ek == "golden":
         col = 0xffd94a
         sfx("golden")
         popup(f["x"], f["y"] - 16, "GOLDEN PERCH!", 0xffd94a, 1.8)
@@ -2766,6 +2938,55 @@ def draw_fish(x, y, d, ln, ht, body, belly, fin):
         circ(cx, y, max(1.0, r), body)
     circ(x + d * ln * 0.1, y + ht * 0.35, ht * 0.5, belly)
     rect(x + d * ln * 0.38, y - ht * 0.25, 1, 1, 0x101010)
+
+
+def draw_relic_icon(rk, x, y, world=True):
+    # hand-drawn miniature cottagecore sunken treasure (drawn in world or UI space)
+    if world:
+        r_fn, c_fn, l_fn, t_fn = rect, circ, line, tri
+    else:
+        r_fn, c_fn, l_fn, t_fn = _rect, _circ, _line, _tri
+    if rk == "bobber":
+        # vintage red-and-white round fishing bobber
+        c_fn(x, y - 1, 3.6, 0xf4f0e4)
+        c_fn(x, y - 2.3, 3.0, 0xd83a30)
+        r_fn(x - 3, y - 1, 6, 1, 0xb82820)
+        r_fn(x - 1, y - 5.5, 2, 2, 0xd8a840)
+        r_fn(x - 1.5, y - 3.5, 1, 1, 0xffc0b8)
+    elif rk == "spoon":
+        # shiny Kawartha Dairy ice-cream spoon
+        l_fn(x - 4, y + 1, x + 1, y - 2, 0xd8e4ee, 1.5)
+        c_fn(x + 2.5, y - 2.8, 2.4, 0xeef6ff)
+        c_fn(x + 2.2, y - 3.6, 1.5, 0xffa8c8)
+        r_fn(x + 2, y - 4, 1, 1, 0xffffff)
+    elif rk == "lure":
+        # vintage hammered brass fishing lure + red bead
+        c_fn(x - 1, y - 1.5, 3.0, 0xd8a432)
+        c_fn(x + 1.5, y - 2.5, 2.2, 0xffda64)
+        r_fn(x + 1, y - 3, 1.5, 1, 0xfff8c8)
+        c_fn(x - 4, y - 0.5, 1.2, 0xe03a30)
+        l_fn(x - 4, y, x - 6, y + 2, 0x9aa6b4, 1)
+    elif rk == "compass":
+        # antique brass pocket compass with red north needle
+        c_fn(x, y - 1.5, 4.0, 0xc8962e)
+        c_fn(x, y - 1.5, 2.9, 0xf2e8c8)
+        l_fn(x, y - 1.5, x + 1.8, y - 3.2, 0xd83228, 1.2)
+        l_fn(x, y - 1.5, x - 1.5, y + 0.2, 0x2c3440, 1)
+        r_fn(x - 1, y - 6.2, 2, 1.5, 0xe8bc52)
+    elif rk == "lantern":
+        # weathered cottage brass oil lantern with warm ember glow
+        r_fn(x - 3, y - 0.5, 6, 2.5, 0x8a5e28)
+        r_fn(x - 2.5, y - 5.0, 5, 4.5, 0xd8c890)
+        c_fn(x, y - 2.8, 1.6, 0xffc84a)
+        r_fn(x - 3, y - 6.2, 6, 1.5, 0x7a5020)
+        l_fn(x - 2, y - 6, x, y - 8, 0xb88a3c, 1)
+        l_fn(x + 2, y - 6, x, y - 8, 0xb88a3c, 1)
+    elif rk == "paddle":
+        # varnished cedar canoe paddle with classic red dipped tip
+        l_fn(x - 4.5, y - 5.0, x + 1.5, y - 0.5, 0x9e6232, 1.6)
+        t_fn(x + 0.5, y - 1.5, x + 5.5, y + 1.0, x + 2.5, y + 2.2, 0xb8743c)
+        r_fn(x + 3.2, y + 0.2, 2.5, 1.6, 0xc8382c)
+        r_fn(x - 5.5, y - 5.8, 2, 1.2, 0x7a4420)
 
 
 def draw_food(f):
@@ -2960,6 +3181,37 @@ def draw_food(f):
             p = f["pry"] / KIND[k][5]
             rect(x - 5, y + 3, 10, 2, 0x90000000)
             rect(x - 5, y + 3, int(10 * p), 2, 0xffe08a)
+    elif k == "rainbow":
+        # Storybook Rainbow Fish: iridescent pastel bands + signature gleaming silver scale
+        y += math.sin(t * 6) * 0.6
+        pal = (0xff8ec4, 0xffd86a, 0x7ef2b0, 0x78d4ff, 0xc89eff)
+        sh = int(t * 5)
+        tx = x - d * 7.5
+        tri(tx + d * 1, y, tx - d * 5.0, y - 4.2, tx - d * 5.0, y + 4.2, pal[(sh + 3) % 5])
+        tri(x - d * 1, y - 3.6, x + d * 3, y - 3.6, x - d * 2, y - 6.8, pal[(sh + 1) % 5])
+        for i in range(6):
+            tt = i / 5.0
+            cx = x - d * 7.0 + d * 14.0 * tt
+            rr = 4.1 * (0.55 + 0.45 * math.sin(tt * 3.0)) * 0.92
+            circ(cx, y, max(1.2, rr), pal[(i + sh) % 5])
+        circ(x + d * 1.5, y + 1.5, 2.1, 0xf8fcff)
+        # gleaming silver-white storybook scale on flank
+        circ(x - d * 0.5, y - 0.5, 1.5, 0xffffff)
+        if int(t * 8) % 2 == 0:
+            rect(x - d * 0.5 - 2, y - 0.5, 5, 1, 0xffffff)
+            rect(x - d * 0.5, y - 2.5, 1, 5, 0xffffff)
+        rect(x + d * 5.4, y - 1.1, 1, 1, 0x1a1a28)
+    elif k == "relic":
+        # rare sunken cottage treasure half-buried on the lakebed
+        glow = 0.5 + 0.5 * math.sin(t * 3.5)
+        circ(x, y - 2, 6.5 + glow * 2.5, 0x2cffdc74)
+        draw_relic_icon(f.get("relic", "bobber"), x, y, True)
+        if int(t * 5) % 3 == 0:
+            rect(x + math.sin(t * 9) * 4, y - 4 + math.cos(t * 7) * 2, 1, 1, 0xfff8c8)
+        if f["pry"] > 0:
+            p = f["pry"] / KIND[k][5]
+            rect(x - 6, y + 4, 12, 2, 0xa0000000)
+            rect(x - 6, y + 4, int(12 * p), 2, 0xffd94a)
 
 
 # ---------------------------------------------------------------- helpers (other loons)
@@ -3123,7 +3375,9 @@ def ai_target(l, mair, maxy=1e9, diet=1e12):
         best = None
         bs = 1e9
         for f in g.food:
-            if f["held"] or f in claimed or f["x"] < 4 or f["x"] > W - 4 or f["kind"] == "midge":
+            if f["held"] or f in claimed or f["x"] < 4 or f["x"] > W - 4 or f["kind"] in ("midge", "relic"):
+                continue
+            if f["kind"] == "rainbow" and not l.player:
                 continue
             if f["y"] > maxy or f["v"] > diet:
                 continue
@@ -3282,6 +3536,16 @@ def update_fx():
         if p[4] > 0:
             keep.append(p)
     g.pops = keep
+    keep = []
+    for sp in g.sparkles:
+        sp[0] += sp[2] * dt
+        sp[1] += sp[3] * dt
+        sp[2] *= math.exp(-2.5 * dt)
+        sp[3] *= math.exp(-2.0 * dt)
+        sp[5] -= dt
+        if sp[5] > 0:
+            keep.append(sp)
+    g.sparkles = keep[-60:]
 
 
 # ---------------------------------------------------------------- saving
@@ -3297,6 +3561,7 @@ def default_stats():
         "chicks_fed": 0,
         "leaps": 0,
         "gasps": 0,
+        "rainbows": 0,
     }
 
 
@@ -3316,7 +3581,7 @@ def save_game():
     if TEST:
         return
     save({"v": 2, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played, "day": g.day,
-          "lake": g.lake, "stats": g.stats})
+          "lake": g.lake, "relics": sorted(g.relics), "stats": g.stats})
 
 
 def reset_progress():
@@ -3328,6 +3593,7 @@ def reset_progress():
     g.lake = 0
     LAKE.name = LAKES[0]["name"]
     g.minnows = 0  # minnows eaten since MINNOW MUNCH, for every 3rd one
+    g.relics = set()
     g.stats = default_stats()
 
 
@@ -3368,7 +3634,13 @@ def _init():
     g.zs = []
     g.rings = []
     g.pops = []
+    g.sparkles = []
     g.log = []
+    g.tube = None
+    g.bless = None
+    g.bless_t = 0.0
+    g.rainbow_ats = []
+    g.relic_at = -1.0
     g.spawn_t = 0.0
     g.call_left = 0.0
     g.call_cd = 0.0
@@ -3441,6 +3713,7 @@ def start(fresh):
         g.played = g.save.get("time", 0)
         g.day = g.save.get("day", 0)
         g.stats = load_stats(g.save.get("stats"))
+        g.relics = set(rk for rk in g.save.get("relics", []) if rk in RELIC_BY)
         g.lake = picked_lake if lake_unlocked(picked_lake) else 0
     set_lake(g.lake, respawn=True)
     g.loon.air = max_air()
@@ -3558,6 +3831,163 @@ def boat_tick():
         g.boat = None
 
 
+def eligible_relics():
+    d = depth()
+    musk = is_muskoka()
+    out = []
+    for r in RELICS:
+        rk, _, _, _, min_d, musk_only, _ = r
+        if rk in g.relics:
+            continue
+        if d < min_d:
+            continue
+        if musk_only and not musk:
+            continue
+        out.append(r)
+    return out
+
+
+def spawn_relic():
+    elig = eligible_relics()
+    if not elig or count_kind("relic") > 0:
+        return
+    r = elig[int(rnd(len(elig)))]
+    rk, _, _, zone, _, _, _ = r
+    for tries in range(20):
+        x = 22 + rnd(W - 44)
+        b = bed_y(x)
+        if zone == "deep":
+            if b < LAKE.floor - 22:
+                continue
+        elif zone == "mid":
+            if b < SHALLOW + 40 or b > LAKE.floor - 30:
+                continue
+        else:
+            if b > SHALLOW:
+                continue
+        f = new_food("relic", x, b - 2)
+        f["relic"] = rk
+        f["fade"] = 1.0
+        return
+    # fallback anywhere on bed if exact band missed
+    x = 30 + rnd(W - 60)
+    f = new_food("relic", x, bed_y(x) - 2)
+    f["relic"] = rk
+    f["fade"] = 1.0
+
+
+def spawn_rainbow():
+    if count_kind("rainbow") > 0:
+        return
+    spawn_swimmer("rainbow", 1)
+    sfx("golden", 0.55)
+    popup(160, WATER + 18, "A RAINBOW FISH!", 0xffb8f0, 2.2)
+
+
+def rainbow_tick():
+    if not g.rainbow_ats:
+        return
+    keep = []
+    for t in g.rainbow_ats:
+        if g.day_t >= t:
+            spawn_rainbow()
+        else:
+            keep.append(t)
+    g.rainbow_ats = keep
+
+
+def relic_tick():
+    if g.relic_at >= 0 and g.day_t >= g.relic_at:
+        g.relic_at = -1.0
+        spawn_relic()
+
+
+def start_tube():
+    n = len(TUBE_BONUSES)
+    win = int(rnd(n))
+    start_pos = rnd(n)
+    turns = 3
+    delta = (win - (start_pos % n)) % n
+    if delta < 2:
+        delta += n
+    dist = turns * n + delta + (rnd(0.24) - 0.12)
+    g.tube = {
+        "phase": "spin",
+        "t": 0.0,
+        "dur": 2.35,
+        "hold": 1.35,
+        "start": start_pos,
+        "dist": dist,
+        "pos": start_pos,
+        "win": win,
+        "last_tick": int(math.floor(start_pos + 0.5)),
+    }
+
+
+def apply_blessing(key):
+    dur = bless_dur()
+    g.bless = key
+    g.bless_t = dur
+    sfx("frenzy", 0.85)
+    if key == "air":
+        g.loon.air = max_air()
+    elif key == "small":
+        sk = "smelt" if is_muskoka() else "minnow"
+        for _ in range(2):
+            spawn_swimmer(sk, 7)
+    elif key == "big":
+        if is_muskoka():
+            spawn_swimmer("pike", 1)
+            spawn_swimmer("whitefish", 2)
+            if depth() >= 1:
+                spawn_swimmer("muskie", 1)
+        else:
+            spawn_swimmer("trout" if lv("lake") >= 5 else ("smallmouth" if lv("lake") >= 3 else "perch"), 2)
+            if depth() >= 1:
+                spawn_swimmer("walleye", 1)
+    elif key == "pearls":
+        spawn_swimmer("golden", 1)
+        if is_muskoka() and depth() >= 2:
+            spawn_bottom("spearl")
+        elif depth() >= 2:
+            spawn_bottom("bpearl")
+        else:
+            spawn_bottom("pearl")
+    elif key == "flock":
+        g.call_cd = 0.0
+        clear_helpers()
+        g.call_left = max(stay_time(), dur)
+        cnt = max(2, lv("call") + 1)
+        for i in range(cnt):
+            side = 1 if i % 2 == 0 else -1
+            g.helpers.append({"phase": "in", "x": -30 if side > 0 else W + 30, "y": 6 + rnd(14) - i * 2,
+                              "tx": 30 + rnd(W - 60), "f": side, "flap": rnd(6), "loon": None,
+                              "delay": i * 0.45})
+        sfx("tremolo", 0.72)
+
+
+def tube_tick():
+    tb = g.tube
+    if tb is None:
+        return
+    tb["t"] += g.dt
+    if tb["phase"] == "spin":
+        u = clamp(tb["t"] / tb["dur"], 0.0, 1.0)
+        ease = 1.0 - (1.0 - u) ** 3
+        tb["pos"] = tb["start"] + tb["dist"] * ease
+        tick_i = int(math.floor(tb["pos"] + 0.5))
+        if tick_i != tb["last_tick"]:
+            tb["last_tick"] = tick_i
+            sfx("tick", 0.42)
+        if u >= 1.0:
+            tb["phase"] = "hold"
+            tb["t"] = 0.0
+            apply_blessing(TUBE_BONUSES[tb["win"]][0])
+    else:
+        if tb["t"] >= tb["hold"]:
+            g.tube = None
+
+
 def tree_node_at(x, y):
     for k in TREE:
         nx, ny, ps = TREE[k]
@@ -3570,8 +4000,11 @@ START_BTN = (240, 204, 76, 30)
 TREE_LAKE_BTN = (108, 4, 96, 15)
 TREE_STATS_BTN = (208, 4, 46, 15)
 STATS_BACK_BTN = (268, 5, 44, 16)
-STATS_TAB0_BTN = (208, 27, 50, 10)
-STATS_TAB1_BTN = (261, 27, 51, 10)
+STATS_TAB2_0 = (204, 27, 48, 10)
+STATS_TAB2_1 = (255, 27, 56, 10)
+STATS_TAB3_0 = (194, 27, 34, 10)
+STATS_TAB3_1 = (231, 27, 38, 10)
+STATS_TAB3_2 = (272, 27, 40, 10)
 
 
 def in_start_button():
@@ -3614,23 +4047,33 @@ def buy(u):
     save_game()
 
 
+def stats_tabs_for(has_muskoka):
+    if has_muskoka:
+        return ((0, STATS_TAB3_0, "12M"), (1, STATS_TAB3_1, "MUSK"), (2, STATS_TAB3_2, "RELICS"))
+    return ((0, STATS_TAB2_0, "FISH"), (2, STATS_TAB2_1, "RELICS"))
+
+
 def update_stats_tabs(has_muskoka):
-    if not has_muskoka:
-        g.stats_tab = 0
-        return
-    if keyp("left") and g.stats_tab != 0:
-        g.stats_tab = 0
-        sfx("tick")
-    elif keyp("right") and g.stats_tab != 1:
-        g.stats_tab = 1
-        sfx("tick")
+    tabs = stats_tabs_for(has_muskoka)
+    ids = [t[0] for t in tabs]
+    if g.stats_tab not in ids:
+        g.stats_tab = ids[0]
+    idx = ids.index(g.stats_tab)
+    if keyp("left"):
+        nxt = ids[(idx - 1) % len(ids)]
+        if nxt != g.stats_tab:
+            g.stats_tab = nxt
+            sfx("tick")
+    elif keyp("right"):
+        nxt = ids[(idx + 1) % len(ids)]
+        if nxt != g.stats_tab:
+            g.stats_tab = nxt
+            sfx("tick")
     elif mouse_btnp(0):
-        if in_box(STATS_TAB0_BTN) and g.stats_tab != 0:
-            g.stats_tab = 0
-            sfx("tick")
-        elif in_box(STATS_TAB1_BTN) and g.stats_tab != 1:
-            g.stats_tab = 1
-            sfx("tick")
+        for tid, tb, _ in tabs:
+            if in_box(tb) and g.stats_tab != tid:
+                g.stats_tab = tid
+                sfx("tick")
 
 
 def update_tree():
@@ -3755,7 +4198,14 @@ def step():
             clear_helpers()
     else:
         g.played += g.dt
-        g.day_t += g.dt
+        if g.tube is not None:
+            tube_tick()
+        else:
+            g.day_t += g.dt
+            if g.bless_t > 0:
+                g.bless_t = max(0.0, g.bless_t - g.dt)
+                if g.bless_t <= 0:
+                    g.bless = None
         if TEST and TEST[0] == "day":
             g.day_t = TEST[1] * day_len()
         if g.day_t >= day_len():
@@ -3838,6 +4288,8 @@ def step():
         frenzy_tick()
         hatch_tick()
         boat_tick()
+        rainbow_tick()
+        relic_tick()
     g.spawn_t -= g.dt
     if g.spawn_t <= 0:
         g.spawn_t = 0.7
@@ -4454,16 +4906,31 @@ def draw_lake_front():
         a = int(220 * min(1.0, z[3] / 0.8))
         zx = z[0] + math.sin(g.time * 2.5 + z[2]) * 2.5
         text("Z", int(zx), int(z[1]), fade(a, 0xd8ecff), True)
+    for sp in g.sparkles:
+        a = int(245 * clamp(sp[5] / sp[6], 0.0, 1.0))
+        rect(sp[0], sp[1], 1.5, 1.5, fade(a, sp[4]))
 
 
 def draw_glows():
-    # things that shine through the dark of the deep
+    # things that shine through the dark of the deep (plus rare sunken treasures & Rainbow Fish)
     for f in g.food:
-        if f["fade"] > 0.5 or f["y"] < SHALLOW or not on_screen(f["y"], 10):
+        if f["fade"] > 0.5 or not on_screen(f["y"], 14):
             continue
         k = f["kind"]
         x = f["x"]
         y = f["y"]
+        if k == "relic":
+            pulse = 0.5 + 0.5 * math.sin(f["t"] * 3.5)
+            circ(x, y - 3, 7 + pulse * 3, 0x30ffd960)
+            if int(f["t"] * 4) % 3 == 0:
+                rect(x - 2 + math.sin(f["t"] * 7) * 3, y - 5, 5, 1, 0xfff8c8)
+                rect(x + math.sin(f["t"] * 7) * 3, y - 7, 1, 5, 0xfff8c8)
+            continue
+        if k == "rainbow":
+            circ(x, y, 8 + math.sin(f["t"] * 5) * 2, 0x1efff0ff)
+            continue
+        if f["y"] < SHALLOW:
+            continue
         if k == "walleye":
             ex = x + f["dir"] * 5
             circ(ex, y - 0.8, 2.6, 0x38fff0a0)
@@ -4570,6 +5037,17 @@ def draw_hud():
         ui_ctext("IDLE MODE  " + str(idle_pct()) + "% PTS", by, 0x8ef2ff, cx=150)
         ui_ctext("MOVE MOUSE TO PLAY", by + 10, 0xbcd8ee, cx=150, small=True)
         by += 20
+    if g.bless and g.bless_t > 0 and g.tube is None:
+        tb = TUBE_BY[g.bless]
+        blbl = tb[1]
+        if g.bless == "x2":
+            blbl = "POINTS x" + str(bless_x2_mult()).replace(".0", "")
+        elif g.bless == "small":
+            blbl = ("SMELT" if is_muskoka() else "MINNOWS") + " x" + str(bless_small_mult()).replace(".0", "")
+        elif g.bless == "big":
+            blbl = "BIG FISH x" + str(bless_big_mult()).replace(".0", "")
+        ui_ctext(blbl + "  " + str(int(g.bless_t) + 1), by, tb[4], cx=150)
+        by += 12
     if g.frenzy > 0:
         ui_ctext("FRENZY x2  " + str(int(g.frenzy) + 1), by, 0xffe14d, cx=150)
         by += 12
@@ -4578,6 +5056,111 @@ def draw_hud():
         by += 12
     if g.boat_banner > 0:
         ui_ctext("WORM DUMP!", by, 0xffb8a8, cx=150)
+
+
+def draw_tube():
+    # Cottagecore cedar-and-brass 3D spinning prize tube!
+    tb = g.tube
+    if tb is None:
+        return
+    cx = 160
+    cy = 80
+    tw = 148
+    th = 46
+    half_h = th // 2
+    x0 = cx - tw // 2
+    y0 = cy - half_h
+    n = len(TUBE_BONUSES)
+    pos = tb["pos"]
+    hold = tb["phase"] == "hold"
+
+    # soft warm drop shadow behind barrel
+    _rect(x0 - 8, y0 - 1, tw + 20, th + 6, 0x70000000)
+
+    # cozy carved wooden header plaque above the tube
+    px0, py0, pw, ph = cx - 54, y0 - 15, 108, 13
+    _rect(px0 - 1, py0 - 1, pw + 2, ph + 2, 0x422412)
+    _rect(px0, py0, pw, ph, 0x6e4226)
+    _rect(px0 + 1, py0 + 1, pw - 2, ph - 2, 0x56321a)
+    # tiny cottagecore leaf & flower accents at plaque corners
+    for lx in (px0 + 4, px0 + pw - 6):
+        _rect(lx, py0 + 5, 2, 2, 0x6cc068)
+        _rect(lx + 1, py0 + 4, 2, 2, 0xffa8c8)
+    ui_ctext("RAINBOW BLESSING", py0 + 4, 0xf8ebd0, cx=cx, small=True, shadow=False)
+
+    # 3D cylindrical drum strips (foreshortened staves wrapped around the rolling tube)
+    for dy in range(-half_h, half_h, 2):
+        ny = clamp((dy + 1) / float(half_h), -0.99, 0.99)
+        theta = math.asin(ny)
+        s = pos + theta * 0.92
+        idx = int(math.floor(s + 0.5)) % n
+        frac = (s + 0.5) - math.floor(s + 0.5)
+        shade = 0.30 + 0.70 * math.cos(theta)
+        base_c = TUBE_BONUSES[idx][3]
+        if frac < 0.065 or frac > 0.935:
+            col = 0x2c1a0e  # carved wood seam between painted staves
+        else:
+            col = lerp_col(0x1e120a, base_c, shade)
+            if -0.45 < theta < -0.18:
+                col = lerp_col(col, 0xfff6e0, 0.14)  # warm wooden sheen highlight
+        _rect(x0, cy + dy, tw, 2, col)
+
+    # scrolling stave labels curving over the cylinder
+    c_idx = int(math.floor(pos + 0.5))
+    for off in (-1, 0, 1):
+        si = c_idx + off
+        dtheta = (si - pos) / 0.92
+        if abs(dtheta) > 1.28:
+            continue
+        ly = int(cy + math.sin(dtheta) * half_h) - 3
+        b = TUBE_BONUSES[si % n]
+        lbl = b[1]
+        if b[0] == "x2":
+            lbl = "POINTS x" + str(bless_x2_mult()).replace(".0", "")
+        elif b[0] == "small":
+            lbl = ("SMELT" if is_muskoka() else "MINNOWS") + " x" + str(bless_small_mult()).replace(".0", "")
+        elif b[0] == "big":
+            lbl = "BIG FISH x" + str(bless_big_mult()).replace(".0", "")
+        lit = math.cos(dtheta)
+        tcol = b[4] if (hold and off == 0) else lerp_col(0x3a2618, 0xfff8e6, lit)
+        ui_ctext(lbl, ly, tcol, cx=cx, small=True, shadow=(off == 0))
+
+    # winning center glow band when landed
+    if hold:
+        pulse = 0x38 if int(g.time * 10) % 2 == 0 else 0x20
+        _rect(x0, cy - 8, tw, 16, (pulse << 24) | 0xfff4b0)
+        _rect(x0, cy - 8, tw, 1, 0xffe484)
+        _rect(x0, cy + 8, tw, 1, 0xffe484)
+
+    # turned cedar wood end-caps + gleaming brass ferrules
+    for side in (-1, 1):
+        ex = (x0 - 8) if side < 0 else (x0 + tw)
+        bx = (x0 - 2) if side < 0 else (x0 + tw - 1)
+        for dy in range(-half_h - 1, half_h + 1, 2):
+            ny = clamp((dy + 1) / float(half_h + 1), -0.99, 0.99)
+            sh = 0.28 + 0.72 * math.cos(math.asin(ny))
+            _rect(ex, cy + dy, 8, 2, lerp_col(0x281408, 0x9c6438, sh))
+            _rect(bx, cy + dy, 3, 2, lerp_col(0x4a3410, 0xe8bc52, sh))
+        # brass rivets on end-caps
+        _rect(ex + 3, cy - 10, 2, 2, 0xffe896)
+        _rect(ex + 3, cy + 8, 2, 2, 0xc89834)
+    # top & bottom carved wood rim edges
+    _rect(x0 - 8, y0 - 2, tw + 16, 2, 0x3a2010)
+    _rect(x0 - 8, y0 + th, tw + 16, 2, 0x2a160a)
+
+    # brass pointer arrows at center left & right
+    _tri(x0 - 11, cy - 5, x0 - 11, cy + 5, x0 - 2, cy, 0xffe078)
+    _tri(x0 + tw + 11, cy - 5, x0 + tw + 11, cy + 5, x0 + tw + 2, cy, 0xffe078)
+
+    # celebration ribbon below once the tube lands
+    if hold:
+        b = TUBE_BONUSES[tb["win"]]
+        rw = 166
+        rx = cx - rw // 2
+        ry = y0 + th + 5
+        _rect(rx - 1, ry - 1, rw + 2, 16, 0x422412)
+        _rect(rx, ry, rw, 14, 0x5c361c)
+        ui_ctext(b[2], ry + 4, b[4], cx=cx, small=True, shadow=False)
 
 
 def draw_tree():
@@ -4656,7 +5239,14 @@ def draw_tree():
         if need:
             text(need, 9, 218, 0x9f8fa0, True)
         else:
-            desc = lake_next_desc() if u[0] == "lake" else (idle_desc() if u[0] == "idle" else u[2])
+            if u[0] == "lake":
+                desc = lake_next_desc()
+            elif u[0] == "idle":
+                desc = idle_desc()
+            elif u[0] == "scales":
+                desc = scales_desc()
+            else:
+                desc = u[2]
             text(desc, 9, 218, 0xbcd0e0, True)
         if level >= u[5]:
             s, col = ("OWNED" if once else "MAXED"), 0xffd94a
@@ -4695,17 +5285,19 @@ def stats_view_data():
         total = g.save.get("total", 0)
         lvs = g.save.get("lv", {})
         st = load_stats(g.save.get("stats"))
+        rels = set(rk for rk in g.save.get("relics", []) if rk in RELIC_BY)
     else:
         played = g.played
         day = g.day
         total = g.total
         lvs = g.lv
         st = g.stats
-    return played, day, total, lvs, st
+        rels = g.relics
+    return played, day, total, lvs, st, rels
 
 
 def draw_stats():
-    played, day, total, lvs, st = stats_view_data()
+    played, day, total, lvs, st, rels = stats_view_data()
     eaten = st["eaten"]
     has_muskoka = lake_unlocked(1, lvs)
     pool = ALL_SPECIES if has_muskoka else SPECIES
@@ -4747,6 +5339,8 @@ def draw_stats():
         ("BEST DAY", fmt(st["best_day"]), 0xffe896),
         ("TOTAL EATEN", fmt(total_eaten), 0x7dff8a),
         ("SPECIES", str(found) + " / " + str(len(pool)), 0x8ef2ff),
+        ("TREASURES", str(len(rels)) + " / " + str(len(RELICS)), 0xffd94a),
+        ("RAINBOW FISH", fmt(st.get("rainbows", 0)), 0xffb8f0),
         ("LAKES", str(lakes_unlocked) + " / " + str(lakes_total), 0x8ef2ff),
         ("UPGRADES", str(upg_owned) + " / " + str(upg_max), 0xbcd0e0),
         ("DEEPEST DIVE", str(st["deepest"]) + " M", 0x9fd8ff),
@@ -4757,28 +5351,26 @@ def draw_stats():
         ("OUT OF AIR", fmt(st["gasps"]), 0xff9a8a),
     )
     for i in range(len(rows)):
-        ry = 43 + i * 13
+        ry = 42 + i * 12
         if i % 2 == 0:
-            rect(8, ry - 2, 130, 11, 0x16ffffff)
+            rect(8, ry - 2, 130, 10, 0x16ffffff)
         lbl, val, vcol = rows[i]
         text(lbl, 11, ry, 0x9fb8cc, True)
         text(val, 135 - len(val) * 4, ry, vcol, True)
 
-    # Right card: Catch Log (tabbed once Lake Muskoka is unlocked)
+    # Right card: Catch Log & Sunken Treasures tabs
     rect(146, 26, 168, 208, 0xc80f2036)
     rect(146, 26, 168, 12, 0xff1c3654)
-    text("CATCH LOG", 151, 29, 0xffd94a, True)
-    tab = g.stats_tab if has_muskoka else 0
-    if has_muskoka:
-        for ti, tb, tlbl in ((0, STATS_TAB0_BTN, "12 MILE"), (1, STATS_TAB1_BTN, "MUSKOKA")):
-            tx, ty, tw, th = tb
-            act = tab == ti
-            hov = in_box(tb)
-            rect(tx, ty, tw, th, 0xffd94a if act else (0x2e587e if hov else 0x142840))
-            ui_ctext(tlbl, ty + 2, 0x102030 if act else 0xbcd4e8, cx=tx + tw // 2, small=True, shadow=False)
-    else:
-        fs = str(found) + " / " + str(len(SPECIES))
-        text(fs, 309 - len(fs) * 4, 29, 0x9fc3e0, True)
+    text("LOG", 151, 29, 0xffd94a, True)
+    tabs = stats_tabs_for(has_muskoka)
+    ids = [t[0] for t in tabs]
+    tab = g.stats_tab if g.stats_tab in ids else 0
+    for ti, tb, tlbl in tabs:
+        tx, ty, tw, th = tb
+        act = tab == ti
+        hov = in_box(tb)
+        rect(tx, ty, tw, th, 0xffd94a if act else (0x2e587e if hov else 0x142840))
+        ui_ctext(tlbl, ty + 2, 0x102030 if act else 0xbcd4e8, cx=tx + tw // 2, small=True, shadow=False)
     if tab == 0:
         for i in range(len(SPECIES)):
             k, name, sw = SPECIES[i]
@@ -4796,7 +5388,7 @@ def draw_stats():
                 rect(151, ry + 1, 4, 4, 0x26384e)
                 text("???", 159, ry, 0x4e647c, True)
                 text("-", 305, ry, 0x4e647c, True)
-    else:
+    elif tab == 1:
         m_found = 0
         m_total = 0
         for k, _, _, _ in MUSKOKA_SPECIES:
@@ -4829,6 +5421,27 @@ def draw_stats():
         ts = fmt(m_total)
         text(ts, 309 - len(ts) * 4, 210, 0x7dff8a, True)
         text("SHARED FISH ALSO WORTH 2x-3x!", 152, 220, 0x7ceeff, True)
+    else:
+        text("SUNKEN TREASURES", 151, 44, 0xffd94a, True)
+        rfs = str(len(rels)) + " / " + str(len(RELICS))
+        text(rfs, 309 - len(rfs) * 4, 44, 0xffe896, True)
+        for i in range(len(RELICS)):
+            rk, name, bonus, _, _, _, loc = RELICS[i]
+            got = rk in rels
+            ry = 58 + i * 24
+            rect(148, ry - 3, 164, 21, 0x22ffd94a if got else (0x16ffffff if i % 2 == 0 else 0x0cffffff))
+            if got:
+                draw_relic_icon(rk, 158, ry + 9, False)
+                text(name, 170, ry, 0xffe896, True)
+                text(bonus, 170, ry + 9, 0x7dff8a, True)
+            else:
+                circ(158, ry + 7, 4, 0x223248)
+                text("?", 156, ry + 4, 0x4e647c, True)
+                text("???", 170, ry, 0x4e647c, True)
+                text("RARE IN " + loc, 170, ry + 9, 0x3e546c, True)
+        rect(148, 206, 164, 24, 0x18000000)
+        text("RARE LAKEBED FINDS.", 152, 210, 0x9fb8cc, True)
+        text("PASSIVES STAY ACTIVE FOREVER!", 152, 220, 0xffe896, True)
 
 
 def draw_title():
@@ -5014,6 +5627,7 @@ def _draw():
     if g.mode == "dusk":
         return
     draw_hud()
+    draw_tube()
     # where the head is headed
     if not g.idle:
         circ(g.mx, g.my, 2.5, 0x80ffffff)
