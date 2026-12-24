@@ -197,8 +197,14 @@ def smooth(t):
     return t * t * (3 - 2 * t)
 
 
-def depth():
-    return lv("drop") + lv("hole")
+def depth(lake_idx=None, lvs=None):
+    if lake_idx is None:
+        lake_idx = g.lake
+    if lvs is None:
+        lvs = g.lv
+    if lake_idx == 1:
+        return lvs.get("musk_drop", 0) + lvs.get("musk_hole", 0)
+    return lvs.get("drop", 0) + lvs.get("hole", 0)
 
 
 def build_lake():
@@ -208,27 +214,26 @@ def build_lake():
     for i in range(W // BED_STEP + 2):
         x = i * BED_STEP
         if musk:
-            # Canadian Shield: steeper rocky granite ledges near shore, wider deep cold trench
+            # Canadian Shield: rolling granite floor spanning the full width at every depth
             h = 212 + 8 * math.sin(x * 0.029 + 0.5) + 6 * math.sin(x * 0.071 + 1.8) + 2.5 * math.sin(x * 0.17)
-            edge = min(x, W - x)
-            if edge < 46:
-                h -= (46 - edge) * 0.52
+            if d == 0:
+                edge = min(x, W - x)
+                if edge < 36:
+                    h -= (36 - edge) * 0.32
             if d >= 1:
-                h += (228 + 8 * math.sin(x * 0.08 + 0.7)) * smooth((x - 42) / 34) * smooth((W - 42 - x) / 34)
+                h += 228 + 8 * math.sin(x * 0.055 + 0.7) + 4 * math.sin(x * 0.12)
             if d >= 2:
-                h += (232 + 7 * math.sin(x * 0.11 + 2.1)) * smooth((x - 84) / 26) * smooth((W - 84 - x) / 26)
+                h += 232 + 7 * math.sin(x * 0.065 + 2.1) + 4 * math.sin(x * 0.14 + 0.6)
         else:
             h = 208 + 9 * math.sin(x * 0.021 + 1.3) + 5 * math.sin(x * 0.057 + 0.4) + 2 * math.sin(x * 0.19)
-            # shallower near both shores
-            edge = min(x, W - x)
-            if edge < 50:
-                h -= (50 - edge) * 0.35
+            if d == 0:
+                edge = min(x, W - x)
+                if edge < 36:
+                    h -= (36 - edge) * 0.28
             if d >= 1:
-                # the drop-off: the middle of the lake falls away into a basin
-                h += (215 + 6 * math.sin(x * 0.09)) * smooth((x - 52) / 40) * smooth((W - 52 - x) / 40)
+                h += 215 + 6 * math.sin(x * 0.05 + 0.4) + 3.5 * math.sin(x * 0.11)
             if d >= 2:
-                # the deep hole: a pit in the middle of the basin
-                h += (200 + 5 * math.sin(x * 0.13 + 1)) * smooth((x - 102) / 24) * smooth((W - 102 - x) / 24)
+                h += 200 + 6 * math.sin(x * 0.06 + 1.2) + 3.5 * math.sin(x * 0.13 + 0.8)
         BED.append(h)
     LAKE.floor = max(BED)
     LAKE.h = H if d == 0 else int(LAKE.floor) + 26
@@ -244,8 +249,8 @@ def build_lake():
             if bed_y(x) < SHALLOW:
                 REEDS.append((x, 28 + 26 * abs(math.sin(i * 1.9)), i * 0.9, 0x4fbf5a if i % 3 else 0x2f9a48))
     WEEDS.clear()
-    for i in range(14):
-        x = 60 + i * 15 + 5 * math.sin(i * 3.3)
+    for i in range(18):
+        x = 12 + i * 17 + 5 * math.sin(i * 3.3)
         if bed_y(x) > SHALLOW + 40:
             if musk:
                 WEEDS.append((x, 18 + 30 * abs(math.sin(i * 2.1)), i * 1.3, 0x1a4c56 if i % 2 else 0x123846))
@@ -253,28 +258,22 @@ def build_lake():
                 WEEDS.append((x, 20 + 34 * abs(math.sin(i * 2.1)), i * 1.3, 0x245c4a if i % 2 else 0x1c4a44))
     ROCKS.clear()
     if musk:
-        for i in range(13):
-            x = 14 + i * 24 + 8 * math.sin(i * 2.9)
-            if abs(bed_y(x + 5) - bed_y(x - 5)) > 11:
-                continue
-            ROCKS.append((x, 5 + 4 * abs(math.sin(i * 1.4)), 0x9c8b86 if i % 3 == 0 else (0x7a747c if i % 3 == 1 else 0x626876)))
-        if d >= 1:
-            for i in range(9):
-                x = 48 + i * 28 + 6 * math.sin(i * 2.2)
-                if abs(bed_y(x + 5) - bed_y(x - 5)) > 10:
-                    continue
+        if d == 0:
+            for i in range(13):
+                x = 14 + i * 24 + 8 * math.sin(i * 2.9)
+                ROCKS.append((x, 5 + 4 * abs(math.sin(i * 1.4)), 0x9c8b86 if i % 3 == 0 else (0x7a747c if i % 3 == 1 else 0x626876)))
+        else:
+            for i in range(12):
+                x = 14 + i * 26 + 6 * math.sin(i * 2.2)
                 ROCKS.append((x, 6 + 3.5 * abs(math.sin(i * 1.7)), 0x4e5666 if i % 2 else 0x3e4656))
     else:
-        for i in range(9):
-            x = 20 + i * 36 + 10 * math.sin(i * 3.1)
-            if abs(bed_y(x + 5) - bed_y(x - 5)) > 8:
-                continue  # not on the steep walls
-            ROCKS.append((x, 4 + 3 * abs(math.sin(i * 1.3)), 0x7f8796 if i % 2 else 0x9aa0ad))
-        if d >= 1:
-            for i in range(7):
-                x = 60 + i * 34 + 6 * math.sin(i * 2.2)
-                if abs(bed_y(x + 5) - bed_y(x - 5)) > 8:
-                    continue
+        if d == 0:
+            for i in range(9):
+                x = 20 + i * 36 + 10 * math.sin(i * 3.1)
+                ROCKS.append((x, 4 + 3 * abs(math.sin(i * 1.3)), 0x7f8796 if i % 2 else 0x9aa0ad))
+        else:
+            for i in range(10):
+                x = 16 + i * 30 + 6 * math.sin(i * 2.2)
                 ROCKS.append((x, 5 + 3 * abs(math.sin(i * 1.7)), 0x4c5464 if i % 2 else 0x5c6474))
     LILIES.clear()
     if musk:
@@ -376,7 +375,7 @@ def day_p():
     # how far through the day it is, 0..1 (the title shows a sunny afternoon, the tree screen night)
     if g.mode == "title":
         return 0.35
-    if g.mode == "tree":
+    if g.mode in ("tree", "travel"):
         return 1.0
     if g.mode == "dusk":
         return lerp(g.end_p, 1.0, smooth(g.fade))
@@ -468,6 +467,7 @@ def start_day():
     g.loon.rest = False
     g.loon.goal = None
     g.tube = None
+    g.travel = None
     g.bless = None
     g.bless_t = 0.0
     # schedule Storybook Rainbow Fish appearances for the day
@@ -510,6 +510,7 @@ def end_day():
     g.idle_t = 0.0
     g.auto_cd = 3.5 if g.auto_day else 0.0
     g.tube = None
+    g.travel = None
     g.bless = None
     g.bless_t = 0.0
     g.rainbow_ats = []
@@ -563,12 +564,28 @@ UPG = [
 ]
 
 
+MUSKOKA_DEPTH_COST = {"drop": 1500000, "hole": 5000000}
+
+
 def lv(k):
     return g.lv.get(k, 0)
 
 
+def upg_key(k):
+    if is_muskoka() and k in ("drop", "hole"):
+        return "musk_" + k
+    return k
+
+
+def upg_lv(k):
+    return lv(upg_key(k))
+
+
 def upg_cost(u):
-    return int(u[3] * (u[4] ** lv(u[0])))
+    k = u[0]
+    if is_muskoka() and k in MUSKOKA_DEPTH_COST:
+        return MUSKOKA_DEPTH_COST[k]
+    return int(u[3] * (u[4] ** upg_lv(k)))
 
 
 # The upgrade tree: where each upgrade sits on the tree screen and what it hangs off.
@@ -611,11 +628,15 @@ for _u in UPG:
 
 
 def owned(k):
-    return k == "root" or lv(k) > 0
+    return k == "root" or upg_lv(k) > 0
 
 
 def upg_need(u):
     # why an upgrade can't be bought yet (None = it can)
+    if upg_lv(u[0]) > 0:
+        return None
+    if u[0] == "feast" and (lv("drop") > 0 or lv("musk_drop") > 0):
+        return None
     parents = TREE[u[0]][2]
     for k in parents:
         if owned(k):
@@ -775,7 +796,15 @@ def bite():
 
 
 def food_max():
-    return 10 + 3 * lv("lake") + 9 * depth() + (5 if is_muskoka() else 0)
+    return 10 + 3 * lv("lake") + 9 * depth() + (5 if is_muskoka() else 0) + 5 * len(g.babies) + 2 * len(g.helpers)
+
+
+def spawn_interval():
+    flock = 1.0 + 0.45 * len(g.babies) + 0.25 * len(g.helpers)
+    iv = 0.65 / flock
+    if len(g.food) < food_max() * 0.55:
+        iv *= 0.48
+    return clamp(iv, 0.10, 0.65)
 
 
 IDLE_DELAY = 10.0
@@ -962,6 +991,7 @@ class Loon:
         self.wait_t = 0.0
         self.fed_t = 0.0
         self.feed_cd = 0.0
+        self.forage_cd = 0.0
         self.ride_fed_t = 0.0
         self.hop_x = 0.0
         self.hop_y = 0.0
@@ -2348,14 +2378,20 @@ class Loon:
 
 def draw_flier(x, y, f, flap, s):
     # a loon in the air: long and low, wings beating
+    wy = math.sin(flap) * 10 * s
+    # far wing (behind body)
+    tri(x - f * 2 * s, y - 1.5 * s, x + f * 3 * s, y - 1.5 * s, x + f * 0.5 * s, y - 1.5 * s - wy * 0.85, 0x141820)
     for i in range(5):
         circ(x - f * (i * 3.5 - 4) * s, y + abs(i - 2) * 0.3, (5.2 - abs(i - 1.5) * 0.9) * s, BLACK)
     circ(x - f * 1 * s, y + 1.6 * s, 3.3 * s, WHITE)
+    # subtle white back checkers & neck collar so the loon stands out against dark night skies
+    circ(x - f * 2.5 * s, y - 1.5 * s, 1.1 * s, 0xd8e2ec)
+    circ(x + f * 0.5 * s, y - 1.6 * s, 1.0 * s, 0xd8e2ec)
     line(x + f * 4 * s, y, x + f * 10 * s, y - 1, BLACK, 4 * s)
+    line(x + f * 6.5 * s, y - 1.6 * s, x + f * 8.0 * s, y + 0.6 * s, 0xe8eff5, max(1, int(1.2 * s)))
     circ(x + f * 11 * s, y - 1, 3.4 * s, 0x111b16)
     tri(x + f * 13 * s, y - 2.4 * s, x + f * 13 * s, y + 0.4 * s, x + f * 18 * s, y - 0.6 * s, 0x30353c)
     circ(x + f * 12 * s, y - 2, 0.9 * s, 0xe8282c)
-    wy = math.sin(flap) * 10 * s
     tri(x - f * 3 * s, y - 1, x + f * 4 * s, y - 1, x - f * 1 * s, y - 1 - wy, 0x1d2228)
     tri(x - f * 9 * s, y, x - f * 14 * s, y + 1.5 * s, x - f * 13 * s, y - 1.5 * s, 0x2b2f36)
 
@@ -2493,19 +2529,16 @@ def spawn_swimmer(kind, n=1):
 
 
 def spawn_bottom(kind):
-    # shells and pearls lie on the deepest floor; snails + crayfish stay in the shallows;
-    # burbot hide on the floor of the drop-off
+    # bottom dwellers spread across the full width of the lakebed
     for tries in range(10):
         x = 14 + rnd(W - 28)
         b = bed_y(x)
         if kind in ("mussel", "pearl", "bpearl", "spearl"):
-            if b < LAKE.floor - 18:
+            if b < LAKE.floor - 32:
                 continue
         elif kind == "burbot":
-            if b < SHALLOW + 150:
+            if b < SHALLOW + 140:
                 continue
-        elif b > SHALLOW:
-            continue
         ok = True
         for f in g.food:
             if KIND[f["kind"]][4] and abs(f["x"] - x) < 12:
@@ -2561,6 +2594,13 @@ def count_kind(k):
 CAP = {"snail": 4, "crayfish": 4, "mussel": 4, "smallmouth": 3, "largemouth": 2, "trout": 2,
        "burbot": 3, "cisco": 12, "walleye": 3, "sturgeon": 1,
        "smelt": 14, "pike": 3, "whitefish": 6, "laker": 2, "muskie": 1}
+
+
+def species_cap(k):
+    base = CAP.get(k, 99)
+    if base >= 99 or k in ("sturgeon", "muskie"):
+        return base
+    return base + len(g.babies)
 
 # Species unlocked as you level up HEALTHY LAKE (level -> label, kinds to spawn right away)
 LAKE_UNLOCKS = {
@@ -2634,13 +2674,21 @@ def spawn_something():
     tot = 0
     for k, w in table:
         tot += w
-    r = rnd(tot)
-    for k, w in table:
-        r -= w
-        if r < 0:
+    picked = None
+    for tries in range(5):
+        r = rnd(tot)
+        k = table[0][0]
+        for tk, w in table:
+            r -= w
+            if r < 0:
+                k = tk
+                break
+        if count_kind(k) < species_cap(k):
+            picked = k
             break
-    if count_kind(k) >= CAP.get(k, 99):
+    if picked is None:
         return
+    k = picked
     if KIND[k][4]:
         spawn_bottom(k)
     elif k == "minnow":
@@ -2856,6 +2904,8 @@ def check_bites():
                 continue
             if f["kind"] in ("rainbow", "relic") and not l.player:
                 continue
+            if not l.player and not g.idle and f["kind"] in ("golden", "pearl", "bpearl", "spearl"):
+                continue
             k = KIND[f["kind"]]
             if carrying and (k[5] > 0 or f["kind"] in CARRY):
                 continue
@@ -3017,6 +3067,9 @@ def eat(f, l):
     if f["y"] >= WATER:
         for i in range(5 if shucked else 3):
             g.bubbles.append([f["x"] + rnd(4) - 2, f["y"], rnd(1) + 0.5, rnd(6.28)])
+    if l.baby and g.mode == "play":
+        l.forage_cd = 0.45 if l.zoom > 0 else (1.1 + rnd(0.5))
+        l.goal = None
     if l.player and g.mode == "play" and lv("ride") > 0:
         if l.rider is not None and l.rider.ride == "ride":
             feed_chick(l.rider, v * 0.5, riding=True)
@@ -3419,6 +3472,7 @@ def update_babies():
         b.wait_t = max(0.0, b.wait_t - g.dt)
         b.fed_t = max(0.0, b.fed_t - g.dt)
         b.feed_cd = max(0.0, b.feed_cd - g.dt)
+        b.forage_cd = max(0.0, b.forage_cd - g.dt)
         if g.mode == "tree" and (b.ride is not None or b.idle_act is not None or (not b.under and abs(b.cy - (WATER + 1)) < 7)):
             b.update_ride(g.loon)
         elif g.mode == "title" and (b.idle_act is not None or (not b.under and abs(b.cy - (WATER + 1)) < 7)):
@@ -3436,6 +3490,10 @@ def update_babies():
             bdiet = baby_diet(1 if b.zoom > 0 else 0)
             if g.mode == "play" and b.wait_t > 0 and g.loon.under and b.zoom <= 0:
                 tx = clamp(g.loon.cx + (b.idx - 0.5) * 14, 24, W - 24)
+                ty = WATER - 8
+            elif g.mode == "play" and b.forage_cd > 0 and b.carry is None:
+                p = g.loon
+                tx = clamp(p.px[0] - p.face * (18 + b.idx * 12), 20, W - 20)
                 ty = WATER - 8
             else:
                 tx, ty = ai_target(b, ma, bmy, bdiet)
@@ -3488,6 +3546,13 @@ def ai_target(l, mair, maxy=1e9, diet=1e12):
                 continue
             if f["kind"] == "rainbow" and not l.player:
                 continue
+            if not l.player and not g.idle:
+                if f["kind"] in ("golden", "pearl", "bpearl", "spearl"):
+                    continue
+                if hypot(f["x"] - g.loon.px[0], f["y"] - g.loon.py[0]) < 56:
+                    continue
+                if hypot(f["x"] - g.mx, f["y"] - (g.my + g.cy)) < 46:
+                    continue
             if f["y"] > maxy or f["v"] > diet:
                 continue
             sc = hypot(f["x"] - hx, f["y"] - hy) - min(f["v"], 60) * 3
@@ -3704,12 +3769,25 @@ def load_meta(raw):
     return out
 
 
+def copy_dict(d):
+    out = {}
+    for k in d:
+        out[k] = d[k]
+    return out
+
+
+def make_save_dict():
+    return {"v": 2, "points": g.points, "total": g.total, "lv": copy_dict(g.lv), "time": g.played, "day": g.day,
+            "lake": g.lake, "relics": list(g.relics), "stats": g.stats, "auto_day": g.auto_day,
+            "gfeathers": g.gfeathers, "seasons": g.seasons, "meta": copy_dict(g.meta)}
+
+
 def save_game():
     if TEST:
         return
-    save({"v": 2, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played, "day": g.day,
-          "lake": g.lake, "relics": list(g.relics), "stats": g.stats, "auto_day": g.auto_day,
-          "gfeathers": g.gfeathers, "seasons": g.seasons, "meta": g.meta})
+    data = make_save_dict()
+    g.save = data
+    save(data)
 
 
 def reset_progress():
@@ -3734,7 +3812,9 @@ def reset_progress():
 
 
 def _quit():
-    if g.mode in ("play", "dusk", "tree"):
+    if g.mode == "travel" and g.travel is not None and not g.travel["swapped"]:
+        g.lake = g.travel["dest"]
+    if g.mode in ("play", "dusk", "tree", "travel"):
         save_game()
 
 
@@ -3773,6 +3853,8 @@ def _init():
     g.sparkles = []
     g.log = []
     g.tube = None
+    g.travel = None
+    g.played_lake = False
     g.bless = None
     g.bless_t = 0.0
     g.rainbow_ats = []
@@ -3838,14 +3920,19 @@ def _init():
             start_day()
 
 
-def start(fresh):
-    picked_lake = g.lake
+def start(fresh, dest_lake=None):
     if fresh:
         reset_progress()
-    elif g.save:
+        set_lake(0, respawn=True)
+        g.loon.air = max_air()
+        g.played_lake = True
+        start_day()
+        return
+    cur_lake = g.lake
+    if g.save:
         g.points = g.save.get("points", 0)
         g.total = g.save.get("total", 0)
-        g.lv = {k: v for k, v in g.save.get("lv", {}).items()}
+        g.lv = copy_dict(g.save.get("lv", {}))
         g.played = g.save.get("time", 0)
         g.day = g.save.get("day", 0)
         g.stats = load_stats(g.save.get("stats"))
@@ -3855,16 +3942,35 @@ def start(fresh):
         g.seasons = int(g.save.get("seasons", 0))
         g.meta = load_meta(g.save.get("meta"))
         apply_meta_starts()
-        g.lake = picked_lake if lake_unlocked(picked_lake) else 0
-    set_lake(g.lake, respawn=True)
+        sv_lk = int(g.save.get("lake", 0))
+        cur_lake = sv_lk if lake_unlocked(sv_lk) else 0
+    dest = cur_lake if dest_lake is None else (dest_lake if lake_unlocked(dest_lake) else 0)
+    was_playing = g.played_lake
+    g.played_lake = True
+    if not was_playing and not TEST:
+        set_lake(dest, respawn=True)
+        g.loon.air = max_air()
+        g.day_pts = -1.0
+        update_babies()
+        save_game()
+        start_travel(dest, arrive_only=True)
+        return
+    if was_playing and dest != cur_lake and not TEST:
+        set_lake(cur_lake, respawn=True)
+        g.day_pts = -1.0
+        place_loon(g.loon, clamp(g.loon.cx, 64, W - 64), 1 if g.loon.cx < W * 0.65 else -1)
+        update_babies()
+        for i in range(len(g.babies)):
+            place_loon(g.babies[i], clamp(g.loon.cx - g.loon.face * (18 + i * 12), 28, W - 28), g.loon.face)
+        start_travel(dest, arrive_only=False)
+        return
+    set_lake(dest, respawn=True)
     g.loon.air = max_air()
-    if fresh:
-        start_day()
-    else:
-        g.mode = "tree"
-        g.day_pts = -1.0  # no "day N is over" summary: we're just back
-        g.loon.reset_idle()
-        sfx("buy")
+    g.mode = "tree"
+    g.day_pts = -1.0  # no "day N is over" summary: we're just back
+    g.loon.reset_idle()
+    save_game()
+    sfx("buy")
 
 
 def frenzy_tick():
@@ -3886,7 +3992,10 @@ def frenzy_tick():
         if is_muskoka():
             for i in range(2):
                 spawn_swimmer("smelt", 8)
-            spawn_swimmer("whitefish", 3)
+            if depth() >= 1:
+                spawn_swimmer("whitefish", 3)
+            else:
+                spawn_swimmer("smallmouth", 2)
             spawn_swimmer("pike", 1)
         else:
             for i in range(2):
@@ -3993,24 +4102,19 @@ def spawn_relic():
     if not elig or count_kind("relic") > 0:
         return
     r = elig[int(rnd(len(elig)))]
-    rk, _, _, zone, _, _, _ = r
-    for tries in range(20):
-        x = 22 + rnd(W - 44)
+    rk = r[0]
+    for tries in range(12):
+        x = 18 + rnd(W - 36)
         b = bed_y(x)
-        if zone == "deep":
-            if b < LAKE.floor - 22:
-                continue
-        elif zone == "mid":
-            if b < SHALLOW + 40 or b > LAKE.floor - 30:
-                continue
-        else:
-            if b > SHALLOW:
-                continue
-        f = new_food("relic", x, b - 2)
-        f["relic"] = rk
-        f["fade"] = 1.0
-        return
-    # fallback anywhere on bed if exact band missed
+        ok = True
+        for f in g.food:
+            if KIND[f["kind"]][4] and abs(f["x"] - x) < 12:
+                ok = False
+        if ok:
+            f = new_food("relic", x, b - 2)
+            f["relic"] = rk
+            f["fade"] = 1.0
+            return
     x = 30 + rnd(W - 60)
     f = new_food("relic", x, bed_y(x) - 2)
     f["relic"] = rk
@@ -4140,8 +4244,8 @@ def tree_node_at(x, y):
 START_BTN = (240, 204, 76, 30)
 TREE_AUTO_BTN = (240, 187, 76, 14)
 TREE_MIG_BTN = (4, 187, 88, 14)
-TREE_LAKE_BTN = (108, 4, 96, 15)
-TREE_STATS_BTN = (208, 4, 46, 15)
+TREE_MENU_BTN = (194, 4, 34, 15)
+TREE_STATS_BTN = (231, 4, 38, 15)
 STATS_BACK_BTN = (268, 5, 44, 16)
 MIG_FLY_BTN = (224, 34, 84, 28)
 STATS_TAB2_0 = (204, 27, 48, 10)
@@ -4235,13 +4339,297 @@ def in_start_button():
     return x <= g.mx < x + w and y <= g.my < y + h
 
 
+def place_loon(l, x, f, vx=0.0):
+    l.px[0] = x
+    l.py[0] = WATER - 6
+    l.cy = WATER + 1
+    l.cvx = vx * 0.5
+    l.cvy = 0.0
+    l.hvx = vx
+    l.hvy = 0.0
+    l.under = False
+    l.air = max_air() if l.player else baby_air()
+    l.reset_idle()
+    l.set_face(f)
+
+
+def start_travel(dest_lake, arrive_only=False):
+    clear_helpers()
+    l = g.loon
+    l.drop()
+    l.reset_idle()
+    for b in g.babies:
+        b.drop()
+        b.reset_idle()
+    if arrive_only:
+        f = 1
+        sx = -24.0
+        sy = -40.0
+        bflies = []
+        for i in range(len(g.babies)):
+            bflies.append({"x": sx - f * (22 + i * 14), "y": sy - 8 - i * 6, "delay": 0.0,
+                           "flap": rnd(6.28), "landed": False, "splash_t": 0.0})
+        g.travel = {
+            "dest": dest_lake,
+            "phase": "arrive",
+            "t": 0.0,
+            "total": 0.0,
+            "x": sx,
+            "y": sy,
+            "vx": 0.0,
+            "vy": 0.0,
+            "f": f,
+            "tx": 160.0,
+            "flap": 0.0,
+            "splash_t": 0.0,
+            "feather_t": 0.0,
+            "fade": 0.85,
+            "swapped": True,
+            "arrive_only": True,
+            "landed": False,
+            "land_t": 0.0,
+            "babies": bflies,
+        }
+        g.mode = "travel"
+        g.hover = None
+        g.auto_cd = 0.0
+        g.cy = -108.0
+        return
+    sx = clamp(l.cx, 36, W - 36)
+    f = 1 if sx < W * 0.65 else -1
+    bflies = []
+    for i in range(len(g.babies)):
+        b = g.babies[i]
+        bflies.append({"x": clamp(b.cx, 20, W - 20), "y": WATER - 3, "delay": 0.14 + i * 0.15,
+                       "flap": rnd(6.28), "landed": False, "splash_t": 0.0})
+    g.travel = {
+        "dest": dest_lake,
+        "phase": "run",
+        "t": 0.0,
+        "total": 0.0,
+        "x": sx,
+        "y": WATER - 3,
+        "vx": f * 42.0,
+        "vy": 0.0,
+        "f": f,
+        "tx": 160.0,
+        "flap": 0.0,
+        "splash_t": 0.0,
+        "feather_t": 0.0,
+        "fade": 0.0,
+        "swapped": False,
+        "arrive_only": False,
+        "landed": False,
+        "land_t": 0.0,
+        "babies": bflies,
+    }
+    g.mode = "travel"
+    g.hover = None
+    g.auto_cd = 0.0
+    if g.cy > -65.0:
+        g.cy = -65.0
+    sfx("tremolo", 0.9)
+    popup(160, WATER - 38, "OFF TO " + LAKES[dest_lake]["name"] + "!", 0x8ef2ff, 2.6)
+
+
+def finish_travel(skipped=False):
+    tr = g.travel
+    if tr is None:
+        g.mode = "tree"
+        return
+    dest = tr["dest"]
+    f = tr["f"]
+    if not tr["swapped"]:
+        set_lake(dest, respawn=True)
+        save_game()
+    if skipped or not tr["landed"]:
+        place_loon(g.loon, 160.0, f, f * 25.0)
+        for i in range(len(g.babies)):
+            place_loon(g.babies[i], clamp(160.0 - f * (18 + i * 12), 28, W - 28), f, f * 15.0)
+        wmsg = ("WELCOME TO " + LAKES[dest]["name"] + "!") if dest == 1 else ("BACK AT " + LAKES[dest]["name"] + "!")
+        popup(160, g.cy + 90, wmsg, 0x7ceeff, 3.0)
+        sfx("frenzy", 0.75)
+    g.travel = None
+    g.mode = "tree"
+    g.hover = None
+
+
+def update_travel():
+    tr = g.travel
+    if tr is None:
+        g.mode = "tree"
+        return
+    dt = g.dt
+    tr["t"] += dt
+    tr["total"] += dt
+    if tr["total"] > 0.55 and (keyp("space") or keyp("enter") or keyp("escape") or mouse_btnp(0)):
+        finish_travel(skipped=True)
+        return
+    f = tr["f"]
+    ph = tr["phase"]
+    if ph == "run":
+        tr["vx"] = lerp(tr["vx"], f * 140.0, min(1.0, 3.8 * dt))
+        tr["x"] += tr["vx"] * dt
+        tr["y"] = WATER - 3 - abs(math.sin(tr["t"] * 22.0)) * 2.0
+        tr["flap"] += dt * 24.0
+        tr["splash_t"] -= dt
+        if tr["splash_t"] <= 0:
+            tr["splash_t"] = 0.11
+            splash(tr["x"] - f * 6, 4)
+            sfx("splash", 0.28)
+        tr["feather_t"] -= dt
+        if tr["feather_t"] <= 0:
+            tr["feather_t"] = 0.28
+            spawn_feather(tr["x"], tr["y"])
+        for i in range(len(tr["babies"])):
+            bf = tr["babies"][i]
+            bf["flap"] += dt * 26.0
+            if tr["t"] >= bf["delay"]:
+                tx = tr["x"] - f * (18 + i * 12)
+                bf["x"] = lerp(bf["x"], tx, min(1.0, 5.5 * dt))
+                bf["y"] = WATER - 2.5 - abs(math.sin(tr["t"] * 24.0 + i)) * 1.6
+                bf["splash_t"] -= dt
+                if bf["splash_t"] <= 0:
+                    bf["splash_t"] = 0.16
+                    splash(bf["x"] - f * 3, 2)
+        near_edge = (f > 0 and tr["x"] > W - 56) or (f < 0 and tr["x"] < 56)
+        if tr["t"] >= 0.85 or near_edge:
+            tr["phase"] = "fly"
+            tr["t"] = 0.0
+            tr["vy"] = -28.0
+            splash(tr["x"], 9)
+            sfx("splash", 0.45)
+    elif ph == "fly":
+        tr["vx"] = lerp(tr["vx"], f * 130.0, min(1.0, 3.0 * dt))
+        tr["vy"] = lerp(tr["vy"], -76.0, min(1.0, 2.4 * dt))
+        tr["x"] += tr["vx"] * dt
+        tr["y"] += tr["vy"] * dt
+        tr["flap"] += dt * 15.0
+        tr["feather_t"] -= dt
+        if tr["feather_t"] <= 0:
+            tr["feather_t"] = 0.32
+            spawn_feather(tr["x"] - f * 6, tr["y"] + 2)
+        all_off = (tr["x"] < -38 or tr["x"] > W + 38 or tr["y"] < g.cy - 28)
+        for i in range(len(tr["babies"])):
+            bf = tr["babies"][i]
+            bf["flap"] += dt * 18.0
+            tx = tr["x"] - f * (20 + i * 13)
+            ty = tr["y"] + 8 + i * 6
+            bf["x"] = lerp(bf["x"], tx, min(1.0, 5.0 * dt))
+            bf["y"] = lerp(bf["y"], min(WATER - 3, ty), min(1.0, 4.5 * dt))
+            if not (bf["x"] < -30 or bf["x"] > W + 30 or bf["y"] < g.cy - 24):
+                all_off = False
+        if all_off or tr["t"] >= 2.2:
+            tr["phase"] = "fade_out"
+            tr["t"] = 0.0
+    elif ph == "fade_out":
+        tr["fade"] = clamp(tr["t"] / 0.55, 0.0, 1.0)
+        if tr["t"] >= 0.65:
+            set_lake(tr["dest"], respawn=True)
+            tr["swapped"] = True
+            save_game()
+            tr["x"] = -28.0 if f > 0 else W + 28.0
+            tr["y"] = -44.0
+            tr["tx"] = 160.0
+            tr["landed"] = False
+            tr["land_t"] = 0.0
+            for i in range(len(tr["babies"])):
+                bf = tr["babies"][i]
+                bf["x"] = tr["x"] - f * (22 + i * 14)
+                bf["y"] = tr["y"] - 8 - i * 6
+                bf["landed"] = False
+            tr["phase"] = "arrive"
+            tr["t"] = 0.0
+    elif ph == "arrive":
+        fade_start = 0.85 if tr["arrive_only"] else 1.0
+        tr["fade"] = max(0.0, fade_start - tr["t"] / 0.50)
+        if not tr["landed"]:
+            dx = tr["tx"] - tr["x"]
+            dy = (WATER - 3) - tr["y"]
+            d = hypot(dx, dy)
+            sp = 136.0
+            tr["flap"] += dt * (11.5 if dy > 22 else 17.0)
+            if d <= sp * dt + 2.0 or tr["y"] >= WATER - 3:
+                tr["x"] = tr["tx"]
+                tr["y"] = WATER - 3
+                tr["landed"] = True
+                tr["land_t"] = 0.0
+                place_loon(g.loon, tr["x"], f, f * 58.0)
+                splash(tr["x"], 14)
+                sfx("splash", 0.62)
+                if not tr["arrive_only"]:
+                    sfx("frenzy", 0.8)
+                wmsg = ("WELCOME TO " + LAKES[tr["dest"]]["name"] + "!") if tr["dest"] == 1 else ("BACK AT " + LAKES[tr["dest"]]["name"] + "!")
+                popup(160, WATER - 36, wmsg, 0x7ceeff, 3.2)
+            else:
+                tr["x"] += dx / d * sp * dt
+                tr["y"] += dy / d * sp * dt * (0.72 if d > 55 else 1.0)
+        else:
+            tr["land_t"] += dt
+        all_babies_landed = True
+        for i in range(len(tr["babies"])):
+            bf = tr["babies"][i]
+            if bf["landed"]:
+                continue
+            all_babies_landed = False
+            btx = tr["tx"] - f * (18 + i * 13)
+            dx = btx - bf["x"]
+            dy = (WATER - 3) - bf["y"]
+            d = hypot(dx, dy)
+            sp = 132.0
+            bf["flap"] += dt * 16.0
+            if d <= sp * dt + 2.0 or bf["y"] >= WATER - 3:
+                bf["x"] = btx
+                bf["y"] = WATER - 3
+                bf["landed"] = True
+                if i < len(g.babies):
+                    place_loon(g.babies[i], btx, f, f * 38.0)
+                splash(btx, 6)
+                sfx("splash", 0.3)
+            else:
+                bf["x"] += dx / d * sp * dt
+                bf["y"] += dy / d * sp * dt * (0.72 if d > 50 else 1.0)
+        if tr["landed"] and all_babies_landed and tr["land_t"] >= 1.15:
+            finish_travel(skipped=False)
+
+
+def draw_travel():
+    tr = g.travel
+    if tr is None:
+        return
+    if tr["fade"] > 0.01:
+        a = int(clamp(tr["fade"], 0.0, 1.0) * 255)
+        rect(0, 0, W, H, (a << 24) | 0x081428)
+        if tr["fade"] > 0.35 and not tr["arrive_only"]:
+            lbl = ("FLYING NORTH TO " + LAKES[tr["dest"]]["name"] + "...") if tr["dest"] == 1 else ("FLYING BACK TO " + LAKES[tr["dest"]]["name"] + "...")
+            ui_ctext(lbl, 112, 0x8ef2ff, cx=160, small=True)
+    elif tr["total"] > 0.65:
+        text("SPACE TO SKIP", W - 58, H - 10, 0x80a8c8e0, True)
+
+
+def return_to_menu():
+    save_game()
+    if TEST:
+        g.save = make_save_dict()
+    g.mode = "title"
+    g.tscreen = "menu"
+    g.hover = None
+    g.show_stats = False
+    g.show_migrate = False
+    g.auto_cd = 0.0
+    g.sure = 0.0
+    g.lake_sel = g.lake if title_lake_unlocked(g.lake) else 0
+    sfx("tick")
+
+
 def can_buy(u):
-    return not upg_locked(u) and lv(u[0]) < u[5] and g.points >= upg_cost(u)
+    return not upg_locked(u) and upg_lv(u[0]) < u[5] and g.points >= upg_cost(u)
 
 
 def buy(u):
     g.points -= upg_cost(u)
-    g.lv[u[0]] = lv(u[0]) + 1
+    sk = upg_key(u[0])
+    g.lv[sk] = lv(sk) + 1
     sfx("buy")
     k = u[0]
     if k == "lungs":
@@ -4250,24 +4638,28 @@ def buy(u):
         un = LAKE_UNLOCKS.get(lv("lake"))
         if un:
             popup(160, g.cy + 140, un[0] + " UNLOCKED!", 0x7dff8a, 2.6)
-            for sk in un[1]:
-                if KIND[sk][4]:
-                    spawn_bottom(sk)
+            for sk2 in un[1]:
+                if KIND[sk2][4]:
+                    spawn_bottom(sk2)
                 else:
-                    spawn_swimmer(sk, 2)
+                    spawn_swimmer(sk2, 2)
     if k in ("drop", "hole"):
         build_lake()
         sfx("frenzy")
-        popup(160, g.cy + 90, "THE LAKE GETS DEEPER!", 0xbfe8ff, 3.0)
+        msg = "MUSKOKA GETS DEEPER!" if is_muskoka() else "THE LAKE GETS DEEPER!"
+        popup(160, g.cy + 90, msg, 0xbfe8ff, 3.0)
         for i in range(10):
             spawn_something()
     if k == "feast":
         sfx("frenzy")
         popup(160, g.cy + 90, "DEEP FEAST! ALL POINTS x2!", 0xffd94a, 2.8)
     if k == "muskoka":
-        set_lake(1, respawn=True)
-        sfx("frenzy")
-        popup(160, g.cy + 90, "WELCOME TO LAKE MUSKOKA!", 0x7ceeff, 3.2)
+        save_game()
+        if TEST:
+            set_lake(1, respawn=True)
+        else:
+            start_travel(1)
+        return
     if k == "baby":
         popup(g.loon.px[0], g.loon.py[0] - 20, "A BABY LOON!", 0xffe0b0, 2.0)
     save_game()
@@ -4325,6 +4717,9 @@ def update_tree():
             if g.auto_cd <= 0:
                 start_day()
                 return
+    if keyp("escape") or (mouse_btnp(0) and in_box(TREE_MENU_BTN)):
+        return_to_menu()
+        return
     if keyp("tab") or (mouse_btnp(0) and in_box(TREE_STATS_BTN)):
         g.show_stats = True
         g.auto_cd = 0.0
@@ -4345,11 +4740,6 @@ def update_tree():
         sfx("tick")
         save_game()
         return
-    if lv("muskoka") > 0 and mouse_btnp(0) and in_box(TREE_LAKE_BTN):
-        set_lake(1 - g.lake, respawn=True)
-        sfx("tick")
-        save_game()
-        return
     if keyp("enter") or keyp("space") or (mouse_btnp(0) and in_start_button()):
         start_day()
         return
@@ -4357,9 +4747,11 @@ def update_tree():
     if mouse_btnp(1) and g.hover is not None:
         u = UPG_BY[g.hover]
         bought = 0
-        while not upg_locked(u) and lv(u[0]) < u[5] and g.points >= upg_cost(u):
+        while not upg_locked(u) and upg_lv(u[0]) < u[5] and g.points >= upg_cost(u):
             buy(u)
             bought += 1
+            if g.mode != "tree":
+                break
         if bought == 0:
             g.deny = 0.4
             sfx("deny")
@@ -4385,7 +4777,7 @@ def update_tree():
                 l.start_idle_act(nxt)
         return
     u = UPG_BY[g.hover]
-    if upg_locked(u) or lv(u[0]) >= u[5]:
+    if upg_locked(u) or upg_lv(u[0]) >= u[5]:
         sfx("deny")
     elif g.points >= upg_cost(u):
         buy(u)
@@ -4411,10 +4803,10 @@ def eco_buy():
     best = None
     goal = None
     for u in UPG:
-        if u[0] in ("drop", "hole", "muskoka") and not upg_locked(u) and lv(u[0]) == 0:
+        if u[0] in ("drop", "hole", "muskoka") and not upg_locked(u) and upg_lv(u[0]) == 0:
             goal = u  # saving up for the next depth: only small buys on the way
     for u in UPG:
-        if not upg_locked(u) and lv(u[0]) < u[5] and (best is None or upg_cost(u) < upg_cost(best)):
+        if not upg_locked(u) and upg_lv(u[0]) < u[5] and (best is None or upg_cost(u) < upg_cost(best)):
             best = u
     if goal and best is not goal and upg_cost(best) > upg_cost(goal) * 0.05 and g.total > upg_cost(goal) * 0.3:
         best = goal
@@ -4435,6 +4827,10 @@ def update_cam():
     if g.mode in ("dusk", "tree"):
         g.cy = lerp(g.cy, SKY_CY, min(1.0, 1.6 * g.dt))
         return
+    if g.mode == "travel":
+        target = SKY_CY if (g.travel and g.travel["landed"]) else -108.0
+        g.cy = lerp(g.cy, target, min(1.0, 3.0 * g.dt))
+        return
     want = clamp(g.loon.py[0] - 110, 0, LAKE.h - H)
     g.cy = lerp(g.cy, want, min(1.0, 5 * g.dt))
     g.cy = clamp(g.cy, min(0.0, g.cy), max(0, LAKE.h - H))
@@ -4449,6 +4845,8 @@ def step():
     g.time += g.dt
     if g.mode == "title":
         update_title()
+    elif g.mode == "travel":
+        update_travel()
     elif g.mode == "tree":
         if TEST and TEST[0] in ("auto", "call", "eco"):
             while eco_buy():
@@ -4521,7 +4919,10 @@ def step():
             save_game()
     # the player's loon
     l = g.loon
-    if g.mode in ("tree", "title") and (l.idle_act is not None or (not l.under and abs(l.cy - (WATER + 1)) < 7)):
+    if g.mode == "travel":
+        if g.travel and g.travel["landed"]:
+            l.update(clamp(l.cx + l.face * 18, 48, W - 48), WATER - 8, True, 45.0, max_air())
+    elif g.mode in ("tree", "title") and (l.idle_act is not None or (not l.under and abs(l.cy - (WATER + 1)) < 7)):
         l.update_idle()
     elif g.mode in ("dusk", "tree"):
         up_sp = max(90.0, swim_speed()) if l.under else 45.0
@@ -4546,7 +4947,13 @@ def step():
         l.update(g.mx, g.my + g.cy, True, swim_speed(), max_air())
     update_cam()
     update_helpers()
-    update_babies()
+    if g.mode != "travel":
+        update_babies()
+    elif g.travel:
+        for i in range(len(g.babies)):
+            if i < len(g.travel["babies"]) and g.travel["babies"][i]["landed"]:
+                b = g.babies[i]
+                b.update(clamp(b.cx + b.face * 12, 32, W - 32), WATER - 8, True, 35.0, baby_air())
     update_food()
     if g.mode == "play":
         check_bites()
@@ -4558,10 +4965,10 @@ def step():
         relic_tick()
     g.spawn_t -= g.dt
     if g.spawn_t <= 0:
-        g.spawn_t = 0.7
-        if count_kind("strider") < strider_max() and rnd() < 0.3:
+        g.spawn_t = spawn_interval()
+        if count_kind("strider") < strider_max() and rnd() < 0.22:
             spawn_strider()
-        elif len(g.food) < food_max():
+        if len(g.food) < food_max():
             spawn_something()
     update_fx()
     for c in CLOUDS:
@@ -4680,10 +5087,8 @@ def go_lake():
     if not title_lake_unlocked(g.lake_sel):
         sfx("deny")
         return
-    g.lake = g.lake_sel
-    LAKE.name = LAKES[g.lake]["name"]
     g.tscreen = "press"
-    start(g.fresh)
+    start(g.fresh, g.lake_sel)
 
 
 # ---------------------------------------------------------------- drawing
@@ -5511,17 +5916,9 @@ def draw_tree():
         text("+" + fmt(g.day_pts) + " POINTS TODAY", 7, 18, 0x9fe0ff, True)
     else:
         ui_text("BACK AT THE LAKE", 6, 4, 0xffffff)
-    if lv("muskoka") > 0:
-        lx, ly, lw, lh = TREE_LAKE_BTN
-        lhov = in_box(TREE_LAKE_BTN)
-        rect(lx + 1, ly + 1, lw, lh, 0x60000000)
-        rect(lx, ly, lw, lh, 0xffd94a if lhov else (0x1c4a6e if is_muskoka() else 0x1a3450))
-        rect(lx + 1, ly + 1, lw - 2, lh - 2, 0xffe896 if lhov else (0x12324c if is_muskoka() else 0x102438))
-        lbl = "< LAKE MUSKOKA >" if is_muskoka() else "< TWELVE MILE >"
-        ui_ctext(lbl, ly + 4, 0x1a3550 if lhov else (0x8ef2ff if is_muskoka() else 0xc8e4ff),
-                 cx=lx + lw // 2, small=True, shadow=False)
-    else:
-        ui_ctext(LAKE.name, 5, 0x9fc3e0, cx=160, small=True)
+    ui_ctext(LAKE.name, 5, 0x8ef2ff if is_muskoka() else 0x9fc3e0, cx=146, small=True)
+    mx1, my1, mw1, mh1 = TREE_MENU_BTN
+    draw_button("MENU", mx1, my1, mw1, mh1, in_box(TREE_MENU_BTN))
     sx, sy, sw, sh = TREE_STATS_BTN
     draw_button("STATS", sx, sy, sw, sh, in_box(TREE_STATS_BTN))
     bs = fmt(g.points)
@@ -5534,13 +5931,13 @@ def draw_tree():
             if pk not in TREE:
                 continue
             px, py, pps = TREE[pk]
-            on = owned(pk)
+            on = owned(pk) or (k == "feast" and lv("drop") > 0) or (k == "muskoka" and owned("muskoka"))
             line(px, py, x, y, 0xffd94a if on and owned(k) else (0x8fb0d0 if on else 0x2c3c58), 2 if on else 1)
     # the nodes
     for k in TREE:
         x, y, ps = TREE[k]
         u = UPG_BY[k]
-        level = lv(k)
+        level = upg_lv(k)
         locked = upg_locked(u)
         maxed = level >= u[5]
         afford = not locked and not maxed and g.points >= upg_cost(u)
@@ -5569,10 +5966,15 @@ def draw_tree():
     rect(4, 204, 232, 30, 0xa0000000)
     if g.hover:
         u = UPG_BY[g.hover]
-        level = lv(u[0])
+        level = upg_lv(u[0])
         need = upg_need(u)
         once = u[5] == 1
-        top = u[1] + ("" if once else "   LV " + str(level) + " / " + str(u[5]))
+        title = u[1]
+        if is_muskoka() and u[0] == "drop":
+            title = "MUSKOKA DROP-OFF"
+        elif is_muskoka() and u[0] == "hole":
+            title = "MUSKOKA DEEP HOLE"
+        top = title + ("" if once else "   LV " + str(level) + " / " + str(u[5]))
         text(top, 9, 209, 0xffffff, True)
         if need:
             text(need, 9, 218, 0x9f8fa0, True)
@@ -5583,6 +5985,12 @@ def draw_tree():
                 desc = idle_desc()
             elif u[0] == "scales":
                 desc = scales_desc()
+            elif is_muskoka() and u[0] == "drop":
+                desc = "COLD BASIN. WHITEFISH, WALLEYE & MUSKIE"
+            elif is_muskoka() and u[0] == "hole":
+                desc = "DEEP TRENCH. LAKE TROUT & SAPPHIRE PEARLS"
+            elif u[0] == "muskoka" and level >= u[5]:
+                desc = "UNLOCKED! USE MENU TO SWITCH LAKES."
             else:
                 desc = u[2]
             text(desc, 9, 218, 0xbcd0e0, True)
@@ -5595,10 +6003,12 @@ def draw_tree():
             s = "COST " + fmt(cost) + ("" if once else "   (R-CLICK: MAX)")
             col = 0x7dff8a if g.points >= cost else (0xff6060 if g.deny > 0 else 0xff9a7a)
         text(s, 9, 227, col, True)
-    elif lv("muskoka") > 0 and in_box(TREE_LAKE_BTN):
-        nxt_name = LAKES[1 - g.lake]["name"]
-        text("TRAVEL TO " + nxt_name, 9, 211, 0x8ef2ff, True)
-        text("ALL UPGRADES & BABY LOONS COME WITH YOU.", 9, 222, 0xbcd0e0, True)
+    elif in_box(TREE_MENU_BTN):
+        text("RETURN TO TITLE MENU (ESC)", 9, 211, 0x8ef2ff, True)
+        text("SELECT LAKES, VIEW STATS, OR START NEW GAME.", 9, 222, 0xbcd0e0, True)
+    elif in_box(TREE_STATS_BTN):
+        text("LAKE LOGBOOK & STATS (TAB)", 9, 211, 0x8ef2ff, True)
+        text("VIEW CAUGHT SPECIES, RELICS & RECORDS.", 9, 222, 0xbcd0e0, True)
     elif in_box(TREE_AUTO_BTN):
         text("AUTO-START NEXT DAY (FOR IDLE MODE)", 9, 211, 0x7dff8a if g.auto_day else 0x8ef2ff, True)
         text("AUTOMATICALLY BEGINS NEXT DAY WHEN AFK.", 9, 222, 0xbcd0e0, True)
@@ -5692,6 +6102,8 @@ def draw_stats():
     upg_max = 0
     for u in UPG:
         upg_max += u[5]
+    if has_muskoka:
+        upg_max += 2
 
     rect(0, 0, W, H, 0xdc081428)
     ui_text("STATS", 8, 7, 0xffffff)
@@ -5868,6 +6280,10 @@ def draw_lakes():
         text(lk["blurb"][j], 9, by + j * 9, 0x8fa8c0, True)
     if sel_locked and lk.get("unlock_hint"):
         text(lk["unlock_hint"], 9, by + len(lk["blurb"]) * 9 + 4, 0xd8a864, True)
+    elif not g.fresh and g.save:
+        d = depth(g.lake_sel, g.save.get("lv", {}))
+        dnames = ("SHALLOWS", "THE DROP-OFF", "THE DEEP HOLE")
+        text("DEPTH: " + dnames[clamp(d, 0, 2)], 9, by + len(lk["blurb"]) * 9 + 4, 0x8ef2ff, True)
     if sel_locked:
         x, y, w, h = PLAY_BTN
         rect(x, y, w, h, 0x34445e)
@@ -5982,10 +6398,23 @@ def _draw():
             h["loon"].draw()
         elif h["phase"] in ("in", "out") and not (h["phase"] == "in" and h["delay"] > 0):
             draw_flier(h["x"], h["y"], h["f"], h["flap"], 0.85)
-    for b in g.babies:
-        if b is not g.loon.rider or b.ride not in ("climb", "ride", "hop_off"):
-            b.draw()
-    g.loon.draw()
+    if g.mode == "travel" and g.travel is not None:
+        tr = g.travel
+        for i in range(len(g.babies)):
+            if i < len(tr["babies"]) and not tr["babies"][i]["landed"]:
+                bf = tr["babies"][i]
+                draw_flier(bf["x"], bf["y"], tr["f"], bf["flap"], 0.56)
+            else:
+                g.babies[i].draw()
+        if tr["landed"]:
+            g.loon.draw()
+        else:
+            draw_flier(tr["x"], tr["y"], tr["f"], tr["flap"], 1.05)
+    else:
+        for b in g.babies:
+            if b is not g.loon.rider or b.ride not in ("climb", "ride", "hop_off"):
+                b.draw()
+        g.loon.draw()
     draw_lake_front()
     draw_glows()
     g.loon.draw_air()
@@ -5993,6 +6422,9 @@ def _draw():
     g.oy = 0.0
     if g.mode == "title":
         draw_title()
+        return
+    if g.mode == "travel":
+        draw_travel()
         return
     if g.mode == "tree":
         draw_tree()
