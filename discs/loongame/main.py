@@ -26,7 +26,15 @@ g.relics = []
 g.bless = None
 g.bless_t = 0.0
 g.idle = False
+g.was_idle = False
+g.auto_day = False
+g.auto_cd = 0.0
 g.tube = None
+g.gfeathers = 0
+g.seasons = 0
+g.meta = {}
+g.show_migrate = False
+g.sure_mig = 0.0
 
 # The lake can be taller than the screen: everything is drawn in lake coordinates and these
 # shift it up by g.oy (the camera's scroll while drawing the world, 0 for the HUD).
@@ -451,8 +459,10 @@ def start_day():
     g.surf_t = 0.0
     g.dive_pts = 0.0
     g.dive_carried = False
-    g.idle = False
-    g.idle_t = 0.0
+    g.idle = bool(g.auto_day and g.was_idle)
+    g.idle_t = IDLE_DELAY if g.idle else 0.0
+    g.was_idle = False
+    g.auto_cd = 0.0
     g.last_mx = g.mx
     g.last_my = g.my
     g.loon.rest = False
@@ -463,26 +473,29 @@ def start_day():
     # schedule Storybook Rainbow Fish appearances for the day
     g.rainbow_ats = []
     sc = lv("scales")
-    c1 = 1.0 if sc >= 2 else (0.80 if sc == 1 else (0.55 if lv("lake") >= 1 else 0.30))
+    ml = mlv("m_luck")
+    c1 = 1.0 if sc >= 2 else min(1.0, (0.80 if sc == 1 else (0.55 if lv("lake") >= 1 else 0.30)) + 0.08 * ml)
     if rnd() < c1:
         t1 = day_len() * (0.18 + rnd(0.36))
         g.rainbow_ats.append(t1)
-        c2 = 1.0 if sc >= 5 else (0.75 if sc == 4 else (0.45 if sc == 3 else 0.0))
+        c2 = 1.0 if sc >= 5 else min(1.0, (0.75 if sc == 4 else (0.45 if sc == 3 else 0.0)) + 0.08 * ml)
         if rnd() < c2:
             t2 = clamp(t1 + 16.0 + rnd(12.0), t1 + 14.0, day_len() * 0.70)
             if t2 < day_len() * 0.72:
                 g.rainbow_ats.append(t2)
-    # rare sunken cottage treasure roll (~11% base, up to ~22% with Lucky Waters)
+    # rare sunken cottage treasure roll (~11% base, up to ~22% with Lucky Waters, +Shiny Waters)
     g.relic_at = -1.0
-    if eligible_relics() and rnd() < min(0.22, 0.11 + 0.011 * lv("luck")):
+    if eligible_relics() and rnd() < min(0.35, 0.11 + 0.011 * lv("luck") + 0.025 * ml):
         g.relic_at = day_len() * (0.05 + rnd(0.22))
     g.show_stats = False
+    g.show_migrate = False
     g.sure_end = 0.0
     sfx("splash")
     save_game()
 
 
 def end_day():
+    g.was_idle = g.idle
     g.end_p = day_p()
     g.mode = "dusk"
     g.fade = 0.0
@@ -495,6 +508,7 @@ def end_day():
     g.dive_carried = False
     g.idle = False
     g.idle_t = 0.0
+    g.auto_cd = 3.5 if g.auto_day else 0.0
     g.tube = None
     g.bless = None
     g.bless_t = 0.0
@@ -504,6 +518,7 @@ def end_day():
     g.loon.rest = False
     g.loon.goal = None
     g.show_stats = False
+    g.show_migrate = False
     g.sure_end = 0.0
     if int(g.day_pts) > g.stats["best_day"]:
         g.stats["best_day"] = int(g.day_pts)
@@ -642,6 +657,77 @@ for _b in TUBE_BONUSES:
     TUBE_BY[_b[0]] = _b
 
 
+# Permanent Spring perks bought with Golden Feathers after Migrating South
+META_UPG = (
+    # key, name, desc, base_cost, step_or_growth, is_mult, max_lv
+    ("m_mult",  "GOLDEN PLUMAGE", "x1.5 BASE POINTS FOREVER",           2, 2,   False, 20),
+    ("m_depth", "DEEP MEMORY",    "START WITH DROP-OFF / DEEP HOLE",    3, 2.0, True,  2),
+    ("m_chick", "SPRING FLOCK",   "START EACH SEASON WITH +1 CHICK",    2, 2.0, True,  3),
+    ("m_speed", "SWIFT WINGS",    "+15% SWIM SPEED & +2s AIR",          2, 2,   False, 5),
+    ("m_idle",  "AUTUMN CRUISE",  "+10% BASE IDLE POINTS",              2, 2,   False, 5),
+    ("m_luck",  "SHINY WATERS",   "MORE RARE FINDS & +3s SPINS",        3, 3,   False, 5),
+    ("m_bank",  "NEST EGG",       "START SEASONS WITH BONUS BANK",      1, 2,   False, 5),
+    ("m_musk",  "MUSKOKA HOMING", "START WITH LAKE MUSKOKA UNLOCKED",  12, 1,   False, 1),
+)
+META_BY = {}
+for _m in META_UPG:
+    META_BY[_m[0]] = _m
+NEST_EGG = (0, 500, 2500, 10000, 40000, 150000)
+MIGRATE_MIN = 2000000
+
+
+def mlv(k):
+    return g.meta.get(k, 0)
+
+
+def meta_cost(u):
+    l = mlv(u[0])
+    if u[5]:
+        return int(u[3] * (u[4] ** l))
+    return int(u[3] + u[4] * l)
+
+
+def pending_feathers():
+    if lv("muskoka") <= 0 or g.total < MIGRATE_MIN:
+        return 0
+    return max(1, int(2.5 * ((g.total / 1000000.0) ** 0.55)))
+
+
+def can_show_migrate():
+    return lv("muskoka") > 0 or g.seasons > 0 or g.gfeathers > 0
+
+
+def apply_meta_starts():
+    changed_lake = False
+    dm = mlv("m_depth")
+    if dm >= 1:
+        g.lv["lake"] = max(lv("lake"), 1)
+        g.lv["luck"] = max(lv("luck"), 1)
+        if lv("drop") < 1:
+            g.lv["drop"] = 1
+            changed_lake = True
+    if dm >= 2:
+        g.lv["lake"] = max(lv("lake"), 5)
+        if lv("hole") < 1:
+            g.lv["hole"] = 1
+            changed_lake = True
+    ch = mlv("m_chick")
+    if ch >= 1:
+        g.lv["lake"] = max(lv("lake"), 1)
+        g.lv["call"] = max(lv("call"), 1)
+        g.lv["baby"] = max(lv("baby"), ch)
+        g.lv["grow"] = max(lv("grow"), ch)
+    if mlv("m_musk") >= 1:
+        g.lv["lake"] = max(lv("lake"), 5)
+        g.lv["luck"] = max(lv("luck"), 1)
+        g.lv["drop"] = max(lv("drop"), 1)
+        g.lv["hole"] = max(lv("hole"), 1)
+        if lv("muskoka") < 1:
+            g.lv["muskoka"] = 1
+            changed_lake = True
+    return changed_lake
+
+
 def has_relic(k):
     return k in g.relics
 
@@ -651,7 +737,7 @@ def bless_active(k):
 
 
 def bless_dur():
-    return 20.0 + 2.0 * lv("scales") + (5.0 if has_relic("paddle") else 0.0)
+    return 20.0 + 2.0 * lv("scales") + 3.0 * mlv("m_luck") + (5.0 if has_relic("paddle") else 0.0)
 
 
 def bless_x2_mult():
@@ -670,11 +756,13 @@ def bless_big_mult():
 
 
 def max_air():
-    return 6.0 + 2.0 * lv("lungs") + (3.0 if has_relic("compass") else 0.0)
+    return 6.0 + 2.0 * lv("lungs") + 2.0 * mlv("m_speed") + (3.0 if has_relic("compass") else 0.0)
 
 
 def swim_speed():
     sp = 110.0 * (1 + 0.12 * lv("flip"))
+    if mlv("m_speed") > 0:
+        sp *= (1 + 0.15 * mlv("m_speed"))
     if has_relic("bobber"):
         sp *= 1.15
     if bless_active("turbo"):
@@ -694,7 +782,7 @@ IDLE_DELAY = 10.0
 
 
 def idle_pct():
-    return min(100, 10 + 2 * lv("idle"))
+    return min(100, 10 + 10 * mlv("m_idle") + 2 * lv("idle"))
 
 
 def idle_mult():
@@ -705,7 +793,7 @@ def idle_desc():
     p = idle_pct()
     if p >= 100:
         return "IDLE MODE EARNS FULL 100% POINTS!"
-    return "+2% IDLE POINTS (" + str(p) + "% -> " + str(p + 2) + "%)"
+    return "+2% IDLE POINTS (" + str(p) + "% -> " + str(min(100, p + 2)) + "%)"
 
 
 def scales_desc():
@@ -717,6 +805,8 @@ def scales_desc():
 
 def mult():
     m = (1.25 ** lv("tasty")) * (2 if g.frenzy > 0 else 1)
+    if mlv("m_mult") > 0:
+        m *= (1.5 ** mlv("m_mult"))
     if lv("feast") > 0:
         m *= 2.0
     if has_relic("spoon"):
@@ -2490,7 +2580,7 @@ def lake_next_desc():
 
 
 def spawn_something():
-    luck = lv("luck")
+    luck = lv("luck") + mlv("m_luck")
     lk = lv("lake")
     d = depth()
     r = rnd()
@@ -3605,11 +3695,21 @@ def load_relics(raw):
     return out
 
 
+def load_meta(raw):
+    out = {}
+    if isinstance(raw, dict):
+        for k in raw:
+            if k in META_BY:
+                out[k] = int(raw[k])
+    return out
+
+
 def save_game():
     if TEST:
         return
     save({"v": 2, "points": g.points, "total": g.total, "lv": g.lv, "time": g.played, "day": g.day,
-          "lake": g.lake, "relics": list(g.relics), "stats": g.stats})
+          "lake": g.lake, "relics": list(g.relics), "stats": g.stats, "auto_day": g.auto_day,
+          "gfeathers": g.gfeathers, "seasons": g.seasons, "meta": g.meta})
 
 
 def reset_progress():
@@ -3622,6 +3722,14 @@ def reset_progress():
     LAKE.name = LAKES[0]["name"]
     g.minnows = 0  # minnows eaten since MINNOW MUNCH, for every 3rd one
     g.relics = []
+    g.auto_day = False
+    g.auto_cd = 0.0
+    g.was_idle = False
+    g.gfeathers = 0
+    g.seasons = 0
+    g.meta = {}
+    g.show_migrate = False
+    g.sure_mig = 0.0
     g.stats = default_stats()
 
 
@@ -3742,6 +3850,11 @@ def start(fresh):
         g.day = g.save.get("day", 0)
         g.stats = load_stats(g.save.get("stats"))
         g.relics = load_relics(g.save.get("relics"))
+        g.auto_day = bool(g.save.get("auto_day", False))
+        g.gfeathers = int(g.save.get("gfeathers", 0))
+        g.seasons = int(g.save.get("seasons", 0))
+        g.meta = load_meta(g.save.get("meta"))
+        apply_meta_starts()
         g.lake = picked_lake if lake_unlocked(picked_lake) else 0
     set_lake(g.lake, respawn=True)
     g.loon.air = max_air()
@@ -4025,14 +4138,96 @@ def tree_node_at(x, y):
 
 
 START_BTN = (240, 204, 76, 30)
+TREE_AUTO_BTN = (240, 187, 76, 14)
+TREE_MIG_BTN = (4, 187, 88, 14)
 TREE_LAKE_BTN = (108, 4, 96, 15)
 TREE_STATS_BTN = (208, 4, 46, 15)
 STATS_BACK_BTN = (268, 5, 44, 16)
+MIG_FLY_BTN = (224, 34, 84, 28)
 STATS_TAB2_0 = (204, 27, 48, 10)
 STATS_TAB2_1 = (255, 27, 56, 10)
 STATS_TAB3_0 = (194, 27, 34, 10)
 STATS_TAB3_1 = (231, 27, 38, 10)
 STATS_TAB3_2 = (272, 27, 40, 10)
+
+
+def meta_card(i):
+    col = i % 2
+    row = i // 2
+    return (6 + col * 156, 76 + row * 39, 152, 37)
+
+
+def migrate_south():
+    gain = pending_feathers()
+    if gain <= 0:
+        sfx("deny")
+        return
+    g.gfeathers += gain
+    g.seasons += 1
+    g.points = float(NEST_EGG[min(mlv("m_bank"), len(NEST_EGG) - 1)])
+    g.total = g.points
+    g.lv = {}
+    g.day = 0
+    g.day_pts = -1.0
+    g.minnows = 0
+    g.sure_mig = 0.0
+    g.auto_cd = 0.0
+    g.idle = False
+    g.was_idle = False
+    clear_helpers()
+    apply_meta_starts()
+    start_lk = 1 if mlv("m_musk") >= 1 else 0
+    set_lake(start_lk, respawn=True)
+    g.loon.air = max_air()
+    g.loon.reset_idle()
+    sfx("tremolo", 0.8)
+    sfx("frenzy", 0.85)
+    popup(160, g.cy + 105, "SPRING - SEASON " + str(g.seasons + 1) + "!", 0xffd94a, 3.2)
+    popup(160, g.cy + 120, "+" + str(gain) + " GOLDEN FEATHERS!", 0x7dff8a, 3.2)
+    save_game()
+
+
+def buy_meta(u):
+    cost = meta_cost(u)
+    if mlv(u[0]) >= u[6] or g.gfeathers < cost:
+        g.deny = 0.4
+        sfx("deny")
+        return
+    g.gfeathers -= cost
+    g.meta[u[0]] = mlv(u[0]) + 1
+    sfx("buy")
+    if apply_meta_starts():
+        build_lake()
+        for i in range(6):
+            spawn_something()
+    if u[0] == "m_speed":
+        g.loon.air = max_air()
+    save_game()
+
+
+def update_migrate():
+    g.sure_mig = max(0.0, g.sure_mig - g.dt)
+    if keyp("escape") or keyp("backspace") or mouse_btnp(1) or (mouse_btnp(0) and in_box(STATS_BACK_BTN)):
+        g.show_migrate = False
+        g.sure_mig = 0.0
+        sfx("tick")
+        return
+    if not mouse_btnp(0):
+        return
+    if in_box(MIG_FLY_BTN):
+        if pending_feathers() <= 0:
+            sfx("deny")
+            return
+        if g.sure_mig > 0:
+            migrate_south()
+        else:
+            g.sure_mig = 3.0
+            sfx("tick")
+        return
+    for i in range(len(META_UPG)):
+        if in_box(meta_card(i)):
+            buy_meta(META_UPG[i])
+            return
 
 
 def in_start_button():
@@ -4114,12 +4309,41 @@ def update_tree():
             g.show_stats = False
             sfx("tick")
         return
+    if g.show_migrate:
+        update_migrate()
+        return
     g.hover = tree_node_at(g.mx, g.my)
+    # Auto-Day countdown after finishing a day (resets on mouse movement or clicks, never stuck on a stationary hover)
+    if g.auto_day and g.day_pts >= 0 and g.auto_cd > 0:
+        moved = abs(g.mx - g.last_mx) + abs(g.my - g.last_my) >= 2
+        if moved or mouse_btnp(0) or mouse_btnp(1):
+            g.auto_cd = 3.5
+            g.last_mx = g.mx
+            g.last_my = g.my
+        else:
+            g.auto_cd -= g.dt
+            if g.auto_cd <= 0:
+                start_day()
+                return
     if keyp("tab") or (mouse_btnp(0) and in_box(TREE_STATS_BTN)):
         g.show_stats = True
+        g.auto_cd = 0.0
         g.stats_tab = 1 if (lv("muskoka") > 0 and is_muskoka()) else 0
         g.hover = None
         sfx("tick")
+        return
+    if can_show_migrate() and mouse_btnp(0) and in_box(TREE_MIG_BTN):
+        g.show_migrate = True
+        g.sure_mig = 0.0
+        g.auto_cd = 0.0
+        g.hover = None
+        sfx("tick")
+        return
+    if mouse_btnp(0) and in_box(TREE_AUTO_BTN):
+        g.auto_day = not g.auto_day
+        g.auto_cd = 3.5 if (g.auto_day and g.day_pts >= 0) else 0.0
+        sfx("tick")
+        save_game()
         return
     if lv("muskoka") > 0 and mouse_btnp(0) and in_box(TREE_LAKE_BTN):
         set_lake(1 - g.lake, respawn=True)
@@ -4128,6 +4352,17 @@ def update_tree():
         return
     if keyp("enter") or keyp("space") or (mouse_btnp(0) and in_start_button()):
         start_day()
+        return
+    # Right-click a multi-level node to buy max affordable levels at once
+    if mouse_btnp(1) and g.hover is not None:
+        u = UPG_BY[g.hover]
+        bought = 0
+        while not upg_locked(u) and lv(u[0]) < u[5] and g.points >= upg_cost(u):
+            buy(u)
+            bought += 1
+        if bought == 0:
+            g.deny = 0.4
+            sfx("deny")
         return
     if not mouse_btnp(0):
         return
@@ -5194,9 +5429,81 @@ def draw_tube():
         ui_ctext(b[2], ry + 4, b[4], cx=cx, small=True, shadow=False)
 
 
+def draw_migrate():
+    rect(0, 0, W, H, 0xe4140e24)
+    ui_text("MIGRATE SOUTH", 8, 7, 0xffd94a)
+    text("SEASON " + str(g.seasons + 1), 104, 11, 0xc8b4e0, True)
+    # golden feather balance pill
+    rect(168, 5, 94, 16, 0xc8261a3c)
+    rect(169, 6, 92, 14, 0x30ffd94a)
+    # tiny golden feather icon
+    line(174, 15, 180, 9, 0xffd94a, 2)
+    rect(179, 8, 2, 2, 0xfff8c8)
+    fs = str(g.gfeathers) + " FEATHERS"
+    text(fs, 185, 10, 0xffd94a, True)
+    bx, by, bw, bh = STATS_BACK_BTN
+    draw_button("BACK", bx, by, bw, bh, in_box(STATS_BACK_BTN))
+
+    # Top banner: Fly South prestige card
+    pend = pending_feathers()
+    rect(6, 26, 308, 44, 0xd0221636)
+    rect(6, 26, 308, 2, 0xffd94a if pend > 0 else 0x4a3c68)
+    if pend > 0:
+        text("READY TO FLY SOUTH FOR WINTER!", 12, 31, 0xffe896, True)
+        text("EARN +" + str(pend) + " GOLDEN FEATHERS (NEW SEASON)", 12, 42, 0x7dff8a, True)
+        text("KEEPS RELICS, STATS & SPRING PERKS FOREVER.", 12, 54, 0xbcd0e0, True)
+    else:
+        text("UNLOCK LAKE MUSKOKA & REACH 2.0M SEASON PTS", 12, 31, 0xc8b4d8, True)
+        text("SEASON TOTAL: " + fmt(g.total) + " / 2.0M", 12, 42, 0x9fb8cc, True)
+        text("KEEPS RELICS, STATS & SPRING PERKS FOREVER.", 12, 54, 0x8fa0b8, True)
+
+    fx, fy, fw, fh = MIG_FLY_BTN
+    fhov = in_box(MIG_FLY_BTN)
+    if pend > 0:
+        bg = 0xff8c5a if g.sure_mig > 0 else (0xffd94a if fhov else 0xffe896)
+        rect(fx + 1, fy + 1, fw, fh, 0x60000000)
+        rect(fx, fy, fw, fh, bg)
+        if g.sure_mig > 0:
+            ui_ctext("SURE? CLICK!", fy + 5, 0x1a1428, cx=fx + fw // 2, small=True, shadow=False)
+            ui_ctext("NEW SPRING", fy + 16, 0x3a2018, cx=fx + fw // 2, small=True, shadow=False)
+        else:
+            ui_ctext("FLY SOUTH", fy + 5, 0x1a1428, cx=fx + fw // 2, small=True, shadow=False)
+            ui_ctext("+" + str(pend) + " FEATHERS", fy + 16, 0x4a3210, cx=fx + fw // 2, small=True, shadow=False)
+    else:
+        rect(fx, fy, fw, fh, 0x2c2440)
+        ui_ctext("NOT YET", fy + 10, 0x786c92, cx=fx + fw // 2, small=True, shadow=False)
+
+    # 8 Permanent Spring Perks (2 columns x 4 rows)
+    for i in range(len(META_UPG)):
+        u = META_UPG[i]
+        cx, cy, cw, ch = meta_card(i)
+        level = mlv(u[0])
+        maxed = level >= u[6]
+        cost = meta_cost(u)
+        afford = not maxed and g.gfeathers >= cost
+        hov = in_box((cx, cy, cw, ch))
+        bg = 0xd02e2444 if hov else (0xc8262230 if maxed else 0xc81a142c)
+        border = 0xffd94a if maxed else (0x7dff8a if afford else (0x8a7aa8 if hov else 0x362c50))
+        rect(cx, cy, cw, ch, border)
+        rect(cx + 1, cy + 1, cw - 2, ch - 2, bg)
+        text(u[1], cx + 5, cy + 5, 0xffd94a if maxed else (0xffffff if hov or afford else 0xc8d4e4), True)
+        lv_s = "MAX" if maxed else ("LV " + str(level) + "/" + str(u[6]))
+        text(lv_s, cx + cw - 5 - len(lv_s) * 4, cy + 5, 0xffd94a if maxed else 0x9fc3e0, True)
+        text(u[2], cx + 5, cy + 15, 0xbcd0e0, True)
+        if maxed:
+            cs, ccol = "OWNED FOREVER", 0xffd94a
+        else:
+            cs = "COST: " + str(cost) + (" FEATHER" if cost == 1 else " FEATHERS")
+            ccol = 0x7dff8a if afford else (0xff6060 if g.deny > 0 and hov else 0xff9a7a)
+        text(cs, cx + 5, cy + 26, ccol, True)
+
+
 def draw_tree():
     if g.show_stats:
         draw_stats()
+        return
+    if g.show_migrate:
+        draw_migrate()
         return
     # header: how the day went, and what's in the bank
     if g.day_pts >= 0:
@@ -5285,22 +5592,57 @@ def draw_tree():
             s, col = "", 0
         else:
             cost = upg_cost(u)
-            s = "COST " + fmt(cost)
+            s = "COST " + fmt(cost) + ("" if once else "   (R-CLICK: MAX)")
             col = 0x7dff8a if g.points >= cost else (0xff6060 if g.deny > 0 else 0xff9a7a)
         text(s, 9, 227, col, True)
     elif lv("muskoka") > 0 and in_box(TREE_LAKE_BTN):
         nxt_name = LAKES[1 - g.lake]["name"]
         text("TRAVEL TO " + nxt_name, 9, 211, 0x8ef2ff, True)
         text("ALL UPGRADES & BABY LOONS COME WITH YOU.", 9, 222, 0xbcd0e0, True)
+    elif in_box(TREE_AUTO_BTN):
+        text("AUTO-START NEXT DAY (FOR IDLE MODE)", 9, 211, 0x7dff8a if g.auto_day else 0x8ef2ff, True)
+        text("AUTOMATICALLY BEGINS NEXT DAY WHEN AFK.", 9, 222, 0xbcd0e0, True)
+    elif can_show_migrate() and in_box(TREE_MIG_BTN):
+        pend = pending_feathers()
+        text("MIGRATE SOUTH  (SEASON " + str(g.seasons + 1) + ")", 9, 211, 0xffd94a, True)
+        if pend > 0:
+            text("FLY SOUTH FOR +" + str(pend) + " PERMANENT GOLDEN FEATHERS!", 9, 222, 0x7dff8a, True)
+        else:
+            text("SPEND GOLDEN FEATHERS ON PERMANENT SPRING PERKS.", 9, 222, 0xbcd0e0, True)
     else:
         text("POINT AT A CIRCLE TO SEE THE UPGRADE.", 9, 211, 0xbcd0e0, True)
-        text("CLICK TO BUY IT. LEFTOVER POINTS STAY IN THE BANK.", 9, 222, 0x8fa8c0, True)
+        text("CLICK TO BUY. RIGHT-CLICK MULTI-LEVELS FOR MAX.", 9, 222, 0x8fa8c0, True)
+    # Migrate South button (bottom-left above info bar, once Lake Muskoka or Season 2+ reached)
+    if can_show_migrate():
+        mx0, my0, mw0, mh0 = TREE_MIG_BTN
+        mhov = in_box(TREE_MIG_BTN)
+        pend = pending_feathers()
+        pulse = pend > 0 and int(g.time * 3) % 2 == 0
+        rect(mx0 + 1, my0 + 1, mw0, mh0, 0x60000000)
+        rect(mx0, my0, mw0, mh0, 0xffd94a if (mhov or pulse) else (0x8a6428 if pend > 0 else 0x3a2e52))
+        rect(mx0 + 1, my0 + 1, mw0 - 2, mh0 - 2, 0xffe896 if mhov else (0x523618 if pend > 0 else 0x241c38))
+        mlbl = ("MIGRATE +" + str(pend)) if pend > 0 else ("MIGRATE (" + str(g.gfeathers) + ")")
+        ui_ctext(mlbl, my0 + 4, 0x1a1428 if mhov else (0xffd94a if pend > 0 else 0xd8c4f0),
+                 cx=mx0 + mw0 // 2, small=True, shadow=False)
+    # Auto-Day toggle button (right above START DAY)
+    ax, ay, aw, ah = TREE_AUTO_BTN
+    ahov = in_box(TREE_AUTO_BTN)
+    rect(ax + 1, ay + 1, aw, ah, 0x60000000)
+    rect(ax, ay, aw, ah, 0xffd94a if ahov else (0x44b868 if g.auto_day else 0x2a405c))
+    rect(ax + 1, ay + 1, aw - 2, ah - 2, 0xffe896 if ahov else (0x1a4830 if g.auto_day else 0x142438))
+    albl = "AUTO DAY: ON" if g.auto_day else "AUTO DAY: OFF"
+    ui_ctext(albl, ay + 4, 0x1a3550 if ahov else (0x7dff8a if g.auto_day else 0x9fb8cc),
+             cx=ax + aw // 2, small=True, shadow=False)
     x, y, w, h = START_BTN
     hov = in_start_button()
     rect(x + 1, y + 1, w, h, 0x60000000)
     rect(x, y, w, h, 0xffd94a if hov else 0xffffff)
     ui_ctext("START DAY " + str(g.day + 1), y + 7, 0x1a3550, cx=x + w // 2, small=True, shadow=False)
-    text("SPACE", x + w // 2 - 10, y + 19, 0x5a6a80, True)
+    if g.auto_day and g.day_pts >= 0 and g.auto_cd > 0:
+        sub = "AUTO IN " + str(int(g.auto_cd) + 1)
+        ui_ctext(sub, y + 19, 0x1f6a3a, cx=x + w // 2, small=True, shadow=False)
+    else:
+        text("SPACE", x + w // 2 - 10, y + 19, 0x5a6a80, True)
 
 
 def draw_button(label, x, y, w, h, hov):
