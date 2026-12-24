@@ -520,12 +520,12 @@ def end_day():
 UPG = [
     # key, name, description, base cost, growth, max level, (old panel tab, unused)
     ("days", "LONGER DAYS", "+10 SEC OF DAYLIGHT", 40, 1.7, 12, 0),
-    ("chain", "GULP CHAIN", "+15% PER BITE IN ONE BREATH", 200, 1, 1, 0),
+    ("chain", "GULP CHAIN", "+25% PER BITE IN ONE BREATH", 200, 1, 1, 0),
     ("lungs", "BIG LUNGS", "+2 SEC OF AIR", 15, 1.55, 25, 0),
     ("idle", "IDLE LOON", "+2% IDLE POINTS", 80, 1.35, 45, 0),
     ("flip", "FLIPPERS", "SWIM FASTER", 20, 1.6, 12, 0),
     ("beak", "LONG BEAK", "BIGGER BITE", 30, 1.7, 8, 0),
-    ("tasty", "TASTY FOOD", "x1.15 POINTS FOR EVERYTHING", 60, 1.75, 25, 0),
+    ("tasty", "TASTY FOOD", "x1.25 POINTS FOR EVERYTHING", 60, 1.6, 25, 0),
     ("minnow", "MINNOW MUNCH", "EVERY 3RD MINNOW IS WORTH x2", 300, 1, 1, 0),
     ("dash", "WATER DASH", "SPACE TO DASH + LEAP FOR MAYFLIES", 500, 1, 1, 0),
     ("shuck", "SHUCKER", "PRY SHELLS 2x FASTER + 1.5x VALUE", 350, 1, 1, 0),
@@ -542,6 +542,7 @@ UPG = [
     ("luck", "LUCKY WATERS", "MORE GOLDEN PERCH + PEARLS", 120, 1.8, 10, 2),
     ("scales", "SHINY SCALES", "MORE RAINBOW FISH + STRONGER SPIN BONUSES", 250, 2.6, 5, 2),
     ("drop", "THE DROP-OFF", "THE LAKE GOES DEEPER. NEW FISH", 5000, 1, 1, 2),
+    ("feast", "DEEP FEAST", "x2 POINTS FOR EVERYTHING", 15000, 1, 1, 2),
     ("hole", "THE DEEP HOLE", "EVEN DEEPER. DARK DOWN THERE", 250000, 1, 1, 2),
     ("muskoka", "LAKE MUSKOKA", "CLEAR COLD LAKE. TROPHY FISH + BIG POINTS", 1000000, 1, 1, 2),
 ]
@@ -564,10 +565,10 @@ TREE = {
     "lungs": (80, 150, ("lake",)),
     "idle": (30, 150, ("lungs",)),
     "flip": (30, 122, ("lungs",)),
-    "beak": (100, 122, ("lungs",)),
-    "days": (30, 94, ("flip",)),
+    "beak": (90, 122, ("lungs",)),
+    "days": (26, 94, ("flip",)),
     "chain": (30, 66, ("days",)),
-    "tasty": (95, 94, ("beak",)),
+    "tasty": (74, 94, ("beak",)),
     "minnow": (80, 66, ("tasty",)),
     "dash": (80, 38, ("minnow",)),
     "shuck": (134, 66, ("tasty",)),
@@ -576,14 +577,15 @@ TREE = {
     "luck": (134, 150, ("lake",)),
     "scales": (192, 150, ("luck",)),
     "drop": (160, 122, ("luck",)),
-    "hole": (160, 94, ("drop",)),
+    "feast": (122, 94, ("drop",)),
+    "hole": (176, 94, ("drop",)),
     "muskoka": (184, 66, ("hole",)),
     # right: the family
     "call": (248, 150, ("lake",)),
-    "echo": (215, 122, ("call",)),
-    "school": (215, 94, ("echo",)),
-    "baby": (280, 122, ("call",)),
-    "dive": (270, 94, ("baby",)),
+    "echo": (222, 122, ("call",)),
+    "school": (230, 94, ("echo",)),
+    "baby": (282, 122, ("call",)),
+    "dive": (284, 94, ("baby",)),
     "blungs": (290, 66, ("dive",)),
     "grow": (240, 66, ("dive",)),
     "ride": (265, 38, ("grow", "blungs")),
@@ -714,7 +716,9 @@ def scales_desc():
 
 
 def mult():
-    m = (1.15 ** lv("tasty")) * (2 if g.frenzy > 0 else 1)
+    m = (1.25 ** lv("tasty")) * (2 if g.frenzy > 0 else 1)
+    if lv("feast") > 0:
+        m *= 2.0
     if has_relic("spoon"):
         m *= 1.15
     if has_relic("paddle"):
@@ -2866,7 +2870,7 @@ def eat(f, l):
         if g.chain > g.stats["best_chain"]:
             g.stats["best_chain"] = g.chain
         if g.chain >= 2:
-            chain_m = 1.0 + 0.15 * (g.chain - 1)
+            chain_m = 1.0 + 0.25 * (g.chain - 1)
             v *= chain_m
     if ek == "rainbow":
         g.stats["rainbows"] = g.stats.get("rainbows", 0) + 1
@@ -4062,6 +4066,9 @@ def buy(u):
         popup(160, g.cy + 90, "THE LAKE GETS DEEPER!", 0xbfe8ff, 3.0)
         for i in range(10):
             spawn_something()
+    if k == "feast":
+        sfx("frenzy")
+        popup(160, g.cy + 90, "DEEP FEAST! ALL POINTS x2!", 0xffd94a, 2.8)
     if k == "muskoka":
         set_lake(1, respawn=True)
         sfx("frenzy")
@@ -4999,7 +5006,7 @@ def draw_hud():
         m = max(0, int((g.loon.py[0] - WATER) / 12))
         text(str(m) + " M DOWN", 7, 30, 0x9fd8ff, True)
     if lv("chain") > 0 and g.chain >= 2:
-        cm = 1.0 + 0.15 * (g.chain - 1)
+        cm = 1.0 + 0.25 * (g.chain - 1)
         cy_hud = 39 if g.cy > 4 else 30
         text("CHAIN x" + str(int(cm * 100 + 0.5) / 100), 7, cy_hud, 0xffe14d if g.chain >= 5 else 0x8ef2ff, True)
     rate = 0.0
